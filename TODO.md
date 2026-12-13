@@ -159,3 +159,9 @@ Cliente SSH/terminal y transferencia de archivos en Rust, inspirado en las capac
 - [ ] Ninguna opción de seguridad se degrada en silencio; toda excepción queda en el log.
 - [ ] `cargo audit` y `cargo deny` limpios en CI.
 - [ ] Cada requisito de este fichero enlaza a su prueba o a su issue.
+
+## 15. Pendientes (añadidos 2026-12-13)
+
+- [ ] **OTP integrado:** generador TOTP (RFC 6238) y HOTP (RFC 4226) con el secreto guardado en el llavero, nunca en el TOML de la sesión. Alta por URI `otpauth://` o secreto Base32; vista con el código y la cuenta atrás; copiar al portapapeles.
+- [ ] **OTP ligado a un host con MFA:** asociar una entrada OTP a una sesión y responder solo el prompt de keyboard-interactive que coincida (patrón configurable, p. ej. `Verification code`); la contraseña sigue por su prompt. Nunca registrar el código en el log. Opt-in por host.
+- [ ] **Barras de botones con comandos rápidos** (estilo SecureCRT): varias barras con nombre, botones que envían texto/comandos (con `\r` y secuencias de escape) a la pestaña activa o a todas (difusión), selector de barra visible, y barra por defecto asignable por sesión. Reutilizar los snippets existentes y su validación (`validateSnippets`).
