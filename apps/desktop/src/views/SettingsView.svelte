@@ -25,7 +25,7 @@
   <header class="view-head">
     <div class="titles">
       <h1>Ajustes</h1>
-      <span class="sub">Se guardan al momento y se aplican a todas las sesiones.</span>
+      <span class="sub">Se guardan al momento y se aplican a todas las sesiones. FrikiTerm v{__APP_VERSION__}</span>
     </div>
   </header>
 

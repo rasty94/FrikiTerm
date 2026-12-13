@@ -1639,7 +1639,7 @@ dependencies = [
 
 [[package]]
 name = "friki-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1661,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "friki-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1680,7 +1680,7 @@ dependencies = [
 
 [[package]]
 name = "friki-pty"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "friki-core",
@@ -1690,7 +1690,7 @@ dependencies = [
 
 [[package]]
 name = "friki-script"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "libc",
@@ -1701,7 +1701,7 @@ dependencies = [
 
 [[package]]
 name = "friki-serial"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "friki-core",
@@ -1711,7 +1711,7 @@ dependencies = [
 
 [[package]]
 name = "friki-session"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1729,7 +1729,7 @@ dependencies = [
 
 [[package]]
 name = "friki-ssh"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "cryptoki",
@@ -1746,7 +1746,7 @@ dependencies = [
 
 [[package]]
 name = "friki-telnet"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "friki-core",
@@ -1759,7 +1759,7 @@ dependencies = [
 
 [[package]]
 name = "friki-term"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "friki-core",
  "libc",
@@ -1770,7 +1770,7 @@ dependencies = [
 
 [[package]]
 name = "friki-tftp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "friki-xfer",
  "tempfile",
@@ -1779,14 +1779,14 @@ dependencies = [
 
 [[package]]
 name = "friki-tn3270"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "friki-tui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "arboard",
@@ -1812,7 +1812,7 @@ dependencies = [
 
 [[package]]
 name = "friki-xfer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "friki-core",
@@ -1836,7 +1836,7 @@ dependencies = [
 
 [[package]]
 name = "friki-zmodem"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "portable-pty",
  "tokio",
@@ -6284,7 +6284,7 @@ checksum = "66fee0b777b0f5ac1c69bb06d361268faafa61cd4682ae064a171c16c433e9e4"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "clap_complete",
