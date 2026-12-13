@@ -34,6 +34,8 @@ export function installBackend(): void {
     theme: "system", fontFamily: "", fontSize: 13, cursorStyle: "block", cursorBlink: true,
     scrollback: 10000, copyOnSelect: false, rightClick: "menu", confirmClose: true, restoreQuick: false,
   };
+  // Entradas OTP en memoria (sin secretos: el mock no guarda claves).
+  let otpEntries: any[] = [];
   let snippets = [
     { name: "uptime", command: "uptime" },
     { name: "disco", command: "df -h" },
@@ -103,6 +105,36 @@ export function installBackend(): void {
         "db-01": { lastConnected: now - 3600, os: "alpine", connectCount: 2 },
         "web-02": { lastConnected: now - 86400, os: "ubuntu", connectCount: 1 },
       };
+    },
+    otp_list: () => otpEntries,
+    otp_add: ({ req }) => {
+      // Mismo orden de validación que Rust: etiqueta y periodo; la URI se trocea a mano.
+      let label: string, kind: any, digits = 6, algorithm = "sha1", issuer: string | undefined;
+      if (req.kind === "uri") {
+        const m = /^otpauth:\/\/(totp|hotp)\/([^?]*)\?/.exec(req.uri);
+        if (!m) throw { kind: "invalid", message: "no es una URI otpauth://" };
+        const label0 = decodeURIComponent(m[2]);
+        label = label0.includes(":") ? label0.split(":")[1] : label0;
+        issuer = label0.includes(":") ? label0.split(":")[0] : undefined;
+        kind = m[1] === "hotp" ? { type: "hotp", counter: 0 } : { type: "totp", period: 30 };
+      } else {
+        label = req.label.trim();
+        issuer = req.issuer?.trim() || undefined;
+        digits = req.digits; algorithm = req.algorithm;
+        if (!label) throw { kind: "invalid", message: "la etiqueta debe tener entre 1 y 64 caracteres" };
+        if (req.period < 1 || req.period > 300) throw { kind: "invalid", message: "el periodo debe estar entre 1 y 300 segundos" };
+        kind = { type: "totp", period: req.period };
+      }
+      const entry = { id: label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, ""), label, issuer, algorithm, digits, kind };
+      otpEntries = [...otpEntries, entry];
+      return entry;
+    },
+    otp_remove: ({ id }) => { otpEntries = otpEntries.filter((e) => e.id !== id); },
+    otp_code: ({ id }) => {
+      const e = otpEntries.find((x) => x.id === id);
+      if (!e) throw { kind: "notfound", message: "entrada no encontrada" };
+      if (e.kind.type === "hotp") { e.kind.counter += 1; return { code: "000001", remaining: 0, period: 0 }; }
+      return { code: "123456", remaining: 30 - (Math.floor(Date.now() / 1000) % 30), period: 30 };
     },
     settings_get: () => settings,
     settings_save: (a) => { settings = a.settings; },

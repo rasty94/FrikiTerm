@@ -86,6 +86,8 @@ export interface SessionConfig {
   pkcs11_provider: string | null;
   gssapi: boolean;
   gssapi_delegate: boolean;
+  /** Entrada OTP que responde el prompt de MFA (ausente = ninguna). */
+  otp?: OtpLink | null;
 }
 
 // ---- Prompts y eventos globales (camelCase) ----
@@ -215,6 +217,45 @@ export interface ButtonRef {
   /** Nombre del snippet. Si ya no existe, el botón se muestra deshabilitado. */
   snippet: string;
   newline: boolean;
+}
+
+// ---- OTP (`otp_list`, `otp_add`, `otp_remove`, `otp_code`; secretos en el llavero) ----
+
+/** Vínculo de un host con una entrada OTP (`SessionConfig.otp`). */
+export interface OtpLink {
+  entry: string;
+  /** Subcadena del prompt que pide el código; "" = "code". */
+  prompt: string;
+}
+export type OtpAlgorithm = "sha1" | "sha256" | "sha512";
+export type OtpKind = { type: "totp"; period: number } | { type: "hotp"; counter: number };
+/** Metadatos de una entrada (nunca el secreto). */
+export interface OtpEntry {
+  id: string;
+  label: string;
+  issuer?: string;
+  algorithm: OtpAlgorithm;
+  digits: number;
+  kind: OtpKind;
+}
+/** Alta: una URI `otpauth://` o los campos a mano (TOTP). El secreto solo sale hacia Rust. */
+export type OtpAddReq =
+  | { kind: "uri"; uri: string }
+  | {
+      kind: "manual";
+      label: string;
+      issuer: string | null;
+      secret: string;
+      digits: number;
+      period: number;
+      algorithm: OtpAlgorithm;
+    };
+export interface OtpCode {
+  code: string;
+  /** Segundos hasta que cambia el código (0 en HOTP). */
+  remaining: number;
+  /** 0 en HOTP. */
+  period: number;
 }
 
 // ---- Ajustes de escritorio (`settings_get` / `settings_save`, `config_dir/desktop.toml`) ----

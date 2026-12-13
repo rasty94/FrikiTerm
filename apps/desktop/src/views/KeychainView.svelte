@@ -5,6 +5,7 @@
   import { sessions } from "../lib/sessions.svelte";
   import type { ConnId, KeyInfo } from "../lib/types";
   import Icon from "../components/Icon.svelte";
+  import OtpList from "../components/OtpList.svelte";
 
   let keys = $state<KeyInfo[]>([]);
   let loading = $state(false);
@@ -159,6 +160,7 @@
       <div class="foot"><button class="primary" onclick={install} disabled={installConn === null || !installKey}><Icon name="send" />Instalar clave</button></div>
     </div>
   </div>
+  <OtpList />
 </section>
 
 <style>

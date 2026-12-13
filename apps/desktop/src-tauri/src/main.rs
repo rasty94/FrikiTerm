@@ -10,7 +10,7 @@ mod error;
 mod integration;
 mod state;
 
-use cmd::{fwd, hosts, keys, meta, serial, settings, sftp, term};
+use cmd::{fwd, hosts, keys, meta, otp, serial, settings, sftp, term};
 
 fn main() {
     tauri::Builder::default()
@@ -53,6 +53,10 @@ fn main() {
             fwd::fwd_start,
             fwd::fwd_stop,
             meta::hosts_meta,
+            otp::otp_list,
+            otp::otp_add,
+            otp::otp_remove,
+            otp::otp_code,
             settings::settings_get,
             settings::settings_save,
             settings::open_url,

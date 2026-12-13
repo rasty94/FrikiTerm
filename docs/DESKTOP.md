@@ -96,6 +96,17 @@ enum Prompt {
 - Un botón se envía con `snippetBytes(command, newline)` a los destinos de `buttonTargets`: el panel activo y, con «Enviar a todos» activo en la pestaña, los demás paneles abiertos (la misma regla que la entrada de teclado, `broadcastTargets`).
 - La última barra elegida se guarda en `localStorage` (`friki.buttonBar`), no en `desktop.toml`. Los valores por defecto por host no se guardan (no hay UI para ellos todavía).
 
+#### OTP
+
+- `otp_list() -> Vec<OtpEntry>`. `OtpEntry` es el tipo de `friki_core::otp` tal cual (`{ id, label, issuer?, algorithm, digits, kind }`, con `kind` = `{ type: "totp", period }` o `{ type: "hotp", counter }`): no lleva secreto, así que no hay DTO aparte. Metadatos en `config_dir/otp.toml`.
+- `otp_add(req: OtpAddReq) -> OtpEntry`, con `OtpAddReq` = `{ kind: "uri", uri }` o `{ kind: "manual", label, issuer: string | null, secret, digits, period, algorithm }` (a mano, solo TOTP). Es el único comando por el que viaja un secreto (webview → Rust). El secreto va al llavero del SO; no se devuelve ni aparece en ningún error.
+- Validación en Rust antes de tocar el llavero (`cmd/otp.rs::check_entry`, espejo de `validateManual` en `lib/otp-logic.ts`): etiqueta de 1 a 64 caracteres, emisor de hasta 64, dígitos de 6 a 8, periodo de 1 a 300 s.
+- `otp_remove(id)`: borra la entrada y su secreto del llavero.
+- `otp_code(id) -> OtpCode { code, remaining, period }`: código actual. `remaining` son los segundos que quedan (`period` = 0 en HOTP). Es la única salida de material OTP hacia el webview y es intencionada: el código es para mostrarlo. En HOTP cada llamada avanza el contador, así que la UI solo la pide con «Generar». En TOTP la UI pide uno nuevo solo cuando el mostrado caduca (un tic por segundo, solo con la vista montada).
+- Llavero y ficheros son bloqueantes: los comandos usan `spawn_blocking`.
+- Host: `SessionConfig.otp?: { entry, prompt }` (`prompt` por defecto `"code"`). Lo consume `friki-session`: responde la pregunta keyboard-interactive que contenga `prompt` (sin distinguir mayúsculas), solo para el destino y nunca para un salto de ProxyJump. En la UI es «OTP (MFA)» en la pestaña Autenticación; sin entrada el campo se omite.
+- UI: `components/OtpList.svelte`, dentro de la vista Llavero (copiar, generar en HOTP, borrar con confirmación y alta por URI o a mano); lógica pura en `lib/otp-logic.ts`.
+
 ### Metadatos de hosts
 
 - `hosts_meta() -> Map<nombre, HostMeta { lastConnected?: i64 (s Unix), os?: string, connectCount: u32 }>` (`config_dir/desktop-hosts.toml`, atómico, sin secretos). Solo lectura: el backend anota `lastConnected`/`connectCount` al abrir con éxito un host guardado (`term_open`/`conn_open`) y detecta `os` una vez en segundo plano con `uname -s; cat /etc/os-release` por un canal exec de la misma conexión (plazo 5 s, fallos ignorados). `os`: `linux`, id de distro (`debian`, `ubuntu`, `alpine`, `rhel`, `fedora`, `arch`...), `macos`, `freebsd`/`openbsd`/`netbsd`, `windows`. `host_save` (renombrado) y `host_delete` mueven/borran la entrada.

@@ -6,6 +6,7 @@ import type {
   XferJob,
 } from "./types";
 import type { SerialPortInfo } from "./types";
+import type { OtpAddReq, OtpCode, OtpEntry } from "./types";
 
 // ---- Eventos globales ----
 
@@ -96,6 +97,14 @@ export const fwdList = (conn: ConnId): Promise<ForwardStatus[]> => invoke("fwd_l
 export const fwdStart = (conn: ConnId, spec: Forward): Promise<ForwardStatus> =>
   invoke("fwd_start", { conn, spec });
 export const fwdStop = (conn: ConnId, id: ForwardId): Promise<void> => invoke("fwd_stop", { conn, id });
+
+// ---- OTP ----
+
+export const otpList = (): Promise<OtpEntry[]> => invoke("otp_list");
+export const otpAdd = (req: OtpAddReq): Promise<OtpEntry> => invoke("otp_add", { req });
+export const otpRemove = (id: string): Promise<void> => invoke("otp_remove", { id });
+/** En HOTP avanza el contador: solo desde el botón «Generar». */
+export const otpCode = (id: string): Promise<OtpCode> => invoke("otp_code", { id });
 
 // ---- Ajustes y utilidades ----
 
