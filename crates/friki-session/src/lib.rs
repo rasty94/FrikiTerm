@@ -149,13 +149,20 @@ impl<A: Asker> Prompter<A> {
         }
     }
 
-    /// Código OTP para esta ronda, si la sesión tiene entrada, aún no se usó y algún prompt casa.
-    /// Sin código (error del llavero incluido) se pregunta por todo; no se registra nada.
-    fn otp_code(&self, prompts: &[(String, bool)]) -> Option<(String, Vec<bool>)> {
-        let link = self.otp.as_ref()?;
-        if self.otp_used.load(Ordering::SeqCst) {
+    /// El código solo va al destino de la sesión: un salto de ProxyJump que pregunte por
+    /// un «code» no debe recibirlo (podría usarlo contra el destino).
+    fn otp_applies(&self, host: &str) -> bool {
+        self.otp.is_some() && host == self.host && !self.otp_used.load(Ordering::SeqCst)
+    }
+
+    /// Código OTP para esta ronda, si la sesión tiene entrada, pregunta el destino, aún no se
+    /// usó y algún prompt casa. Sin código (error del llavero incluido) se pregunta por todo;
+    /// no se registra nada.
+    fn otp_code(&self, host: &str, prompts: &[(String, bool)]) -> Option<(String, Vec<bool>)> {
+        if !self.otp_applies(host) {
             return None;
         }
+        let link = self.otp.as_ref()?;
         let matched = otp_matches(prompts, &link.prompt);
         if !matched.contains(&true) {
             return None;
@@ -234,7 +241,7 @@ impl<A: Asker> AuthPrompter for Prompter<A> {
         instructions: &str,
         prompts: &[(String, bool)],
     ) -> Option<Vec<Zeroizing<String>>> {
-        let Some((code, matched)) = self.otp_code(prompts) else {
+        let Some((code, matched)) = self.otp_code(host, prompts) else {
             return self.ask_kbd(host, name, instructions, prompts).await;
         };
         // Solo se pregunta lo que el código no cubre; si no queda nada, no se pregunta.

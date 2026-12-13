@@ -311,3 +311,17 @@ async fn otp_used_once_then_asks_for_everything() {
         }]
     );
 }
+
+#[test]
+fn otp_only_for_the_session_destination() {
+    let p = Prompter::new(Fake::with(vec![]), "destino").with_otp(Some(OtpLink {
+        entry: "e".into(),
+        prompt: "code".into(),
+    }));
+    assert!(p.otp_applies("destino"));
+    // Un salto de ProxyJump que pide un código no recibe el del destino.
+    assert!(!p.otp_applies("salto"));
+    p.otp_used.store(true, Ordering::SeqCst);
+    assert!(!p.otp_applies("destino"));
+    assert!(!Prompter::new(Fake::with(vec![]), "destino").otp_applies("destino"));
+}
