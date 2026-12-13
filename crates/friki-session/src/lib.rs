@@ -7,8 +7,10 @@ mod target;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use friki_core::config::{Forward, Protocol, SessionConfig};
+use friki_core::config::{Forward, OtpLink, Protocol, SessionConfig};
 use friki_core::known_hosts::{HostKey, HostKeyStatus};
 use friki_core::transport::{StreamReader, StreamWriter};
 use friki_ssh::{AuthPrompter, Connection, Error, HostKeyVerifier, KnownHostsVerifier, Negotiated};
@@ -75,6 +77,53 @@ pub struct Prompter<A: Asker> {
     asker: A,
     /// Destino, para keyboard-interactive sin salto.
     host: String,
+    /// Entrada OTP de la sesión: responde el prompt de código del keyboard-interactive.
+    otp: Option<OtpLink>,
+    /// El código ya se envió en esta conexión: si el servidor vuelve a pedirlo, se pregunta.
+    otp_used: AtomicBool,
+}
+
+/// Parte de los prompts que casan con `needle` (sin distinguir mayúsculas; vacío no casa nada).
+fn otp_matches(prompts: &[(String, bool)], needle: &str) -> Vec<bool> {
+    let needle = needle.to_lowercase();
+    prompts
+        .iter()
+        .map(|(text, _)| !needle.is_empty() && text.to_lowercase().contains(&needle))
+        .collect()
+}
+
+/// Los prompts que no cubre el código OTP, en su orden.
+fn unmatched(prompts: &[(String, bool)], matched: &[bool]) -> Vec<(String, bool)> {
+    prompts
+        .iter()
+        .zip(matched)
+        .filter(|(_, m)| !**m)
+        .map(|(p, _)| p.clone())
+        .collect()
+}
+
+/// Respuestas en el orden original: el código donde casa el prompt y, en el resto, las de
+/// `asked` en orden. `None` si el número de respuestas no cuadra.
+fn merge_answers(
+    matched: &[bool],
+    code: &str,
+    asked: Vec<Zeroizing<String>>,
+) -> Option<Vec<Zeroizing<String>>> {
+    let mut asked = asked.into_iter();
+    let out = matched
+        .iter()
+        .map(|m| {
+            if *m {
+                Some(Zeroizing::new(code.to_string()))
+            } else {
+                asked.next()
+            }
+        })
+        .collect::<Option<Vec<_>>>()?;
+    if asked.next().is_some() {
+        return None;
+    }
+    Some(out)
 }
 
 impl<A: Asker> Prompter<A> {
@@ -82,12 +131,70 @@ impl<A: Asker> Prompter<A> {
         Self {
             asker,
             host: host.into(),
+            otp: None,
+            otp_used: AtomicBool::new(false),
         }
+    }
+
+    /// Vincula una entrada OTP: su código responde el prompt que casa con `otp.prompt`.
+    pub fn with_otp(mut self, otp: Option<OtpLink>) -> Self {
+        self.otp = otp;
+        self
     }
 
     async fn secret(&self, p: Prompt) -> Option<Zeroizing<String>> {
         match self.asker.ask(p).await? {
             Reply::Secret(s) => s,
+            _ => None,
+        }
+    }
+
+    /// El código solo va al destino de la sesión: un salto de ProxyJump que pregunte por
+    /// un «code» no debe recibirlo (podría usarlo contra el destino).
+    fn otp_applies(&self, host: &str) -> bool {
+        self.otp.is_some() && host == self.host && !self.otp_used.load(Ordering::SeqCst)
+    }
+
+    /// Código OTP para esta ronda, si la sesión tiene entrada, pregunta el destino, aún no se
+    /// usó y algún prompt casa. Sin código (error del llavero incluido) se pregunta por todo;
+    /// no se registra nada.
+    fn otp_code(&self, host: &str, prompts: &[(String, bool)]) -> Option<(String, Vec<bool>)> {
+        if !self.otp_applies(host) {
+            return None;
+        }
+        let link = self.otp.as_ref()?;
+        let matched = otp_matches(prompts, &link.prompt);
+        if !matched.contains(&true) {
+            return None;
+        }
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+        let (code, _) =
+            friki_core::otp::code(&friki_core::paths::config_dir(), &link.entry, now).ok()?;
+        self.otp_used.store(true, Ordering::SeqCst);
+        Some((code, matched))
+    }
+
+    async fn ask_kbd(
+        &self,
+        host: &str,
+        name: &str,
+        instructions: &str,
+        prompts: &[(String, bool)],
+    ) -> Option<Vec<Zeroizing<String>>> {
+        let p = Prompt::KbdInteractive {
+            host: host.into(),
+            name: name.into(),
+            instructions: instructions.into(),
+            prompts: prompts
+                .iter()
+                .map(|(text, echo)| KbdPrompt {
+                    text: text.clone(),
+                    echo: *echo,
+                })
+                .collect(),
+        };
+        match self.asker.ask(p).await? {
+            Reply::Multi(m) => m,
             _ => None,
         }
     }
@@ -134,22 +241,17 @@ impl<A: Asker> AuthPrompter for Prompter<A> {
         instructions: &str,
         prompts: &[(String, bool)],
     ) -> Option<Vec<Zeroizing<String>>> {
-        let p = Prompt::KbdInteractive {
-            host: host.into(),
-            name: name.into(),
-            instructions: instructions.into(),
-            prompts: prompts
-                .iter()
-                .map(|(text, echo)| KbdPrompt {
-                    text: text.clone(),
-                    echo: *echo,
-                })
-                .collect(),
+        let Some((code, matched)) = self.otp_code(host, prompts) else {
+            return self.ask_kbd(host, name, instructions, prompts).await;
         };
-        match self.asker.ask(p).await? {
-            Reply::Multi(m) => m,
-            _ => None,
-        }
+        // Solo se pregunta lo que el código no cubre; si no queda nada, no se pregunta.
+        let rest = unmatched(prompts, &matched);
+        let asked = if rest.is_empty() {
+            Vec::new()
+        } else {
+            self.ask_kbd(host, name, instructions, &rest).await?
+        };
+        merge_answers(&matched, &code, asked)
     }
 }
 
@@ -201,7 +303,7 @@ pub async fn connect_ssh<A: Asker>(
     known_hosts: PathBuf,
 ) -> friki_ssh::Result<Connection> {
     let v = verifier(asker.clone(), known_hosts);
-    let p = Arc::new(Prompter::new(asker, session.host.clone()));
+    let p = Arc::new(Prompter::new(asker, session.host.clone()).with_otp(session.otp.clone()));
     Connection::connect(session, v, p).await
 }
 

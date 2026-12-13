@@ -1609,6 +1609,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
+ "data-encoding",
  "directories",
  "fd-lock",
  "hmac 0.13.0",

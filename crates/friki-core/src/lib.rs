@@ -4,6 +4,7 @@
 pub mod config;
 mod fsutil;
 pub mod known_hosts;
+pub mod otp;
 pub mod paths;
 pub mod secrets;
 pub mod transport;
@@ -16,6 +17,8 @@ pub enum Error {
     Parse { path: String, msg: String },
     #[error("llavero del sistema: {0}")]
     Secret(String),
+    #[error("OTP: {0}")]
+    Otp(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
