@@ -254,3 +254,29 @@ for (const [w, h] of [[1024, 700], [860, 640]] as const) {
     await shot(page, `responsive-${w}`, info.project.name);
   });
 }
+
+test("otp: añade por URI, muestra el código y lo asigna a un host SSH", async ({ page }) => {
+  await nav(page, "Llavero").click();
+  const uri = "otpauth://totp/Acme:ana?secret=JBSWY3DPEHPK3PXP&issuer=Acme";
+  await page.getByLabel(/URI otpauth/).fill(uri);
+  await page.getByRole("button", { name: "Añadir", exact: true }).click();
+  await expect(page.getByText("Entrada «ana» añadida")).toBeVisible();
+  await expect(page.getByText("123 456")).toBeVisible();
+  // El secreto no se queda en el formulario tras enviarlo.
+  await expect(page.getByLabel(/URI otpauth/)).toHaveValue("");
+  expect((await calls(page, "otp_add"))[0].args.req).toEqual({ kind: "uri", uri });
+
+  // La entrada aparece en el host y el enlace viaja en host_save.
+  await nav(page, "Hosts").click();
+  await page.getByRole("button", { name: "Nuevo host" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByLabel("Nombre").fill("otp-srv");
+  await dlg.getByLabel("Host", { exact: true }).fill("10.0.0.7");
+  await dlg.getByRole("tab", { name: "Autenticación" }).click();
+  await dlg.getByLabel(/OTP \(MFA\)/).selectOption("ana");
+  await dlg.getByLabel("Texto del prompt").fill("Verification");
+  await dlg.getByRole("button", { name: "Guardar" }).click();
+  await expect(dlg).toHaveCount(0);
+  const [c] = await calls(page, "host_save");
+  expect(c.args.host.otp).toEqual({ entry: "ana", prompt: "Verification" });
+});

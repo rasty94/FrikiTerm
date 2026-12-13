@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-otp-list"
+description = "Enables the otp_list command without any pre-configured scope."
+commands.allow = ["otp_list"]
+
+[[permission]]
+identifier = "deny-otp-list"
+description = "Denies the otp_list command without any pre-configured scope."
+commands.deny = ["otp_list"]

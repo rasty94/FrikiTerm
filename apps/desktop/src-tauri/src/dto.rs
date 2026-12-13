@@ -305,6 +305,35 @@ pub struct ButtonRef {
     pub newline: bool,
 }
 
+// ---- OTP ----
+
+/// Alta de una entrada OTP: una URI `otpauth://` o los campos a mano (TOTP).
+/// El secreto llega solo aquí (webview → Rust). Sin `Debug`: que no acabe en un registro.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum OtpAddReq {
+    Uri {
+        uri: Zeroizing<String>,
+    },
+    Manual {
+        label: String,
+        issuer: Option<String>,
+        secret: Zeroizing<String>,
+        digits: u8,
+        period: u32,
+        algorithm: friki_core::otp::Algorithm,
+    },
+}
+
+/// Código actual de una entrada (`otp_code`). `period` es 0 en HOTP.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtpCode {
+    pub code: String,
+    pub remaining: u32,
+    pub period: u32,
+}
+
 // ---- Puertos serie ----
 
 /// Puerto serie detectado (`serial_ports`). `description` es orientativa (USB, Bluetooth...) y puede ir vacía.
@@ -410,5 +439,25 @@ mod tests {
         assert_eq!(t, TermTarget::Local);
         let f: FsRef = serde_json::from_str(r#"{"kind":"local","root":"/"}"#).unwrap();
         assert!(matches!(f, FsRef::Local { .. }));
+    }
+
+    #[test]
+    fn sesion_con_otp_ida_y_vuelta_en_el_toml_de_hosts() {
+        use friki_core::config::OtpLink;
+        // Los hosts viajan como SessionConfig nativo: el enlace OTP debe sobrevivir al guardado.
+        let s = SessionConfig {
+            name: "h".into(),
+            otp: Some(OtpLink {
+                entry: "acme".into(),
+                prompt: "code".into(),
+            }),
+            ..SessionConfig::default()
+        };
+        let text = toml::to_string_pretty(&s).unwrap();
+        let back: SessionConfig = toml::from_str(&text).unwrap();
+        assert_eq!(back.otp, s.otp);
+        // Sin enlace no se escribe el campo (los hosts antiguos siguen igual).
+        let plain = toml::to_string_pretty(&SessionConfig::default()).unwrap();
+        assert!(!plain.contains("otp"));
     }
 }

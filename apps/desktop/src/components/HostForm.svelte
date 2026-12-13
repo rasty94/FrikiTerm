@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { hostSave, pickIdentityFile, serialPorts } from "../lib/api";
+  import { hostSave, otpList, pickIdentityFile, serialPorts } from "../lib/api";
   import type {
     BackspaceMode, Emulation, FlowControl, Forward, Parity, Protocol, SerialPortInfo, SessionConfig,
   } from "../lib/types";
+  import type { OtpEntry } from "../lib/types";
   import { defaultSession, errMsg } from "../lib/session";
   import { normFolder } from "../lib/folderTree";
   import { toast } from "../lib/state.svelte";
@@ -11,6 +12,7 @@
     BAUD_RATES, DATA_BITS, STOP_BITS, hasErrors, isPort, parseIdentityText, validateForward, validateSession,
     type HostErrors,
   } from "../lib/hostForm";
+  import { withOtpLink } from "../lib/otp-logic";
   import Icon from "./Icon.svelte";
 
   let {
@@ -87,6 +89,19 @@
   let saving = $state(false);
   let ports = $state<SerialPortInfo[]>([]);
   let portsError = $state("");
+  // OTP (MFA): entradas sin secretos y el enlace del host. Una entrada borrada sigue visible para no perderla.
+  let otpEntries = $state<OtpEntry[]>([]);
+  let otpEntry = $state(start.otp?.entry ?? "");
+  let otpPrompt = $state(start.otp?.prompt ?? "");
+  const otpOptions = $derived.by((): OtpEntry[] => {
+    if (!otpEntry || otpEntries.some((o) => o.id === otpEntry)) return otpEntries;
+    return [{ id: otpEntry, label: `${otpEntry} (no encontrada)`, algorithm: "sha1", digits: 6, kind: { type: "totp", period: 30 } }, ...otpEntries];
+  });
+  onMount(() => {
+    otpList()
+      .then((l) => (otpEntries = l))
+      .catch((e) => toast(errMsg(e)));
+  });
 
   const isSsh = $derived(draft.protocol === "ssh");
   const isSerial = $derived(draft.protocol === "serial");
@@ -102,7 +117,7 @@
   // Lo que se guardaría: mismas normalizaciones que antes (nombre y host recortados, ruta de log, etc.).
   const candidate = $derived.by((): SessionConfig => {
     const d = $state.snapshot(draft) as SessionConfig;
-    return {
+    const base: SessionConfig = {
       ...d,
       name: d.name.trim(),
       host: d.host.trim(),
@@ -114,6 +129,7 @@
       forwards: isSsh ? fwd.map(fromRow) : [],
       log: logPath.trim() ? { path: logPath.trim(), append: logAppend, log_input: logInput } : null,
     };
+    return isSsh ? withOtpLink(base, otpEntry, otpPrompt) : withOtpLink(base, "", "");
   });
   const errors: HostErrors = $derived(validateSession(candidate));
   const valid = $derived(!hasErrors(errors));
@@ -281,6 +297,20 @@
           <label>PKCS#11 provider <input bind:value={draft.pkcs11_provider} autocomplete="off" /></label>
         </div>
         {@render fe(errors.maxAuth)}
+        <label>OTP (MFA)
+          <select bind:value={otpEntry} aria-describedby={otpEntry ? "otp-help" : undefined}>
+            <option value="">Ninguno</option>
+            {#each otpOptions as o (o.id)}
+              <option value={o.id}>{o.issuer ? `${o.issuer} · ` : ""}{o.label}</option>
+            {/each}
+          </select>
+        </label>
+        {#if otpEntry}
+          <label>Texto del prompt
+            <input bind:value={otpPrompt} placeholder="code" autocomplete="off" aria-describedby="otp-help" />
+          </label>
+          <p id="otp-help" class="hint">Se responde automáticamente la pregunta del servidor que contenga este texto.</p>
+        {/if}
         <fieldset class="opts">
           <legend>Opciones SSH</legend>
           <label class="check"><input type="checkbox" bind:checked={draft.forward_agent} /> Reenviar agente SSH</label>

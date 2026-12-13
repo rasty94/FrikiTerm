@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-otp-code"
+description = "Enables the otp_code command without any pre-configured scope."
+commands.allow = ["otp_code"]
+
+[[permission]]
+identifier = "deny-otp-code"
+description = "Denies the otp_code command without any pre-configured scope."
+commands.deny = ["otp_code"]
