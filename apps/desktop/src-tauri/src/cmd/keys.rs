@@ -1,4 +1,4 @@
-//! Llavero (claves SSH) y snippets.
+//! Llavero (claves SSH), snippets y barras de botones.
 
 use std::fs;
 use std::io::Write;
@@ -10,7 +10,7 @@ use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
 use crate::cmd::sftp::{home, pick};
-use crate::dto::{ConnId, KeyInfo, Snippet};
+use crate::dto::{ButtonBar, ConnId, KeyInfo, Snippet};
 use crate::error::{CmdError, ErrorKind};
 use crate::state::AppState;
 
@@ -284,9 +284,107 @@ pub async fn snippets_save(
     snippets_store(&friki_core::paths::snippets_file(), &snippets)
 }
 
+// ------------------------------------------------------------------ barras de botones
+
+const MAX_BARS: usize = 50;
+const MAX_BUTTONS: usize = 100;
+const MAX_BAR_TEXT: usize = 64;
+
+/// Formato del fichero: `[[bar]] name = "..." [[bar.buttons]] label = "..." snippet = "..." newline = true`.
+#[derive(Serialize, Deserialize, Default)]
+struct ButtonBarsFile {
+    #[serde(default, rename = "bar")]
+    bars: Vec<ButtonBar>,
+}
+
+/// Mismas reglas que `validateButtonBars` de `src/lib/buttonbar-logic.ts`.
+fn check_text(s: &str) -> bool {
+    let t = s.trim();
+    !t.is_empty() && t.chars().count() <= MAX_BAR_TEXT && !t.chars().any(char::is_control)
+}
+
+fn check_button_bars(list: &[ButtonBar]) -> Result<(), CmdError> {
+    if list.len() > MAX_BARS {
+        return Err(CmdError::invalid("demasiadas barras de botones"));
+    }
+    let mut names = std::collections::HashSet::new();
+    for bar in list {
+        let name = bar.name.trim();
+        if !check_text(name) {
+            return Err(CmdError::invalid("nombre de barra no válido"));
+        }
+        if !names.insert(name) {
+            return Err(CmdError::invalid(format!(
+                "nombre de barra duplicado: {name}"
+            )));
+        }
+        if bar.buttons.len() > MAX_BUTTONS {
+            return Err(CmdError::invalid(format!("demasiados botones en «{name}»")));
+        }
+        for b in &bar.buttons {
+            if !check_text(&b.label) {
+                return Err(CmdError::invalid(format!(
+                    "etiqueta de botón no válida en «{name}»"
+                )));
+            }
+            if !check_text(&b.snippet) {
+                return Err(CmdError::invalid(format!(
+                    "snippet de botón no válido en «{name}»"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn button_bars_load(path: &Path) -> Result<Vec<ButtonBar>, CmdError> {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    if fs::metadata(path)?.len() > MAX_SNIPPETS_FILE {
+        return Err(CmdError::invalid("buttonbars.toml demasiado grande"));
+    }
+    let text = fs::read_to_string(path)?;
+    let file: ButtonBarsFile =
+        toml::from_str(&text).map_err(|e| CmdError::invalid(format!("buttonbars.toml: {e}")))?;
+    check_button_bars(&file.bars)?;
+    Ok(file.bars)
+}
+
+/// Escritura atómica, igual que `snippets_store`.
+pub fn button_bars_store(path: &Path, list: &[ButtonBar]) -> Result<(), CmdError> {
+    check_button_bars(list)?;
+    let text = toml::to_string_pretty(&ButtonBarsFile {
+        bars: list.to_vec(),
+    })
+    .map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))?;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("toml.tmp");
+    let _ = fs::remove_file(&tmp);
+    write_new(&tmp, text.as_bytes())?;
+    fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn buttonbars_list(_state: State<'_, AppState>) -> Result<Vec<ButtonBar>, CmdError> {
+    button_bars_load(&friki_core::paths::buttonbars_file())
+}
+
+#[tauri::command]
+pub async fn buttonbars_save(
+    _state: State<'_, AppState>,
+    bars: Vec<ButtonBar>,
+) -> Result<(), CmdError> {
+    button_bars_store(&friki_core::paths::buttonbars_file(), &bars)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dto::ButtonRef;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     struct Tmp(PathBuf);
@@ -385,5 +483,48 @@ mod tests {
         assert!(snippets_store(&path, &[s("a", &big)]).is_err());
         // Un fallo de validación no toca el fichero bueno.
         assert_eq!(snippets_load(&path).unwrap(), list);
+    }
+
+    #[test]
+    fn barras_de_botones_roundtrip_y_validacion() {
+        let t = Tmp::new("bars");
+        let path = t.0.join("buttonbars.toml");
+        assert!(button_bars_load(&path).unwrap().is_empty());
+        let btn = |l: &str, s: &str, nl: bool| ButtonRef {
+            label: l.into(),
+            snippet: s.into(),
+            newline: nl,
+        };
+        let bar = |n: &str, b: Vec<ButtonRef>| ButtonBar {
+            name: n.into(),
+            buttons: b,
+        };
+        let list = vec![
+            bar(
+                "sistema",
+                vec![btn("Uptime", "uptime", true), btn("Disco", "df", false)],
+            ),
+            bar("vacia", vec![]),
+        ];
+        button_bars_store(&path, &list).unwrap();
+        assert_eq!(button_bars_load(&path).unwrap(), list);
+
+        // Un snippet que ya no existe no es error: lo decide la UI.
+        let con_borrado = vec![bar("a", vec![btn("x", "borrado", true)])];
+        assert!(button_bars_store(&path, &con_borrado).is_ok());
+        assert!(button_bars_store(&path, &[bar("", vec![])]).is_err());
+        assert!(button_bars_store(&path, &[bar("a", vec![]), bar(" a ", vec![])]).is_err());
+        assert!(button_bars_store(&path, &[bar("a", vec![btn(" ", "uptime", true)])]).is_err());
+        assert!(button_bars_store(&path, &[bar("a", vec![btn("x", "", true)])]).is_err());
+        let muchos: Vec<ButtonRef> = (0..=MAX_BUTTONS)
+            .map(|i| btn(&format!("b{i}"), "uptime", false))
+            .collect();
+        assert!(button_bars_store(&path, &[bar("a", muchos)]).is_err());
+        let muchas: Vec<ButtonBar> = (0..=MAX_BARS)
+            .map(|i| bar(&format!("b{i}"), vec![]))
+            .collect();
+        assert!(button_bars_store(&path, &muchas).is_err());
+        // Un fallo de validación no toca el fichero bueno.
+        assert_eq!(button_bars_load(&path).unwrap(), con_borrado);
     }
 }

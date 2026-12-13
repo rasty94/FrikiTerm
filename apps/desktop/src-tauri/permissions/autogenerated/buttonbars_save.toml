@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-buttonbars-save"
+description = "Enables the buttonbars_save command without any pre-configured scope."
+commands.allow = ["buttonbars_save"]
+
+[[permission]]
+identifier = "deny-buttonbars-save"
+description = "Denies the buttonbars_save command without any pre-configured scope."
+commands.deny = ["buttonbars_save"]

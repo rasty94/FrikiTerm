@@ -1,9 +1,11 @@
 // Estado global con runes. Las pestañas viven aquí para sobrevivir a cambios de vista.
-import type { DesktopSettings, Prompt, PromptId, SessionConfig, TermTarget, ThemePref } from "./types";
-import { settingsGet, settingsSave } from "./api";
+import type { ButtonBar, DesktopSettings, Prompt, PromptId, SessionConfig, Snippet, TermTarget, ThemePref } from "./types";
+import { buttonbarsList, buttonbarsSave, settingsGet, settingsSave, snippetsList } from "./api";
 import { DEFAULT_SETTINGS, normalizeSettings } from "./settings";
 import { parseWorkspace, pushHistory, reorder, serializeNode, serializeWorkspace, type SavedNode, type SavedWorkspace } from "./layout";
 import { defaultSession } from "./session";
+import { validateButtonBars } from "./buttonbar-logic";
+import { errorMessage } from "./errors";
 
 export type ViewName = "hosts" | "terminal" | "sftp" | "keychain" | "snippets" | "forwards" | "settings";
 export type { ThemePref };
@@ -97,6 +99,10 @@ export const app = $state({
   sftpHost: null as string | null,
   /** Espacio de trabajo guardado de la sesión anterior, pendiente de que el usuario lo restaure. */
   restore: loadWorkspace(),
+  /** Barras de botones (`buttonbars_list`); las usa la barra bajo el terminal y el editor de Snippets. */
+  buttonBars: [] as ButtonBar[],
+  /** Snippets (para resolver los botones); el editor de Snippets lo actualiza al guardar. */
+  snippets: [] as Snippet[],
 });
 applyTheme(app.theme);
 
@@ -106,6 +112,23 @@ function cacheTheme(t: ThemePref): void {
   } catch {
     /* sin almacenamiento: solo es una caché anti-parpadeo */
   }
+}
+
+/** Carga las barras de botones y los snippets que referencian. */
+export async function loadButtonBars(): Promise<void> {
+  try {
+    [app.buttonBars, app.snippets] = await Promise.all([buttonbarsList(), snippetsList()]);
+  } catch (e) {
+    toast(`No se pudieron cargar las barras de botones: ${errorMessage(e)}`);
+  }
+}
+
+/** Guarda las barras (validadas antes en la UI y en Rust). Lanza el error para que el editor lo muestre. */
+export async function saveButtonBars(bars: ButtonBar[]): Promise<void> {
+  const problem = validateButtonBars(bars);
+  if (problem) throw new Error(problem);
+  await buttonbarsSave(bars);
+  app.buttonBars = bars;
 }
 
 /** Carga los ajustes del backend (el fichero manda; localStorage solo evita el parpadeo del tema). */

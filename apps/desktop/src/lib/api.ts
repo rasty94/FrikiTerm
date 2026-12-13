@@ -2,7 +2,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AppEvent, ConnId, DesktopSettings, EntryDto, Forward, ForwardId, ForwardStatus, FsRef, HostMeta, ImportReport, JobId,
-  KeyInfo, PromptAnswer, PromptId, SessionConfig, SftpId, Snippet, TermEvent, TermId, TermTarget,
+  ButtonBar, KeyInfo, PromptAnswer, PromptId, SessionConfig, SftpId, Snippet, TermEvent, TermId, TermTarget,
   XferJob,
 } from "./types";
 import type { SerialPortInfo } from "./types";
@@ -87,6 +87,8 @@ export const keyInstall = (conn: ConnId, keyPath: string): Promise<boolean> =>
 export const snippetsList = (): Promise<Snippet[]> => invoke("snippets_list");
 export const snippetsSave = (snippets: Snippet[]): Promise<void> =>
   invoke("snippets_save", { snippets });
+export const buttonbarsList = (): Promise<ButtonBar[]> => invoke("buttonbars_list");
+export const buttonbarsSave = (bars: ButtonBar[]): Promise<void> => invoke("buttonbars_save", { bars });
 
 // ---- Redirecciones ----
 

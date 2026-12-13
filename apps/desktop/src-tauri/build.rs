@@ -29,6 +29,8 @@ const COMMANDS: &[&str] = &[
     "key_install",
     "snippets_list",
     "snippets_save",
+    "buttonbars_list",
+    "buttonbars_save",
     "fwd_list",
     "fwd_start",
     "fwd_stop",

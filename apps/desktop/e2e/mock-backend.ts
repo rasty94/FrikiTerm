@@ -38,6 +38,9 @@ export function installBackend(): void {
     { name: "uptime", command: "uptime" },
     { name: "disco", command: "df -h" },
   ];
+  let buttonBars = [
+    { name: "sistema", buttons: [{ label: "Uptime", snippet: "uptime", newline: true }, { label: "Disco", snippet: "disco", newline: true }] },
+  ];
   const keys = [
     { path: "/home/e2e/.ssh/id_ed25519.pub", algorithm: "ssh-ed25519", comment: "e2e@laptop", fingerprint: "SHA256:keyFingerprintE2E", encrypted: false },
     { path: "/home/e2e/.ssh/id_rsa.pub", algorithm: "ssh-rsa", comment: "", fingerprint: "SHA256:rsaFingerprintE2E", encrypted: true },
@@ -90,6 +93,8 @@ export function installBackend(): void {
     keys_list: () => keys,
     snippets_list: () => snippets,
     snippets_save: (a) => { snippets = a.snippets; },
+    buttonbars_list: () => buttonBars,
+    buttonbars_save: (a) => { buttonBars = a.bars; },
     fwd_list: () => [fwd],
     hosts_meta: () => {
       const now = Math.floor(Date.now() / 1000);

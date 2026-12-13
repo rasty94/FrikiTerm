@@ -47,6 +47,8 @@ fn main() {
             keys::key_install,
             keys::snippets_list,
             keys::snippets_save,
+            keys::buttonbars_list,
+            keys::buttonbars_save,
             fwd::fwd_list,
             fwd::fwd_start,
             fwd::fwd_stop,

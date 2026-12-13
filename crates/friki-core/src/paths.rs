@@ -42,6 +42,11 @@ pub fn snippets_file() -> PathBuf {
     config_dir().join("snippets.toml")
 }
 
+/// Barras de botones (`[[bar]]`), junto a los snippets.
+pub fn buttonbars_file() -> PathBuf {
+    config_dir().join("buttonbars.toml")
+}
+
 /// Configuración global (`AppConfig`).
 pub fn app_config_file() -> PathBuf {
     config_dir().join("config.toml")

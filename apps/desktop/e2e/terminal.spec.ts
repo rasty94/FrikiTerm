@@ -118,3 +118,14 @@ test("pestañas: renombrar, duplicar, reordenar y cerrar las demás", async ({ p
   await page.getByRole("button", { name: "Cerrar" }).last().click(); // confirmación
   await expect(page.getByRole("tab")).toHaveCount(1);
 });
+
+test("barra de botones: un botón envía su snippet al panel activo", async ({ page }) => {
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: "Terminal" }).click();
+  await plus(page).click();
+  await page.getByRole("dialog", { name: "Nueva pestaña" }).getByRole("button", { name: "Terminal local" }).click();
+  await expect(page.getByText("Conectado").first()).toBeVisible();
+  const bar = page.getByRole("toolbar", { name: "Barra de botones" });
+  await bar.getByRole("button", { name: "Uptime" }).click();
+  const writes = await calls(page, "term_write");
+  expect(writes.at(-1)!.args.data).toEqual([...new TextEncoder().encode("uptime\r")]);
+});
