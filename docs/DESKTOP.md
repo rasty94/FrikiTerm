@@ -89,6 +89,13 @@ enum Prompt {
 - `key_install(conn, key_path) -> bool`: `key_path` tiene que ser uno de los que devuelve `keys_list`.
 - `snippets_list() -> Vec<Snippet { name, command }>`, `snippets_save(Vec<Snippet>)` (`config_dir/snippets.toml`). Enviar un snippet a varias sesiones es un bucle de `term_write` en la UI.
 
+#### Barras de botones
+
+- `ButtonBar { name, buttons: Vec<ButtonRef> }`, `ButtonRef { label, snippet, newline }`. `buttonbars_list() -> Vec<ButtonBar>`, `buttonbars_save(Vec<ButtonBar>)` (`config_dir/buttonbars.toml`, `[[bar]]` con `[[bar.buttons]]`, escritura atómica como los snippets).
+- Validación en Rust (`check_button_bars`, espejo de `validateButtonBars` en `lib/buttonbar-logic.ts`): nombres de barra no vacíos, únicos y de hasta 64 caracteres; etiquetas y snippet de cada botón no vacíos; máximo 50 barras y 100 botones por barra. El snippet no tiene que existir: un botón cuyo snippet falta se muestra deshabilitado con aviso.
+- Un botón se envía con `snippetBytes(command, newline)` a los destinos de `buttonTargets`: el panel activo y, con «Enviar a todos» activo en la pestaña, los demás paneles abiertos (la misma regla que la entrada de teclado, `broadcastTargets`).
+- La última barra elegida se guarda en `localStorage` (`friki.buttonBar`), no en `desktop.toml`. Los valores por defecto por host no se guardan (no hay UI para ellos todavía).
+
 ### Metadatos de hosts
 
 - `hosts_meta() -> Map<nombre, HostMeta { lastConnected?: i64 (s Unix), os?: string, connectCount: u32 }>` (`config_dir/desktop-hosts.toml`, atómico, sin secretos). Solo lectura: el backend anota `lastConnected`/`connectCount` al abrir con éxito un host guardado (`term_open`/`conn_open`) y detecta `os` una vez en segundo plano con `uname -s; cat /etc/os-release` por un canal exec de la misma conexión (plazo 5 s, fallos ignorados). `os`: `linux`, id de distro (`debian`, `ubuntu`, `alpine`, `rhel`, `fedora`, `arch`...), `macos`, `freebsd`/`openbsd`/`netbsd`, `windows`. `host_save` (renombrado) y `host_delete` mueven/borran la entrada.
@@ -129,9 +136,9 @@ Los textos de los diálogos siguen en la TUI, cuyo `Asker` traduce `Prompt` a `D
 App.svelte
  ├ NavRail (Hosts · SFTP · Llavero · Snippets · Redirecciones)
  ├ HostsView: búsqueda, árbol de carpetas > fila de host (doble clic conecta), HostForm en cajón (General | Auth | Terminal | Redirecciones | Serie)
- ├ Workspace: TabBar (+ conexión rápida) > Split (2 niveles, CSS grid) > TerminalPane (xterm + fit + webgl, ResizeObserver → term_resize)
+ ├ Workspace: TabBar (+ conexión rápida) > Split (2 niveles, CSS grid) > TerminalPane (xterm + fit + webgl, ResizeObserver → term_resize) > ButtonBar (barra de botones bajo el terminal)
  ├ SftpView: FilePane local | FilePane remoto (arrastrar entre paneles; soltar desde el sistema → xfer_upload_paths), cola de transferencias
- ├ KeychainView · SnippetsView (+ SnippetRunner) · ForwardsView (interruptores por conexión abierta)
+ ├ KeychainView · SnippetsView (+ SnippetRunner, ButtonBarEditor) · ForwardsView (interruptores por conexión abierta)
  └ PromptModal (cola FIFO; huella en monoespaciada; contraseña + «recordar») · avisos
 ```
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { appSubscribe } from "./lib/api";
-  import { app, cycleTab, focusNextPane, loadSettings, requestCloseTab, splitPane, tabById } from "./lib/state.svelte";
+  import { app, cycleTab, focusNextPane, loadButtonBars, loadSettings, requestCloseTab, splitPane, tabById } from "./lib/state.svelte";
   import { FONT_MAX, FONT_MIN } from "./lib/settings";
   import { isMac, matchShortcut, type ShortcutAction } from "./lib/shortcuts";
   import { handleAppEvent } from "./lib/sessions.svelte";
@@ -63,6 +63,7 @@
 
   onMount(() => {
     void loadSettings();
+    void loadButtonBars();
     // Fuera de Tauri (vite dev en navegador) no hay IPC: se ignora.
     appSubscribe((e) => {
       const done = asPromptDone(e);

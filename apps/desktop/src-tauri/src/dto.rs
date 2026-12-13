@@ -288,6 +288,23 @@ pub struct Snippet {
     pub command: String,
 }
 
+/// Barra de botones (SecureCRT): cada botón envía un snippet por nombre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ButtonBar {
+    pub name: String,
+    #[serde(default)]
+    pub buttons: Vec<ButtonRef>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ButtonRef {
+    pub label: String,
+    /// Nombre de un snippet. Si ya no existe, el botón se muestra deshabilitado (no es error).
+    pub snippet: String,
+    #[serde(default)]
+    pub newline: bool,
+}
+
 // ---- Puertos serie ----
 
 /// Puerto serie detectado (`serial_ports`). `description` es orientativa (USB, Bluetooth...) y puede ir vacía.

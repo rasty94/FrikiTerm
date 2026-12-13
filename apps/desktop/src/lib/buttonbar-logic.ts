@@ -1,0 +1,56 @@
+// Lógica pura de barras de botones: validación (espejo de check_button_bars en Rust),
+// bytes de un botón y paneles destino. Sin IPC ni estado: se prueba con `npm test`.
+import type { ButtonBar, ButtonRef, Snippet } from "./types";
+import type { Leaf } from "./state.svelte";
+import { broadcastTargets } from "./layout";
+import { snippetBytes } from "./snippet-logic";
+
+// Mismos límites que keys.rs (MAX_BARS, MAX_BUTTONS, MAX_BAR_TEXT).
+export const MAX_BARS = 50;
+export const MAX_BUTTONS = 100;
+export const MAX_BAR_TEXT = 64;
+
+function badText(s: string): boolean {
+  const t = s.trim();
+  return t === "" || [...t].length > MAX_BAR_TEXT || /[\x00-\x1f\x7f-\x9f]/.test(t);
+}
+
+/** Devuelve el primer problema de la lista, o null si es válida. */
+export function validateButtonBars(list: ButtonBar[]): string | null {
+  if (list.length > MAX_BARS) return "Demasiadas barras de botones";
+  const seen = new Set<string>();
+  for (const bar of list) {
+    const name = bar.name.trim();
+    if (badText(name)) return "Cada barra necesita un nombre (hasta 64 caracteres, sin saltos de línea)";
+    if (seen.has(name)) return `Nombre de barra duplicado: ${name}`;
+    seen.add(name);
+    if (bar.buttons.length > MAX_BUTTONS) return `Demasiados botones en «${name}»`;
+    for (const b of bar.buttons) {
+      if (badText(b.label)) return `Hay un botón sin etiqueta en «${name}»`;
+      if (badText(b.snippet)) return `Hay un botón sin snippet en «${name}»`;
+    }
+  }
+  return null;
+}
+
+/** Bytes que envía un botón, o null si su snippet ya no existe (el botón se muestra deshabilitado). */
+export function buttonBytes(button: ButtonRef, snippets: readonly Snippet[]): Uint8Array | null {
+  const s = snippets.find((x) => x.name === button.snippet);
+  return s ? snippetBytes(s.command, button.newline) : null;
+}
+
+/**
+ * Paneles que reciben un botón: el activo de la pestaña (si tiene sesión abierta) más, con
+ * «Enviar a todos» activo, los demás paneles abiertos. Reutiliza `broadcastTargets`, la misma
+ * regla que la entrada de teclado.
+ */
+export function buttonTargets(leaves: readonly Leaf[], active: number, broadcast: boolean): number[] {
+  const src = leaves.find((l) => l.id === active);
+  if (!src || src.status.state !== "open") return [];
+  return [src.id, ...broadcastTargets(leaves, active, broadcast)];
+}
+
+/** Barra a mostrar: la recordada si sigue existiendo; si no, la primera. */
+export function pickBar(bars: readonly ButtonBar[], remembered: string | null): ButtonBar | null {
+  return bars.find((b) => b.name === remembered) ?? bars[0] ?? null;
+}

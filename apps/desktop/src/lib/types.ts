@@ -205,6 +205,18 @@ export interface Snippet {
   command: string;
 }
 
+/** Barra de botones: cada botón envía un snippet (por nombre) al terminal activo. */
+export interface ButtonBar {
+  name: string;
+  buttons: ButtonRef[];
+}
+export interface ButtonRef {
+  label: string;
+  /** Nombre del snippet. Si ya no existe, el botón se muestra deshabilitado. */
+  snippet: string;
+  newline: boolean;
+}
+
 // ---- Ajustes de escritorio (`settings_get` / `settings_save`, `config_dir/desktop.toml`) ----
 
 export type ThemePref = "system" | "light" | "dark";

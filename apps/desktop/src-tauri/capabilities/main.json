@@ -35,6 +35,8 @@
     "allow-key-install",
     "allow-snippets-list",
     "allow-snippets-save",
+    "allow-buttonbars-list",
+    "allow-buttonbars-save",
     "allow-fwd-list",
     "allow-fwd-start",
     "allow-fwd-stop",

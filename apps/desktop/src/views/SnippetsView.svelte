@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import SnippetRunner from "../components/SnippetRunner.svelte";
+  import ButtonBarEditor from "../components/ButtonBarEditor.svelte";
+  import { app } from "../lib/state.svelte";
   import { snippetsList, snippetsSave } from "../lib/api";
   import { errorMessage } from "../lib/errors";
   import { validateSnippets } from "../lib/snippet-logic";
@@ -49,7 +51,9 @@
     }
     error = null;
     try {
-      await snippetsSave($state.snapshot(list) as Snippet[]);
+      const saved = $state.snapshot(list) as Snippet[];
+      await snippetsSave(saved);
+      app.snippets = saved;
       notice = "Snippets guardados";
     } catch (e) {
       error = errorMessage(e);
@@ -109,6 +113,8 @@
       {/if}
     </div>
   </div>
+
+  <ButtonBarEditor />
 </section>
 
 <style>

@@ -3,6 +3,7 @@
   import { isMac, matchShortcut } from "../lib/shortcuts";
   import TabBar from "../components/TabBar.svelte";
   import Split from "../components/Split.svelte";
+  import ButtonBar from "../components/ButtonBar.svelte";
   import Icon from "../components/Icon.svelte";
 
   const mac = isMac();
@@ -44,6 +45,7 @@
       </div>
     {/each}
   </div>
+  <ButtonBar />
 </section>
 
 <style>
