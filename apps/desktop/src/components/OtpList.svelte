@@ -20,6 +20,8 @@
   let now = $state(Date.now());
   // Pedidos en vuelo: evita dos peticiones a la vez y, sobre todo, dos avances de contador en HOTP.
   const pending = new Set<string>();
+  // Entradas cuyo código falló: el tic no las reintenta (evita un aviso del llavero por segundo).
+  const failed = new Set<string>();
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
@@ -46,7 +48,9 @@
     pending.add(id);
     try {
       shown[id] = { code: await otpCode(id), at: Date.now() };
+      failed.delete(id);
     } catch (e) {
+      failed.add(id);
       error = errorMessage(e);
     } finally {
       pending.delete(id);
@@ -57,13 +61,14 @@
   function tick() {
     now = Date.now();
     for (const e of entries) {
-      if (e.kind.type === "totp" && left(e.id) <= 0) void fetchCode(e.id);
+      if (e.kind.type === "totp" && !failed.has(e.id) && left(e.id) <= 0) void fetchCode(e.id);
     }
   }
 
   async function load() {
     try {
       entries = await otpList();
+      failed.clear();
       tick();
     } catch (e) {
       error = errorMessage(e);
