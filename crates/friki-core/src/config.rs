@@ -80,6 +80,23 @@ pub struct SessionConfig {
     pub gssapi: bool,
     /// Delegar el TGT al servidor (opt-in, como `GSSAPIDelegateCredentials`).
     pub gssapi_delegate: bool,
+    /// Entrada OTP que responde el prompt de MFA de keyboard-interactive (opt-in por host).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub otp: Option<OtpLink>,
+}
+
+/// Vincula una sesión con una entrada de `otp.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtpLink {
+    /// `id` de la entrada OTP.
+    pub entry: String,
+    /// Subcadena (sin distinguir mayúsculas) del texto del prompt que pide el código.
+    #[serde(default = "default_otp_prompt")]
+    pub prompt: String,
+}
+
+fn default_otp_prompt() -> String {
+    "code".into()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -199,6 +216,7 @@ impl Default for SessionConfig {
             pkcs11_provider: None,
             gssapi: false,
             gssapi_delegate: false,
+            otp: None,
         }
     }
 }
@@ -750,6 +768,26 @@ mod tests {
     fn load_missing_dir_is_empty() {
         let d = tempfile::tempdir().unwrap();
         assert!(load_sessions(&d.path().join("nope")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn otp_link_is_optional_and_prompt_defaults_to_code() {
+        // Sesión antigua, sin el campo `otp`: carga y no vincula nada.
+        let old: SessionConfig = toml::from_str("name = \"a\"\nhost = \"h\"\n").unwrap();
+        assert_eq!(old.otp, None);
+        // Sin `prompt`, el patrón es "code".
+        let s: SessionConfig = toml::from_str("name = \"a\"\n[otp]\nentry = \"acme\"\n").unwrap();
+        assert_eq!(
+            s.otp,
+            Some(OtpLink {
+                entry: "acme".into(),
+                prompt: "code".into()
+            })
+        );
+        // Sin vínculo no se escribe la tabla.
+        assert!(!toml::to_string_pretty(&old).unwrap().contains("otp"));
+        let back: SessionConfig = toml::from_str(&toml::to_string_pretty(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
     }
 
     #[test]
