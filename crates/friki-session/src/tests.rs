@@ -210,3 +210,104 @@ async fn ssh_open_stream_with_fake_asker() {
     assert!(matches!(asked[1], Prompt::Password { .. }));
     disconnect(conn).await;
 }
+
+fn kbd(texts: &[(&str, bool)]) -> Vec<(String, bool)> {
+    texts.iter().map(|(t, e)| ((*t).into(), *e)).collect()
+}
+
+fn values(v: Option<Vec<Zeroizing<String>>>) -> Option<Vec<String>> {
+    v.map(|v| v.into_iter().map(|z| z.as_str().to_string()).collect())
+}
+
+#[test]
+fn otp_matches_is_case_insensitive_and_empty_pattern_matches_nothing() {
+    let p = kbd(&[("Password: ", false), ("Verification CODE: ", true)]);
+    assert_eq!(otp_matches(&p, "code"), vec![false, true]);
+    assert_eq!(otp_matches(&p, ""), vec![false, false]);
+    assert_eq!(otp_matches(&p, "pin"), vec![false, false]);
+}
+
+#[test]
+fn otp_all_prompts_matched_leaves_nothing_to_ask() {
+    let p = kbd(&[("Verification code: ", true), ("Code again: ", false)]);
+    let m = otp_matches(&p, "code");
+    assert!(unmatched(&p, &m).is_empty());
+    let out = merge_answers(&m, "123456", Vec::new());
+    assert_eq!(values(out), Some(vec!["123456".into(), "123456".into()]));
+}
+
+#[tokio::test]
+async fn otp_mixed_password_and_code_asks_only_password_and_keeps_order() {
+    let p = kbd(&[("Password: ", false), ("Verification code: ", true)]);
+    let m = otp_matches(&p, "code");
+    let rest = unmatched(&p, &m);
+    // Solo la contraseña llega al asker.
+    assert_eq!(rest, kbd(&[("Password: ", false)]));
+    let f = Fake::with(vec![Some(Reply::Multi(Some(vec![Zeroizing::new(
+        "pw".into(),
+    )])))]);
+    let asked = Prompter::new(f.clone(), "h")
+        .ask_kbd("h", "", "", &rest)
+        .await;
+    assert_eq!(asked.as_ref().map(|v| v[0].as_str()), Some("pw"));
+    let out = merge_answers(&m, "654321", asked.unwrap());
+    assert_eq!(values(out), Some(vec!["pw".into(), "654321".into()]));
+
+    // Con el código delante, la respuesta de la contraseña sigue en su sitio.
+    let p = kbd(&[("Verification code: ", true), ("Password: ", false)]);
+    let m = otp_matches(&p, "code");
+    let out = merge_answers(&m, "654321", vec![Zeroizing::new("pw".into())]);
+    assert_eq!(values(out), Some(vec!["654321".into(), "pw".into()]));
+}
+
+#[test]
+fn otp_merge_rejects_wrong_answer_count() {
+    let m = vec![true, false];
+    assert!(merge_answers(&m, "1", Vec::new()).is_none());
+    let two = vec![Zeroizing::new("a".into()), Zeroizing::new("b".into())];
+    assert!(merge_answers(&m, "1", two).is_none());
+}
+
+#[tokio::test]
+async fn otp_used_once_then_asks_for_everything() {
+    // Ronda 2 (el código ya se envió): el asker recibe todos los prompts, incluido el del código.
+    let f = Fake::with(vec![Some(Reply::Multi(Some(vec![
+        Zeroizing::new("pw".into()),
+        Zeroizing::new("otra".into()),
+    ])))]);
+    let p = Prompter::new(f.clone(), "h").with_otp(Some(OtpLink {
+        entry: "no-existe".into(),
+        prompt: "code".into(),
+    }));
+    p.otp_used.store(true, Ordering::SeqCst);
+    let r = p
+        .keyboard_interactive_for(
+            "h",
+            "",
+            "",
+            &[
+                ("Password: ".into(), false),
+                ("Verification code: ".into(), true),
+            ],
+        )
+        .await;
+    assert_eq!(values(r), Some(vec!["pw".into(), "otra".into()]));
+    assert_eq!(
+        f.asked(),
+        vec![Prompt::KbdInteractive {
+            host: "h".into(),
+            name: String::new(),
+            instructions: String::new(),
+            prompts: vec![
+                KbdPrompt {
+                    text: "Password: ".into(),
+                    echo: false
+                },
+                KbdPrompt {
+                    text: "Verification code: ".into(),
+                    echo: true
+                },
+            ],
+        }]
+    );
+}
