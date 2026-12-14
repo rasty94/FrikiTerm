@@ -98,3 +98,47 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: apps/desktop/src-tauri
         run: cargo deny check
+
+  android:
+    # Solo comprueba que el backend compila para Android (cfg(mobile), target_os = "android"); el APK firmado irá en release.yml.
+    name: android (clippy aarch64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NDK_VERSION: 28.2.13676358
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Compilar la UI
+        # generate_context! necesita frontendDist (apps/desktop/dist).
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run build
+
+      - name: NDK y target de Rust
+        working-directory: apps/desktop/src-tauri
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          rustup target add aarch64-linux-android
+          bin="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          # minSdk 24, como gen/android/app/build.gradle.kts.
+          {
+            echo "CC_aarch64_linux_android=$bin/aarch64-linux-android24-clang"
+            echo "AR_aarch64_linux_android=$bin/llvm-ar"
+            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android24-clang"
+          } >> "$GITHUB_ENV"
+
+      - name: Clippy (Android)
+        working-directory: apps/desktop/src-tauri
+        run: cargo clippy --target aarch64-linux-android -- -D warnings
