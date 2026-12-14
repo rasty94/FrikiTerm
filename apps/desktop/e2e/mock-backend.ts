@@ -140,6 +140,7 @@ export function installBackend(): void {
     settings_get: () => settings,
     settings_save: (a) => { settings = a.settings; },
     open_url: () => null,
+    app_exit: () => null,
     serial_ports: () => [
       { name: "/dev/ttyUSB0", description: "USB" },
       { name: "/dev/ttyS0", description: "" },
@@ -150,6 +151,8 @@ export function installBackend(): void {
     reveal_path: () => null,
     "plugin:event|listen": () => nextId++,
     "plugin:event|unlisten": () => null,
+    "plugin:app|register_listener": () => null,
+    "plugin:app|remove_listener": () => null,
   };
 
   w.__TAURI_INTERNALS__ = {

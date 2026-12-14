@@ -74,6 +74,7 @@ pub fn run() {
             settings::settings_get,
             settings::settings_save,
             settings::open_url,
+            settings::app_exit,
             serial::serial_ports,
             serial::pick_identity_file,
             term::term_log_start,

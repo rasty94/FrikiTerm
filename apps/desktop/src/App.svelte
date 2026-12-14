@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { appSubscribe } from "./lib/api";
+  import { appExit, appSubscribe } from "./lib/api";
+  import { onBackButtonPress } from "@tauri-apps/api/app";
+  import { backAction } from "./lib/back";
   import { app, cycleTab, focusNextPane, loadButtonBars, loadSettings, requestCloseTab, splitPane, tabById } from "./lib/state.svelte";
   import { FONT_MAX, FONT_MIN } from "./lib/settings";
-  import { isMac, matchShortcut, type ShortcutAction } from "./lib/shortcuts";
+  import { isAndroid, isMac, matchShortcut, type ShortcutAction } from "./lib/shortcuts";
   import { handleAppEvent } from "./lib/sessions.svelte";
   import NavRail from "./components/NavRail.svelte";
   import PromptModal from "./components/PromptModal.svelte";
@@ -41,6 +43,8 @@
 
   function run(action: ShortcutAction) {
     const tab = tabById(app.activeTab);
+    // shortcut: sin SFTP en Android hasta diseñar su panel local allí.
+    if (action === "view:sftp" && isAndroid()) return;
     if (action.startsWith("view:")) app.view = action.slice(5) as typeof app.view;
     else if (action === "newTab") app.quick++;
     else if (action === "closeTab") {
@@ -83,7 +87,19 @@
       } else if (e.type === "prompt") app.prompts.push({ id: e.id, prompt: e.prompt });
       else handleAppEvent(e);
     }).catch(() => {});
+    // Android: el botón atrás cierra el diálogo abierto, o vuelve a Hosts, o sale. Los diálogos ya cierran con Escape.
+    let back: { unregister(): Promise<void> } | undefined;
+    if (isAndroid()) {
+      onBackButtonPress(() => {
+        const open = document.querySelector('[aria-modal="true"], [role="menu"], [role="dialog"]');
+        const a = backAction(open !== null, app.view);
+        if (a === "closeDialog") (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        else if (a === "goHosts") app.view = "hosts";
+        else void appExit();
+      }).then((l) => (back = l)).catch(() => {});
+    }
     return () => {
+      void back?.unregister();
       window.visualViewport?.removeEventListener("resize", fitKeyboard);
       window.visualViewport?.removeEventListener("scroll", fitKeyboard);
     };

@@ -124,6 +124,8 @@ export const settingsSave = (settings: DesktopSettings): Promise<void> =>
 export const termLogStart = (id: TermId): Promise<string> => invoke("term_log_start", { id });
 export const termLogStop = (id: TermId): Promise<void> => invoke("term_log_stop", { id });
 export const revealPath = (path: string): Promise<void> => invoke("reveal_path", { path });
+/** Cierra la app (botón atrás de Android estando en Hosts). */
+export const appExit = (): Promise<void> => invoke("app_exit");
 export const openUrl = (url: string): Promise<void> => invoke("open_url", { url });
 
 // ---- Formulario de hosts ----

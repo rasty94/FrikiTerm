@@ -84,6 +84,12 @@ pub fn check_url(url: &str) -> Result<(), CmdError> {
     }
 }
 
+/// Salir de la app: el botón atrás de Android, ya en la vista inicial, no tiene nada más que cerrar.
+#[tauri::command]
+pub fn app_exit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 #[tauri::command]
 pub async fn open_url(app: tauri::AppHandle, url: String) -> Result<(), CmdError> {
     check_url(&url)?;
