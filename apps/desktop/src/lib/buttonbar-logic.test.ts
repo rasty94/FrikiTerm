@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { ButtonBar, SessionConfig } from "./types";
 import type { Leaf } from "./state.svelte";
-import { buttonBytes, buttonTargets, pickBar, sessionBar, validateButtonBars, MAX_BUTTONS, MAX_BARS } from "./buttonbar-logic";
+import { buttonBytes, buttonTargets, pickBar, sessionBar, unescapeText, validateButtonBars, MAX_BUTTONS, MAX_BARS } from "./buttonbar-logic";
 
 const dec = (b: Uint8Array | null) => (b ? new TextDecoder().decode(b) : null);
 const btn = (label: string, snippet: string, newline = true) => ({ label, snippet, newline });
@@ -16,7 +16,7 @@ describe("validateButtonBars", () => {
     expect(validateButtonBars([{ name: " ", buttons: [] }])).toMatch(/nombre/);
     expect(validateButtonBars([{ name: "a", buttons: [] }, { name: " a ", buttons: [] }])).toMatch(/duplicado/);
     expect(validateButtonBars([{ name: "a", buttons: [btn(" ", "x")] }])).toMatch(/sin etiqueta/);
-    expect(validateButtonBars([{ name: "a", buttons: [btn("x", "")] }])).toMatch(/sin snippet/);
+    expect(validateButtonBars([{ name: "a", buttons: [btn("x", "")] }])).toMatch(/snippet o un texto/);
   });
 
   test("respeta los límites de longitud y de cuenta (mismos que Rust)", () => {
@@ -90,4 +90,30 @@ test("sessionBar lee la barra del host guardado o de la conexión rápida", () =
   expect(sessionBar({ kind: "saved", name: "borrado" }, hosts)).toBeNull();
   expect(sessionBar({ kind: "quick", spec: h("x", "red") }, hosts)).toBe("red");
   expect(sessionBar({ kind: "local" }, hosts)).toBeNull();
+});
+
+test("unescapeText: escapes admitidos y mal formados", () => {
+  expect(unescapeText("ls -la")).toBe("ls -la");
+  expect(unescapeText("a\\rb\\nc\\td")).toBe("a\rb\nc\td");
+  expect(unescapeText("\\x03")).toBe("\x03");
+  expect(unescapeText("\\e[A")).toBe("\x1b[A");
+  expect(unescapeText("C:\\\\tmp")).toBe("C:\\tmp");
+  expect(unescapeText("\\q")).toBeNull();
+  expect(unescapeText("\\x3")).toBeNull();
+  expect(unescapeText("fin\\")).toBeNull();
+});
+
+test("botón con texto propio: bytes, validación y prioridad del snippet", () => {
+  const t = (text: string, newline = false) => ({ label: "t", snippet: "", text, newline });
+  expect(dec(buttonBytes(t("\\x03"), []))).toBe("\x03");
+  expect(dec(buttonBytes(t("df -h", true), []))).toBe("df -h\r");
+  expect(buttonBytes(t("\\q"), [])).toBeNull();
+  expect(buttonBytes(t(""), [])).toBeNull();
+  // Con snippet elegido, el texto se ignora.
+  expect(dec(buttonBytes({ ...t("ignorado"), snippet: "up" }, [{ name: "up", command: "uptime" } as any]))).toBe("uptime");
+  const bar = (b: ReturnType<typeof t>) => [{ name: "a", buttons: [b] }];
+  expect(validateButtonBars(bar(t("\\x03")))).toBeNull();
+  expect(validateButtonBars(bar(t("")))).toMatch(/snippet o un texto/);
+  expect(validateButtonBars(bar(t("\\q")))).toMatch(/Escape no válido/);
+  expect(validateButtonBars(bar(t("x".repeat(1025))))).toMatch(/demasiado largo/);
 });

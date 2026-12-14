@@ -9,6 +9,32 @@ import { snippetBytes } from "./snippet-logic";
 export const MAX_BARS = 50;
 export const MAX_BUTTONS = 100;
 export const MAX_BAR_TEXT = 64;
+export const MAX_BUTTON_TEXT = 1024;
+
+const ESCAPES: Record<string, string> = { r: "\r", n: "\n", t: "\t", e: "\x1b", "\\": "\\" };
+
+/** Interpreta los escapes de un texto propio (\r \n \t \e \\ \xHH). null si hay un escape mal formado. */
+export function unescapeText(s: string): string | null {
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] !== "\\") {
+      out += s[i];
+      continue;
+    }
+    const c = s[++i];
+    if (c === "x") {
+      const hex = s.slice(i + 1, i + 3);
+      if (!/^[0-9a-fA-F]{2}$/.test(hex)) return null;
+      out += String.fromCharCode(parseInt(hex, 16));
+      i += 2;
+    } else if (c !== undefined && c in ESCAPES) {
+      out += ESCAPES[c];
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
 
 function badText(s: string): boolean {
   const t = s.trim();
@@ -27,14 +53,23 @@ export function validateButtonBars(list: ButtonBar[]): string | null {
     if (bar.buttons.length > MAX_BUTTONS) return `Demasiados botones en «${name}»`;
     for (const b of bar.buttons) {
       if (badText(b.label)) return `Hay un botón sin etiqueta en «${name}»`;
-      if (badText(b.snippet)) return `Hay un botón sin snippet en «${name}»`;
+      const text = b.text ?? "";
+      if (b.snippet === "") {
+        if (text === "") return `El botón «${b.label.trim()}» de «${name}» necesita un snippet o un texto`;
+        if ([...text].length > MAX_BUTTON_TEXT) return `El texto del botón «${b.label.trim()}» es demasiado largo`;
+        if (unescapeText(text) === null) return `Escape no válido en el botón «${b.label.trim()}» (usa \\r \\n \\t \\e \\\\ o \\xHH)`;
+      } else if (badText(b.snippet)) return `Hay un botón sin snippet en «${name}»`;
     }
   }
   return null;
 }
 
-/** Bytes que envía un botón, o null si su snippet ya no existe (el botón se muestra deshabilitado). */
+/** Bytes que envía un botón, o null si su snippet ya no existe o su texto no es válido (deshabilitado). */
 export function buttonBytes(button: ButtonRef, snippets: readonly Snippet[]): Uint8Array | null {
+  if (button.snippet === "") {
+    const text = unescapeText(button.text ?? "");
+    return text ? snippetBytes(text, button.newline) : null;
+  }
   const s = snippets.find((x) => x.name === button.snippet);
   return s ? snippetBytes(s.command, button.newline) : null;
 }

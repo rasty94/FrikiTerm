@@ -5,7 +5,7 @@
   import type { ButtonBar, ButtonRef } from "../lib/types";
   import Icon from "./Icon.svelte";
 
-  // Copia de trabajo: nada llega a app.buttonBars hasta «Guardar barras».
+  // Copia de trabajo: nada llega a app.buttonBars hasta «Aplicar cambios».
   let draft = $state<ButtonBar[]>(structuredClone($state.snapshot(app.buttonBars)) as ButtonBar[]);
   let sel = $state<number | null>(draft.length > 0 ? 0 : null);
   let error = $state<string | null>(null);
@@ -29,7 +29,8 @@
 
   function addButton() {
     if (sel === null) return;
-    draft[sel].buttons.push({ label: snippetNames[0] ?? "Botón", snippet: snippetNames[0] ?? "", newline: true } satisfies ButtonRef);
+    // Sin snippets, el botón nace como texto propio.
+    draft[sel].buttons.push({ label: snippetNames[0] ?? "Botón", snippet: snippetNames[0] ?? "", text: "", newline: true } satisfies ButtonRef);
     notice = null;
   }
 
@@ -59,7 +60,7 @@
   <header class="head">
     <div class="titles">
       <h3>Barras de botones</h3>
-      <span class="sub">Grupos de botones bajo el terminal. Cada botón envía un snippet.</span>
+      <span class="sub">Grupos de botones bajo el terminal. Cada botón envía un snippet o un texto propio.</span>
     </div>
     <div class="actions">
       <button onclick={addBar}><Icon name="plus" />Nueva barra</button>
@@ -85,12 +86,18 @@
       {#each draft[sel].buttons as b, i (i)}
         <li class="row">
           <label class="field">Etiqueta <input bind:value={b.label} /></label>
-          <label class="field">Snippet
+          <label class="field">Envía
             <select bind:value={b.snippet}>
+              <option value="">Texto propio</option>
               {#each snippetNames as n (n)}<option value={n}>{n}</option>{/each}
               {#if b.snippet && !snippetNames.includes(b.snippet)}<option value={b.snippet}>{b.snippet} (no existe)</option>{/if}
             </select>
           </label>
+          {#if b.snippet === ""}
+            <label class="field grow">Texto
+              <input bind:value={b.text} placeholder="ls -la" autocomplete="off" spellcheck="false" aria-describedby="bbe-esc" />
+            </label>
+          {/if}
           <label class="check"><input type="checkbox" bind:checked={b.newline} /> Enter</label>
           <div class="ctl">
             <button class="icon-btn" onclick={() => move(i, i - 1)} disabled={i === 0} title="Subir" aria-label="Subir botón"><Icon name="up" /></button>
@@ -99,11 +106,12 @@
           </div>
         </li>
       {:else}
-        <li class="dim">Sin botones. Añade uno y elige su snippet.</li>
+        <li class="dim">Sin botones. Añade uno y elige un snippet o escribe su texto.</li>
       {/each}
     </ul>
+    <p id="bbe-esc" class="dim">En el texto propio: <code>\r</code> Enter, <code>\t</code> tabulador, <code>\e</code> Esc, <code>\x03</code> Ctrl+C (cualquier byte con <code>\xHH</code>), <code>\\</code> barra invertida.</p>
     <div>
-      <button onclick={addButton} disabled={snippetNames.length === 0} title={snippetNames.length === 0 ? "Crea antes un snippet" : undefined}><Icon name="plus" />Añadir botón</button>
+      <button onclick={addButton}><Icon name="plus" />Añadir botón</button>
     </div>
   {:else}
     <p class="dim">Sin barras todavía. Crea una con «Nueva barra».</p>
@@ -121,8 +129,11 @@
   .bar-head { display: flex; align-items: flex-end; gap: 8px; }
   .grow { flex: 1; min-width: 0; }
   .buttons { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.4fr) auto auto; gap: 10px; align-items: end; }
+  /* Flex y no rejilla: con «Texto propio» la fila tiene un campo más. */
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .row > .field { flex: 1 1 140px; }
+  .row > .field.grow { flex: 2 1 200px; }
   .ctl { display: flex; gap: 2px; }
   .flip { display: inline-flex; transform: rotate(180deg); }
-  @media (max-width: 720px) { .row { grid-template-columns: 1fr; } }
+  @media (max-width: 720px) { .row > .field { flex-basis: 100%; } }
 </style>

@@ -138,3 +138,23 @@ test("barra de botones: el host abre con su barra por defecto", async ({ page })
   await select.selectOption("sistema");
   await expect(select).toHaveValue("sistema");
 });
+
+test("barra de botones: un botón con texto propio envía sus escapes", async ({ page }) => {
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: "Snippets" }).click();
+  await page.getByRole("button", { name: "Añadir botón" }).click();
+  const row = page.locator(".bbe li.row").last();
+  await row.getByLabel("Etiqueta").fill("Cortar");
+  await row.getByLabel("Envía").selectOption("");
+  await row.getByRole("textbox", { name: "Texto", exact: true }).fill("\\x03");
+  await row.getByLabel("Enter").uncheck();
+  await page.getByRole("button", { name: "Aplicar cambios" }).click();
+  const saved = (await calls(page, "buttonbars_save")).at(-1)!.args.bars[0].buttons.at(-1);
+  expect(saved).toMatchObject({ label: "Cortar", snippet: "", text: "\\x03", newline: false });
+
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: "Terminal" }).click();
+  await plus(page).click();
+  await page.getByRole("dialog", { name: "Nueva pestaña" }).getByRole("button", { name: "Terminal local" }).click();
+  await expect(page.getByText("Conectado").first()).toBeVisible();
+  await page.getByRole("toolbar", { name: "Barra de botones" }).getByRole("button", { name: "Cortar" }).click();
+  expect((await calls(page, "term_write")).at(-1)!.args.data).toEqual([3]);
+});

@@ -41,9 +41,9 @@
   }
 
   function tip(b: ButtonRef, ok: boolean): string {
-    if (!ok) return `El snippet «${b.snippet}» ya no existe`;
+    if (!ok) return b.snippet ? `El snippet «${b.snippet}» ya no existe` : "El texto del botón no es válido";
     if (targets.length === 0) return "No hay un panel de terminal abierto";
-    return `Enviar «${b.snippet}»${b.newline ? " y pulsar Enter" : ""}`;
+    return `Enviar «${b.snippet || b.text}»${b.newline ? " y pulsar Enter" : ""}`;
   }
 </script>
 

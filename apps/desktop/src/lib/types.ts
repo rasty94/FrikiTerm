@@ -216,8 +216,10 @@ export interface ButtonBar {
 }
 export interface ButtonRef {
   label: string;
-  /** Nombre del snippet. Si ya no existe, el botón se muestra deshabilitado. */
+  /** Nombre del snippet. Si ya no existe, el botón se muestra deshabilitado. Vacío = envía `text`. */
   snippet: string;
+  /** Texto propio con escapes (\r \n \t \e \\ \xHH); solo cuenta si `snippet` está vacío. */
+  text?: string;
   newline: boolean;
 }
 

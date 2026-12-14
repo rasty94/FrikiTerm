@@ -10,7 +10,7 @@ use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
 use crate::cmd::sftp::{home, pick};
-use crate::dto::{ButtonBar, ConnId, KeyInfo, Snippet};
+use crate::dto::{ButtonBar, ButtonRef, ConnId, KeyInfo, Snippet};
 use crate::error::{CmdError, ErrorKind};
 use crate::state::AppState;
 
@@ -289,6 +289,51 @@ pub async fn snippets_save(
 const MAX_BARS: usize = 50;
 const MAX_BUTTONS: usize = 100;
 const MAX_BAR_TEXT: usize = 64;
+const MAX_BUTTON_TEXT: usize = 1024;
+
+/// Barras de ejemplo mientras no exista `buttonbars.toml` (guardar, aunque sea vacío, las sustituye).
+fn example_bars() -> Vec<ButtonBar> {
+    let b = |label: &str, text: &str, newline: bool| ButtonRef {
+        label: label.into(),
+        snippet: String::new(),
+        text: text.into(),
+        newline,
+    };
+    let bar = |name: &str, buttons: Vec<ButtonRef>| ButtonBar {
+        name: name.into(),
+        buttons,
+    };
+    vec![
+        bar(
+            "Linux",
+            vec![
+                b("Uptime", "uptime", true),
+                b("Disco", "df -h", true),
+                b("Memoria", "free -h", true),
+                b("Procesos", "top", true),
+                b("Ctrl+C", "\\x03", false),
+                b("Limpiar", "clear", true),
+            ],
+        ),
+        bar(
+            "Red",
+            vec![
+                b("IPs", "ip -br addr", true),
+                b("Rutas", "ip route", true),
+                b("Puertos", "ss -tulpn", true),
+                b("DNS", "cat /etc/resolv.conf", true),
+            ],
+        ),
+        bar(
+            "Docker",
+            vec![
+                b("Contenedores", "docker ps", true),
+                b("Imágenes", "docker images", true),
+                b("Espacio", "docker system df", true),
+            ],
+        ),
+    ]
+}
 
 /// Formato del fichero: `[[bar]] name = "..." [[bar.buttons]] label = "..." snippet = "..." newline = true`.
 #[derive(Serialize, Deserialize, Default)]
@@ -327,9 +372,16 @@ fn check_button_bars(list: &[ButtonBar]) -> Result<(), CmdError> {
                     "etiqueta de botón no válida en «{name}»"
                 )));
             }
-            if !check_text(&b.snippet) {
+            // Un botón envía un snippet o un texto propio: uno de los dos tiene que estar.
+            let ok = if b.snippet.is_empty() {
+                !b.text.is_empty() && b.text.chars().count() <= MAX_BUTTON_TEXT
+            } else {
+                check_text(&b.snippet)
+            };
+            if !ok {
                 return Err(CmdError::invalid(format!(
-                    "snippet de botón no válido en «{name}»"
+                    "el botón «{}» de «{name}» necesita un snippet o un texto",
+                    b.label.trim()
                 )));
             }
         }
@@ -339,7 +391,7 @@ fn check_button_bars(list: &[ButtonBar]) -> Result<(), CmdError> {
 
 pub fn button_bars_load(path: &Path) -> Result<Vec<ButtonBar>, CmdError> {
     if !path.exists() {
-        return Ok(Vec::new());
+        return Ok(example_bars());
     }
     if fs::metadata(path)?.len() > MAX_SNIPPETS_FILE {
         return Err(CmdError::invalid("buttonbars.toml demasiado grande"));
@@ -384,7 +436,6 @@ pub async fn buttonbars_save(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dto::ButtonRef;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     struct Tmp(PathBuf);
@@ -489,10 +540,17 @@ mod tests {
     fn barras_de_botones_roundtrip_y_validacion() {
         let t = Tmp::new("bars");
         let path = t.0.join("buttonbars.toml");
+        // Sin fichero: barras de ejemplo, que pasan su propia validación.
+        let ejemplos = button_bars_load(&path).unwrap();
+        assert_eq!(ejemplos.len(), 3);
+        check_button_bars(&ejemplos).unwrap();
+        // Guardar una lista vacía sustituye los ejemplos.
+        button_bars_store(&path, &[]).unwrap();
         assert!(button_bars_load(&path).unwrap().is_empty());
         let btn = |l: &str, s: &str, nl: bool| ButtonRef {
             label: l.into(),
             snippet: s.into(),
+            text: String::new(),
             newline: nl,
         };
         let bar = |n: &str, b: Vec<ButtonRef>| ButtonBar {
@@ -516,6 +574,16 @@ mod tests {
         assert!(button_bars_store(&path, &[bar("a", vec![]), bar(" a ", vec![])]).is_err());
         assert!(button_bars_store(&path, &[bar("a", vec![btn(" ", "uptime", true)])]).is_err());
         assert!(button_bars_store(&path, &[bar("a", vec![btn("x", "", true)])]).is_err());
+        // Texto propio: vale sin snippet, con límite de longitud; se conserva al guardar.
+        let texto = |t: &str| ButtonRef {
+            text: t.into(),
+            ..btn("t", "", false)
+        };
+        let con_texto = vec![bar("a", vec![texto("\\x03")])];
+        button_bars_store(&path, &con_texto).unwrap();
+        assert_eq!(button_bars_load(&path).unwrap(), con_texto);
+        let largo = "x".repeat(MAX_BUTTON_TEXT + 1);
+        assert!(button_bars_store(&path, &[bar("a", vec![texto(&largo)])]).is_err());
         let muchos: Vec<ButtonRef> = (0..=MAX_BUTTONS)
             .map(|i| btn(&format!("b{i}"), "uptime", false))
             .collect();
@@ -525,6 +593,6 @@ mod tests {
             .collect();
         assert!(button_bars_store(&path, &muchas).is_err());
         // Un fallo de validación no toca el fichero bueno.
-        assert_eq!(button_bars_load(&path).unwrap(), con_borrado);
+        assert_eq!(button_bars_load(&path).unwrap(), con_texto);
     }
 }

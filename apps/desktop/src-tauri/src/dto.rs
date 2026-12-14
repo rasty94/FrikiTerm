@@ -300,7 +300,12 @@ pub struct ButtonBar {
 pub struct ButtonRef {
     pub label: String,
     /// Nombre de un snippet. Si ya no existe, el botón se muestra deshabilitado (no es error).
+    /// Vacío = el botón envía `text`.
+    #[serde(default)]
     pub snippet: String,
+    /// Texto propio con escapes (`\r \n \t \e \\ \xHH`); solo cuenta si `snippet` está vacío.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
     #[serde(default)]
     pub newline: bool,
 }
