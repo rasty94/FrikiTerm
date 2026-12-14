@@ -2,6 +2,7 @@
 
 ## v0.1.1 (sin publicar)
 
+- **Seguridad**: dependencias al día por RUSTSEC-2026-0620, 0649, 0650, 0659, 0662 y 0675 (`curve25519-dalek`, `ecdsa`, `p521`, `serde_json`) y crates retirados (`serde`, `pin-project-lite`, `sha2`).
 - **Icono de Desktop**: la mascota de Frikiteam.es.
 - **OTP integrado**: códigos TOTP y HOTP con el secreto en el llavero del sistema; alta por URI `otpauth://` o a mano. En Desktop, sección «OTP» en Llavero con cuenta atrás y copiar.
 - **MFA con OTP**: un host SSH puede vincular una entrada OTP; su código responde solo la pregunta de keyboard-interactive del destino que contenga el texto configurado (no la de un salto de ProxyJump).
