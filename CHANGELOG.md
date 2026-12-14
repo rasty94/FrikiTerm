@@ -6,6 +6,7 @@
 - **Android**: sin puerto serie, sin importar `~/.ssh/config` y sin «Mostrar» el registro, que allí no aplican.
 - **Android**: los enlaces del terminal se abren con un toque en el navegador del sistema, y las claves privadas se importan desde el selector de ficheros al almacén de la app.
 - **Terminal**: las teclas pulsadas muy seguidas ya no llegan desordenadas al servidor (cada escritura espera a la anterior).
+- **Interfaz móvil**: las cabeceras de Llavero, Snippets y Ajustes ya no quedan tapadas por el contenido cuando su texto ocupa dos líneas (la versión, en Ajustes).
 - **Android**: la lista de claves del Llavero ya no falla por no haber directorio personal.
 - **Android (en curso)**: los secretos (contraseñas, frases de claves y semillas OTP) se guardan cifrados con una clave del Android Keystore; la configuración, en el directorio privado de la app.
 

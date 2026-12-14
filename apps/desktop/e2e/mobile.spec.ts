@@ -35,6 +35,10 @@ for (const view of VIEWS) {
     await page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: view }).click();
     await page.waitForTimeout(300);
     expect(await overflowing(page)).toEqual([]);
+    // La cabecera no se aplasta: si su texto ocupa dos líneas, lo de debajo lo taparía.
+    const squashed = await page.$$eval(".view-head", (hs) =>
+      hs.filter((h) => h.scrollHeight > h.clientHeight + 1).map((h) => h.textContent?.trim().slice(0, 30)));
+    expect(squashed).toEqual([]);
   });
 }
 

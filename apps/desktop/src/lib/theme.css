@@ -204,7 +204,7 @@ select {
 
 /* ---------- Piezas compartidas ---------- */
 .view { display: flex; flex-direction: column; gap: 20px; min-height: 0; }
-.view-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; min-height: 32px; }
+.view-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; min-height: 32px; flex-shrink: 0; }
 .view-head .titles { display: grid; gap: 2px; margin-right: auto; min-width: 0; }
 .view-head h1 { font-size: 17px; }
 .view-head .sub { color: var(--fg-dim); font-size: 12.5px; }
