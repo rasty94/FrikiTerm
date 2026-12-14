@@ -176,7 +176,7 @@ Alcance: cliente SSH/SFTP con OTP sobre Tauri v2. Sin terminal local ni puerto s
   - Gradle 8.14 no admite el JDK 27: compilar con `JAVA_HOME=$(/usr/libexec/java_home -v 17)`. `ANDROID_HOME` y `NDK_HOME` (NDK 28.2) deben estar definidos.
   - Todo el árbol de crates compila para Android, también `keyring`, `serialport` y `portable-pty`; que compile no significa que funcione.
   - `keyring` 3.6 en Android usa el almacén **mock** (en memoria): los secretos se pierden sin error. Hasta tener Keystore, en Android hay que fallar de forma explícita al guardar un secreto.
-  - `src-tauri/gen` está en `.gitignore`; decidir si se versiona `gen/android` (Tauri lo recomienda) antes del job de release.
+  - `gen/android` se versiona (lo recomienda Tauri); el resto de `src-tauri/gen` sigue ignorado. Icono del lanzador con la mascota y fondo adaptativo `#1D2026`.
   - APK universal de depuración: 287 MB (sin optimizar ni recortar ABIs); el de release será mucho menor, sin medir.
   - Sin probar: conexión SSH real desde Android, dónde resuelve `config_dir` y si persiste entre arranques.
 - [ ] **Secretos en Android Keystore**: `keyring` 3.6 no tiene backend Android con nuestras features. Sin almacén seguro no hay release: contraseñas, frases de claves y semillas OTP no pueden ir en claro.
