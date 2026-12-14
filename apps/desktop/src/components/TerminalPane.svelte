@@ -8,7 +8,7 @@
   import "@xterm/xterm/css/xterm.css";
   import { openUrl, termOpen, termWrite, termResize, termClose, termLogStart, termLogStop, revealPath } from "../lib/api";
   import type { TermEvent, TermId } from "../lib/types";
-  import { app, askConfirm, paneWriters, setActiveLeaf, tabById, toast, type Leaf } from "../lib/state.svelte";
+  import { app, askConfirm, paneWriters, patchLeaf, setActiveLeaf, tabById, toast, type Leaf } from "../lib/state.svelte";
   import { broadcastTargets, leavesOf } from "../lib/layout";
   import Icon from "./Icon.svelte";
   import { effectiveFontSize } from "../lib/settings";
@@ -40,9 +40,9 @@
     try {
       if (leaf.log) {
         await termLogStop(id);
-        leaf.log = null;
+        patchLeaf(leaf, { log: null });
       } else {
-        leaf.log = await termLogStart(id);
+        patchLeaf(leaf, { log: await termLogStart(id) });
       }
     } catch (e) {
       toast(errMsg(e));
@@ -125,25 +125,24 @@
   function onEvent(ev: TermEvent) {
     switch (ev.type) {
       case "opened":
-        leaf.status = { state: "open", negotiated: ev.negotiated, warnings: ev.warnings };
+        patchLeaf(leaf, { status: { state: "open", negotiated: ev.negotiated, warnings: ev.warnings } });
         // Las vistas de SFTP, llavero y redirecciones reutilizan esta conexión.
         if (ev.conn !== null) addConn(ev.conn, leaf.title);
         break;
       case "failed":
-        leaf.status = { state: "failed", text: ev.error.message };
+        patchLeaf(leaf, { status: { state: "failed", text: ev.error.message } });
         toast(ev.error.message);
         break;
       case "exit":
-        leaf.status = {
-          state: "closed",
-          text: `Proceso terminado${ev.code === null ? "" : ` (código ${ev.code})`}`,
-        };
+        patchLeaf(leaf, {
+          status: { state: "closed", text: `Proceso terminado${ev.code === null ? "" : ` (código ${ev.code})`}` },
+        });
         break;
       case "closed":
-        leaf.status = { state: "closed", text: "Sesión cerrada" };
+        patchLeaf(leaf, { status: { state: "closed", text: "Sesión cerrada" } });
         break;
       case "lost":
-        leaf.status = { state: "closed", text: `Conexión perdida${ev.reason ? `: ${ev.reason}` : ""}` };
+        patchLeaf(leaf, { status: { state: "closed", text: `Conexión perdida${ev.reason ? `: ${ev.reason}` : ""}` } });
         break;
     }
   }
@@ -231,7 +230,7 @@
       dead = true;
       if (id !== null) removeTerm(id);
       id = null;
-      leaf.log = null;
+      patchLeaf(leaf, { log: null });
       paneWriters.delete(leaf.id);
     };
     const sub = t.onData((d) => {
@@ -251,7 +250,7 @@
     });
     ro.observe(host);
 
-    leaf.status = { state: "connecting" };
+    patchLeaf(leaf, { status: { state: "connecting" } });
     termOpen(
       leaf.target,
       t.cols,
@@ -271,7 +270,7 @@
         termResize(tid, t.cols, t.rows).catch(() => {});
       })
       .catch((e) => {
-        leaf.status = { state: "failed", text: errMsg(e) };
+        patchLeaf(leaf, { status: { state: "failed", text: errMsg(e) } });
         toast(errMsg(e));
       });
 

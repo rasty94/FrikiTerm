@@ -232,6 +232,12 @@ export function closeTab(tabId: number): void {
   persistWorkspace();
 }
 
+/** Cambia estado o registro de un panel. Va aquí y no en TerminalPane: el panel es de `app.tabs`
+ *  y Svelte avisa (ownership_invalid_mutation) si un componente muta una prop que no le pertenece. */
+export function patchLeaf(leaf: Leaf, patch: Partial<Pick<Leaf, "status" | "log">>): void {
+  Object.assign(leaf, patch);
+}
+
 export function setActiveLeaf(tabId: number, leafId: number): void {
   const t = tabById(tabId);
   if (t && t.activeLeaf !== leafId) t.activeLeaf = leafId;
