@@ -10,6 +10,6 @@ describe("backAction", () => {
     for (const v of ["terminal", "keychain", "snippets", "forwards", "settings"] as const) expect(backAction(false, v)).toBe("goHosts");
   });
   it("en Hosts y sin diálogo, sale", () => {
-    expect(backAction(false, "hosts")).toBe("exit");
+    expect(backAction(false, "hosts")).toBe("background");
   });
 });

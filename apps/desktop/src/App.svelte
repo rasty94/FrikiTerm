@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { appExit, appSubscribe } from "./lib/api";
+  import { appSubscribe, appToBack } from "./lib/api";
   import { onBackButtonPress } from "@tauri-apps/api/app";
   import { backAction } from "./lib/back";
   import { app, cycleTab, focusNextPane, loadButtonBars, loadSettings, requestCloseTab, splitPane, tabById } from "./lib/state.svelte";
@@ -87,7 +87,7 @@
       } else if (e.type === "prompt") app.prompts.push({ id: e.id, prompt: e.prompt });
       else handleAppEvent(e);
     }).catch(() => {});
-    // Android: el botón atrás cierra el diálogo abierto, o vuelve a Hosts, o sale. Los diálogos ya cierran con Escape.
+    // Android: el botón atrás cierra el diálogo abierto, o vuelve a Hosts, o manda la app al fondo (sin cortar las sesiones). Los diálogos ya cierran con Escape.
     let back: { unregister(): Promise<void> } | undefined;
     if (isAndroid()) {
       onBackButtonPress(() => {
@@ -95,8 +95,8 @@
         const a = backAction(open !== null, app.view);
         if (a === "closeDialog") (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         else if (a === "goHosts") app.view = "hosts";
-        else void appExit();
-      }).then((l) => (back = l)).catch(() => {});
+        else void appToBack();
+      }).then((l) => (back = l)).catch((e) => console.error("botón atrás:", e));
     }
     return () => {
       void back?.unregister();
