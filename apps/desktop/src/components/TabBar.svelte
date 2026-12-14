@@ -120,4 +120,6 @@
   .bc { display: flex; color: var(--accent); }
   .bcbtn.on { color: var(--accent-fg); background: var(--accent); }
   .splits { display: flex; align-items: center; gap: 2px; padding-left: 8px; border-left: 1px solid var(--border); margin: 8px 0; }
+  /* Móvil: sin paneles divididos (no caben); la pestaña se cierra con su ×. */
+  @media (max-width: 640px) { .splits { display: none; } }
 </style>

@@ -8,8 +8,9 @@
   import "@xterm/xterm/css/xterm.css";
   import { openUrl, termOpen, termWrite, termResize, termClose, termLogStart, termLogStop, revealPath } from "../lib/api";
   import type { TermEvent, TermId } from "../lib/types";
-  import { app, askConfirm, paneWriters, patchLeaf, setActiveLeaf, tabById, toast, type Leaf } from "../lib/state.svelte";
+  import { app, askConfirm, paneInputs, paneWriters, patchLeaf, setActiveLeaf, tabById, toast, type Leaf } from "../lib/state.svelte";
   import { broadcastTargets, leavesOf } from "../lib/layout";
+  import { ctrlChar } from "../lib/extrakeys";
   import Icon from "./Icon.svelte";
   import { effectiveFontSize } from "../lib/settings";
   import { needsPasteConfirm } from "../lib/paste";
@@ -234,12 +235,17 @@
       paneWriters.delete(leaf.id);
     };
     const sub = t.onData((d) => {
+      if (app.ctrlLatch && d.length === 1) {
+        d = ctrlChar(d) ?? d;
+        app.ctrlLatch = false;
+      }
       const bytes = new TextEncoder().encode(d);
       if (id !== null) termWrite(id, bytes).catch((e) => toast(errMsg(e)));
       // Difusión: solo a los demás paneles de la pestaña con sesión abierta (broadcastTargets los filtra).
       const tab = tabById(tabId);
       if (tab?.broadcast) for (const lid of broadcastTargets(leavesOf(tab.root), leaf.id, true)) paneWriters.get(lid)?.(bytes);
     });
+    paneInputs.set(leaf.id, { input: (d) => t.input(d, true), appCursor: () => t.modes.applicationCursorKeysMode });
     dims = `${t.cols}×${t.rows}`;
     const rs = t.onResize(({ cols, rows }) => {
       dims = `${cols}×${rows}`;
@@ -279,6 +285,7 @@
       host.removeEventListener("paste", onPaste, true);
       host.removeEventListener("mouseup", onMouseUp);
       paneWriters.delete(leaf.id);
+      paneInputs.delete(leaf.id);
       endSession();
       ro.disconnect();
       sub.dispose();

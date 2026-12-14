@@ -99,11 +99,11 @@
   .settings { max-width: 720px; width: 100%; }
   section { padding: 4px 16px; }
   h2 { font-size: 13.5px; padding: 12px 0 8px; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 46px; border-top: 1px solid var(--border); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 46px; border-top: 1px solid var(--border); }
   h2 + .row { border-top: 0; }
   .lbl { display: grid; gap: 1px; color: var(--fg); }
   .lbl small { color: var(--fg-faint); font-size: 11.5px; }
-  .wide { width: 280px; }
+  .wide { width: 280px; max-width: 100%; }
   .narrow { width: 96px; text-align: right; font-variant-numeric: tabular-nums; }
   .hint { margin: 0 0 8px; color: var(--fg-dim); font-size: 12.5px; line-height: 1.5; }
   dl { margin: 0; }

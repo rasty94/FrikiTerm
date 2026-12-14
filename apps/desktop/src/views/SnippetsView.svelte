@@ -132,5 +132,5 @@
   .card-head { display: flex; align-items: flex-end; gap: 8px; }
   .grow { flex: 1; }
   textarea { font-family: var(--font-mono); font-size: 12.5px; }
-  @media (max-width: 720px) { .layout { grid-template-columns: 1fr; } }
+  @media (max-width: 720px) { .layout { grid-template-columns: minmax(0, 1fr); } }
 </style>

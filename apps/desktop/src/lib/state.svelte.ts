@@ -93,6 +93,8 @@ export const app = $state({
   find: { leaf: 0, n: 0 },
   /** Contador: cada incremento abre y enfoca la conexión rápida de la barra de pestañas. */
   quick: 0,
+  /** Ctrl fijado desde las teclas extra (móvil): se aplica al siguiente carácter tecleado. */
+  ctrlLatch: false,
   /** Confirmación modal pendiente (ConfirmModal). */
   confirm: null as { text: string; ok: string; resolve: (v: boolean) => void } | null,
   /** Host a conectar por SFTP al entrar en la vista (lo consume SftpView). */
@@ -179,6 +181,14 @@ function newLeaf(target: TermTarget, title: string): Leaf {
 
 /** Escritores de los paneles con sesión abierta (hoja -> escribir bytes), para la difusión de entrada. */
 export const paneWriters = new Map<number, (data: Uint8Array) => void>();
+
+/** Entrada de cada panel como si viniera del teclado (teclas extra del móvil). */
+export interface PaneInput {
+  input(data: string): void;
+  /** Modo de cursor de aplicación (DECCKM): cambia la secuencia de las flechas. */
+  appCursor(): boolean;
+}
+export const paneInputs = new Map<number, PaneInput>();
 
 export const tabById = (id: number) => app.tabs.find((t) => t.id === id);
 

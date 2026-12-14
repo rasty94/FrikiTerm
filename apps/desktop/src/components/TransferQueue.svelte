@@ -91,7 +91,7 @@
 
 <style>
   .queue { flex: none; }
-  header { display: flex; justify-content: space-between; align-items: center; height: 40px; padding: 0 8px 0 6px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; min-height: 40px; padding: 0 8px 0 6px; }
   .toggle { height: 30px; padding: 0 8px; gap: 8px; border: 0; background: none; font-weight: 600; }
   .chev { display: flex; color: var(--fg-dim); transition: transform 150ms var(--ease-out); }
   .open .chev { transform: rotate(90deg); }

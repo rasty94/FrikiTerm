@@ -125,8 +125,8 @@
   h3 { font-size: 13.5px; margin: 0; }
   .sub, .dim { color: var(--fg-dim); font-size: 12.5px; }
   .dim { color: var(--fg-faint); }
-  .actions { display: flex; gap: 8px; }
-  .bar-head { display: flex; align-items: flex-end; gap: 8px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .bar-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
   .grow { flex: 1; min-width: 0; }
   .buttons { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   /* Flex y no rejilla: con «Texto propio» la fila tiene un campo más. */

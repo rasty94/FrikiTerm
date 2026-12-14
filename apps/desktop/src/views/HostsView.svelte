@@ -276,4 +276,10 @@
   .seg button { border: 0; width: 26px; height: 24px; }
   .seg button.on { background: var(--bg-elev); color: var(--fg); box-shadow: var(--shadow-1); }
   .first { grid-column: 2; }
+  /* Móvil: una columna; las carpetas arriba, con altura limitada. */
+  @media (max-width: 640px) {
+    .hosts { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--sp-3); }
+    .folders { max-height: 28vh; }
+    .first { grid-column: 1; }
+  }
 </style>

@@ -80,4 +80,14 @@
     .label { display: none; }
     .item { padding: 5px 0 6px; }
   }
+
+  /* Móvil: barra inferior; el tema sigue en Ajustes. */
+  @media (max-width: 640px) {
+    .rail { flex-direction: row; width: 100%; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--border); }
+    .rail > .item, .bottom { flex: 1 1 0; }
+    .mark, .theme { display: none; }
+    .bottom { margin: 0; flex-direction: row; }
+    .bottom .item { flex: 1; }
+    .item { min-height: 44px; justify-content: center; }
+  }
 </style>

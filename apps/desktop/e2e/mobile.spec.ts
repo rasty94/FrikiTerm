@@ -1,0 +1,57 @@
+import type { Page } from "@playwright/test";
+import { calls, expect, test } from "./fixtures";
+
+// Pantalla de móvil (Android): ninguna vista puede salirse por la derecha.
+test.use({ viewport: { width: 360, height: 780 }, hasTouch: true });
+
+/** Elementos visibles que sobresalen del viewport, salvo los que viven dentro de un contenedor con scroll horizontal propio. */
+async function overflowing(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const scrollsX = (el: Element | null): boolean => {
+      for (let p = el?.parentElement; p; p = p.parentElement) {
+        const ox = getComputedStyle(p).overflowX;
+        if ((ox === "auto" || ox === "scroll") && p.scrollWidth > p.clientWidth && p !== document.querySelector("main")) return true;
+      }
+      return false;
+    };
+    const out: string[] = [];
+    for (const el of document.querySelectorAll("body *")) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || r.right <= vw + 1) continue;
+      if (getComputedStyle(el).visibility === "hidden" || scrollsX(el)) continue;
+      const label = el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30) ?? "";
+      out.push(`${el.tagName.toLowerCase()}.${[...el.classList].join(".")} «${label}» right=${Math.round(r.right)}`);
+    }
+    return out.slice(0, 12);
+  });
+}
+
+const VIEWS = ["Hosts", "Terminal", "SFTP", "Llavero", "Snippets", "Redirecciones", "Ajustes"];
+
+for (const view of VIEWS) {
+  test(`móvil: la vista ${view} cabe en 360 px`, async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: view }).click();
+    await page.waitForTimeout(300);
+    expect(await overflowing(page)).toEqual([]);
+  });
+}
+
+test("móvil: teclas extra en el terminal, con Ctrl fijado y sin dividir paneles", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTitle("Conectar a web-01").click();
+  await expect(page.getByText("Conectado").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dividir a la derecha" })).toBeHidden();
+  expect(await overflowing(page)).toEqual([]);
+  const keys = page.getByRole("toolbar", { name: "Teclas extra" });
+  await keys.getByRole("button", { name: "Flecha arriba" }).click();
+  await keys.getByRole("button", { name: "Escribir |" }).click();
+  await keys.getByRole("button", { name: "Ctrl" }).click();
+  await expect(keys.getByRole("button", { name: "Ctrl" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.type("c");
+  await expect(keys.getByRole("button", { name: "Ctrl" })).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.type("x");
+  const sent = (await calls(page, "term_write")).map((c) => String.fromCharCode(...c.args.data));
+  expect(sent).toEqual(["\x1b[A", "|", "\x03", "x"]);
+});

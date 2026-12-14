@@ -205,10 +205,10 @@ select {
 /* ---------- Piezas compartidas ---------- */
 .view { display: flex; flex-direction: column; gap: 20px; min-height: 0; }
 .view-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; min-height: 32px; }
-.view-head .titles { display: grid; gap: 2px; margin-right: auto; }
+.view-head .titles { display: grid; gap: 2px; margin-right: auto; min-width: 0; }
 .view-head h1 { font-size: 17px; }
 .view-head .sub { color: var(--fg-dim); font-size: 12.5px; }
-.view-head .actions { display: flex; gap: var(--sp-2); align-items: center; }
+.view-head .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 
 .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow-1); }
 .panel-head { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0 var(--sp-3) 0 var(--sp-4); border-bottom: 1px solid var(--border); }

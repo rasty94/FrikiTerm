@@ -31,6 +31,14 @@
 
   const mac = isMac();
 
+  // Android (edge-to-edge): con el teclado en pantalla la WebView no se encoge; solo el visualViewport.
+  // Mientras está abierto, la app ocupa la parte visible y la navegación inferior se oculta.
+  let kb = $state<{ h: number; top: number } | null>(null);
+  function fitKeyboard() {
+    const v = window.visualViewport;
+    kb = v && window.innerHeight - v.height > 120 ? { h: v.height, top: v.offsetTop } : null;
+  }
+
   function run(action: ShortcutAction) {
     const tab = tabById(app.activeTab);
     if (action.startsWith("view:")) app.view = action.slice(5) as typeof app.view;
@@ -62,6 +70,8 @@
   }
 
   onMount(() => {
+    window.visualViewport?.addEventListener("resize", fitKeyboard);
+    window.visualViewport?.addEventListener("scroll", fitKeyboard);
     void loadSettings();
     void loadButtonBars();
     // Fuera de Tauri (vite dev en navegador) no hay IPC: se ignora.
@@ -73,12 +83,16 @@
       } else if (e.type === "prompt") app.prompts.push({ id: e.id, prompt: e.prompt });
       else handleAppEvent(e);
     }).catch(() => {});
+    return () => {
+      window.visualViewport?.removeEventListener("resize", fitKeyboard);
+      window.visualViewport?.removeEventListener("scroll", fitKeyboard);
+    };
   });
 </script>
 
 <svelte:window onkeydowncapture={onKeydown} />
 
-<div class="shell">
+<div class="shell" class:kb={kb !== null} style={kb ? `height: ${kb.h}px; transform: translateY(${kb.top}px)` : undefined}>
   <NavRail />
   <main class:bare={app.view === "terminal"}>
     {#if app.view === "hosts"}<HostsView />
@@ -104,6 +118,12 @@
 
 <style>
   .shell { display: flex; height: 100%; }
+  /* Móvil: navegación abajo y contenido fuera de las barras del sistema. */
+  @media (max-width: 640px) {
+    .shell { flex-direction: column-reverse; padding-top: env(safe-area-inset-top); box-sizing: border-box; }
+    main { padding: 14px 12px; min-height: 0; }
+    .shell.kb :global(nav.rail) { display: none; }
+  }
   main { flex: 1; min-width: 0; overflow: auto; padding: 20px 24px; display: flex; flex-direction: column; }
   main.bare { padding: 0; overflow: hidden; }
   .ws-host { flex: 1; min-height: 0; display: flex; flex-direction: column; }

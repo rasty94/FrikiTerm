@@ -4,6 +4,7 @@
   import TabBar from "../components/TabBar.svelte";
   import Split from "../components/Split.svelte";
   import ButtonBar from "../components/ButtonBar.svelte";
+  import ExtraKeys from "../components/ExtraKeys.svelte";
   import Icon from "../components/Icon.svelte";
 
   const mac = isMac();
@@ -45,6 +46,7 @@
       </div>
     {/each}
   </div>
+  <ExtraKeys />
   <ButtonBar />
 </section>
 
@@ -52,6 +54,8 @@
   .ws { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .restore { display: flex; align-items: center; gap: 10px; flex: none; padding: 8px 14px; font-size: 12.5px; color: var(--fg); background: var(--accent-soft); border-bottom: 1px solid var(--accent-line); }
   .restore span { flex: 1; min-width: 0; }
+  /* Móvil: el texto ocupa su línea y los botones bajan. */
+  @media (max-width: 640px) { .restore { flex-wrap: wrap; } .restore span { flex-basis: calc(100% - 30px); } }
   .bodies { flex: 1; min-height: 0; display: flex; background: var(--term-bg); }
   .body { flex: 1; min-width: 0; min-height: 0; display: flex; }
   .empty-state code { font-size: 12px; color: var(--fg); }
