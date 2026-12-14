@@ -1,14 +1,18 @@
 <script lang="ts">
   import { app, leaves, paneWriters, tabById } from "../lib/state.svelte";
-  import { buttonBytes, buttonTargets, pickBar } from "../lib/buttonbar-logic";
+  import { buttonBytes, buttonTargets, pickBar, sessionBar } from "../lib/buttonbar-logic";
   import type { ButtonRef } from "../lib/types";
 
   // Última barra elegida: preferencia de interfaz, como el tema (localStorage).
   const LAST_KEY = "friki.buttonBar";
   let picked = $state<string | null>(readLast());
+  // Elección manual por pestaña: manda sobre la barra por defecto del host mientras la pestaña viva.
+  let chosen = $state<Record<number, string>>({});
 
-  const bar = $derived(pickBar(app.buttonBars, picked));
   const tab = $derived(tabById(app.activeTab));
+  const activeTarget = $derived(tab ? leaves(tab.root).find((l) => l.id === tab.activeLeaf)?.target : undefined);
+  const hostBar = $derived(activeTarget ? sessionBar(activeTarget, app.hosts) : null);
+  const bar = $derived(pickBar(app.buttonBars, tab ? chosen[tab.id] : null, hostBar, picked));
   // Mismos destinos que la entrada de teclado: el panel activo, y con «Enviar a todos» los demás.
   const targets = $derived(tab ? buttonTargets(leaves(tab.root), tab.activeLeaf, tab.broadcast) : []);
 
@@ -22,6 +26,7 @@
 
   function choose(name: string) {
     picked = name;
+    if (tab) chosen[tab.id] = name;
     try {
       localStorage.setItem(LAST_KEY, name);
     } catch {

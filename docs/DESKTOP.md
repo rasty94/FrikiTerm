@@ -94,7 +94,7 @@ enum Prompt {
 - `ButtonBar { name, buttons: Vec<ButtonRef> }`, `ButtonRef { label, snippet, newline }`. `buttonbars_list() -> Vec<ButtonBar>`, `buttonbars_save(Vec<ButtonBar>)` (`config_dir/buttonbars.toml`, `[[bar]]` con `[[bar.buttons]]`, escritura atómica como los snippets).
 - Validación en Rust (`check_button_bars`, espejo de `validateButtonBars` en `lib/buttonbar-logic.ts`): nombres de barra no vacíos, únicos y de hasta 64 caracteres; etiquetas y snippet de cada botón no vacíos; máximo 50 barras y 100 botones por barra. El snippet no tiene que existir: un botón cuyo snippet falta se muestra deshabilitado con aviso.
 - Un botón se envía con `snippetBytes(command, newline)` a los destinos de `buttonTargets`: el panel activo y, con «Enviar a todos» activo en la pestaña, los demás paneles abiertos (la misma regla que la entrada de teclado, `broadcastTargets`).
-- La última barra elegida se guarda en `localStorage` (`friki.buttonBar`), no en `desktop.toml`. Los valores por defecto por host no se guardan (no hay UI para ellos todavía).
+- La última barra elegida se guarda en `localStorage` (`friki.buttonBar`), no en `desktop.toml`. Cada host puede fijar su barra en `SessionConfig.button_bar` (por nombre; la TUI lo ignora). Al cambiar de pestaña se muestra, por orden: la barra elegida a mano en esa pestaña, la del host del panel activo, la última usada y, si no, la primera. Un nombre que ya no existe se salta.
 
 #### OTP
 

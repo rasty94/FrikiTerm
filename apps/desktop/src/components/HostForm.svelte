@@ -7,7 +7,7 @@
   import type { OtpEntry } from "../lib/types";
   import { defaultSession, errMsg } from "../lib/session";
   import { normFolder } from "../lib/folderTree";
-  import { toast } from "../lib/state.svelte";
+  import { app, toast } from "../lib/state.svelte";
   import {
     BAUD_RATES, DATA_BITS, STOP_BITS, hasErrors, isPort, parseIdentityText, validateForward, validateSession,
     type HostErrors,
@@ -128,6 +128,7 @@
       identity_files: isSsh ? parseIdentityText(ids.join("\n")) : [],
       forwards: isSsh ? fwd.map(fromRow) : [],
       log: logPath.trim() ? { path: logPath.trim(), append: logAppend, log_input: logInput } : null,
+      button_bar: d.button_bar || null,
     };
     return isSsh ? withOtpLink(base, otpEntry, otpPrompt) : withOtpLink(base, "", "");
   });
@@ -251,6 +252,18 @@
 
         {#if isLocal}
           <label>Comando local (opcional) <input bind:value={draft.local_command} placeholder="Por defecto: el shell del usuario" /></label>
+        {/if}
+
+        {#if app.buttonBars.length > 0 || draft.button_bar}
+          <label>Barra de botones
+            <select bind:value={draft.button_bar}>
+              <option value={null}>La última usada</option>
+              {#if draft.button_bar && !app.buttonBars.some((b) => b.name === draft.button_bar)}
+                <option value={draft.button_bar}>{draft.button_bar} (no encontrada)</option>
+              {/if}
+              {#each app.buttonBars as b (b.name)}<option value={b.name}>{b.name}</option>{/each}
+            </select>
+          </label>
         {/if}
 
         <label>Carpeta

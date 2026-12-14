@@ -88,6 +88,8 @@ export interface SessionConfig {
   gssapi_delegate: boolean;
   /** Entrada OTP que responde el prompt de MFA (ausente = ninguna). */
   otp?: OtpLink | null;
+  /** Barra de botones por defecto al abrir la sesión (ausente = la última usada). */
+  button_bar?: string | null;
 }
 
 // ---- Prompts y eventos globales (camelCase) ----

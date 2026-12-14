@@ -24,7 +24,7 @@ export function installBackend(): void {
     pkcs11_provider: null, gssapi: false, gssapi_delegate: false, ...extra,
   });
   let hosts: any[] = [
-    cfg("web-01", "produccion/web"),
+    { ...cfg("web-01", "produccion/web"), button_bar: "red" },
     cfg("web-02", "produccion/web"),
     cfg("db-01", "produccion/db", { port: 2222, user: "admin" }),
     cfg("router-casa", ""),
@@ -42,6 +42,7 @@ export function installBackend(): void {
   ];
   let buttonBars = [
     { name: "sistema", buttons: [{ label: "Uptime", snippet: "uptime", newline: true }, { label: "Disco", snippet: "disco", newline: true }] },
+    { name: "red", buttons: [{ label: "Disco", snippet: "disco", newline: true }] },
   ];
   const keys = [
     { path: "/home/e2e/.ssh/id_ed25519.pub", algorithm: "ssh-ed25519", comment: "e2e@laptop", fingerprint: "SHA256:keyFingerprintE2E", encrypted: false },

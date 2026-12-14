@@ -1,6 +1,6 @@
 // Lógica pura de barras de botones: validación (espejo de check_button_bars en Rust),
 // bytes de un botón y paneles destino. Sin IPC ni estado: se prueba con `npm test`.
-import type { ButtonBar, ButtonRef, Snippet } from "./types";
+import type { ButtonBar, ButtonRef, SessionConfig, Snippet, TermTarget } from "./types";
 import type { Leaf } from "./state.svelte";
 import { broadcastTargets } from "./layout";
 import { snippetBytes } from "./snippet-logic";
@@ -50,7 +50,18 @@ export function buttonTargets(leaves: readonly Leaf[], active: number, broadcast
   return [src.id, ...broadcastTargets(leaves, active, broadcast)];
 }
 
-/** Barra a mostrar: la recordada si sigue existiendo; si no, la primera. */
-export function pickBar(bars: readonly ButtonBar[], remembered: string | null): ButtonBar | null {
-  return bars.find((b) => b.name === remembered) ?? bars[0] ?? null;
+/** Barra a mostrar: el primer nombre que siga existiendo, por orden de preferencia; si no, la primera. */
+export function pickBar(bars: readonly ButtonBar[], ...names: (string | null | undefined)[]): ButtonBar | null {
+  for (const n of names) {
+    const b = n ? bars.find((x) => x.name === n) : undefined;
+    if (b) return b;
+  }
+  return bars[0] ?? null;
+}
+
+/** Barra por defecto de la sesión de un panel (host guardado o conexión rápida). */
+export function sessionBar(target: TermTarget, hosts: readonly SessionConfig[]): string | null {
+  if (target.kind === "saved") return hosts.find((h) => h.name === target.name)?.button_bar ?? null;
+  if (target.kind === "quick") return target.spec.button_bar ?? null;
+  return null;
 }

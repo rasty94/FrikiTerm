@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import type { ButtonBar } from "./types";
+import type { ButtonBar, SessionConfig } from "./types";
 import type { Leaf } from "./state.svelte";
-import { buttonBytes, buttonTargets, pickBar, validateButtonBars, MAX_BUTTONS, MAX_BARS } from "./buttonbar-logic";
+import { buttonBytes, buttonTargets, pickBar, sessionBar, validateButtonBars, MAX_BUTTONS, MAX_BARS } from "./buttonbar-logic";
 
 const dec = (b: Uint8Array | null) => (b ? new TextDecoder().decode(b) : null);
 const btn = (label: string, snippet: string, newline = true) => ({ label, snippet, newline });
@@ -73,4 +73,21 @@ test("pickBar recuerda la última barra o usa la primera", () => {
   expect(pickBar(bars, "b")?.name).toBe("b");
   expect(pickBar(bars, "gone")?.name).toBe("a");
   expect(pickBar([], "a")).toBeNull();
+});
+
+test("pickBar: elección de la pestaña, luego la del host, luego la última", () => {
+  const bars: ButtonBar[] = [{ name: "a", buttons: [] }, { name: "b", buttons: [] }, { name: "c", buttons: [] }];
+  expect(pickBar(bars, "c", "b", "a")?.name).toBe("c");
+  expect(pickBar(bars, undefined, "b", "a")?.name).toBe("b");
+  expect(pickBar(bars, null, "borrada", "a")?.name).toBe("a");
+});
+
+test("sessionBar lee la barra del host guardado o de la conexión rápida", () => {
+  const h = (name: string, button_bar?: string | null) => ({ name, button_bar }) as SessionConfig;
+  const hosts = [h("web", "sistema"), h("db")];
+  expect(sessionBar({ kind: "saved", name: "web" }, hosts)).toBe("sistema");
+  expect(sessionBar({ kind: "saved", name: "db" }, hosts)).toBeNull();
+  expect(sessionBar({ kind: "saved", name: "borrado" }, hosts)).toBeNull();
+  expect(sessionBar({ kind: "quick", spec: h("x", "red") }, hosts)).toBe("red");
+  expect(sessionBar({ kind: "local" }, hosts)).toBeNull();
 });

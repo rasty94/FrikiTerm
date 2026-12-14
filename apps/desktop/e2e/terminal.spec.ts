@@ -129,3 +129,12 @@ test("barra de botones: un botón envía su snippet al panel activo", async ({ p
   const writes = await calls(page, "term_write");
   expect(writes.at(-1)!.args.data).toEqual([...new TextEncoder().encode("uptime\r")]);
 });
+
+test("barra de botones: el host abre con su barra por defecto", async ({ page }) => {
+  await openWeb(page);
+  const select = page.getByRole("toolbar", { name: "Barra de botones" }).getByRole("combobox");
+  await expect(select).toHaveValue("red");
+  // La elección manual manda en esa pestaña.
+  await select.selectOption("sistema");
+  await expect(select).toHaveValue("sistema");
+});

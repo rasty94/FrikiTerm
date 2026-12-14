@@ -4,7 +4,7 @@
 
 - **OTP integrado**: códigos TOTP y HOTP con el secreto en el llavero del sistema; alta por URI `otpauth://` o a mano. En Desktop, sección «OTP» en Llavero con cuenta atrás y copiar.
 - **MFA con OTP**: un host SSH puede vincular una entrada OTP; su código responde solo la pregunta de keyboard-interactive del destino que contenga el texto configurado (no la de un salto de ProxyJump).
-- **Barras de botones** (Desktop): varias barras con nombre bajo el terminal; cada botón envía un snippet al panel activo o, con difusión, a todos. Se editan en Snippets.
+- **Barras de botones** (Desktop): varias barras con nombre bajo el terminal; cada botón envía un snippet al panel activo o, con difusión, a todos. Se editan en Snippets; cada host puede fijar la barra con la que se abre.
 - La versión se muestra en Ajustes.
 
 ## v0.1.0 (2026-11-25)

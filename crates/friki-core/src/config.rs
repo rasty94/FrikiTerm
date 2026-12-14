@@ -83,6 +83,9 @@ pub struct SessionConfig {
     /// Entrada OTP que responde el prompt de MFA de keyboard-interactive (opt-in por host).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub otp: Option<OtpLink>,
+    /// Barra de botones que muestra Desktop al abrir esta sesión (por nombre; la TUI la ignora).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button_bar: Option<String>,
 }
 
 /// Vincula una sesión con una entrada de `otp.toml`.
@@ -217,6 +220,7 @@ impl Default for SessionConfig {
             gssapi: false,
             gssapi_delegate: false,
             otp: None,
+            button_bar: None,
         }
     }
 }
