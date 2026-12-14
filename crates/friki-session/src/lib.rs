@@ -364,6 +364,10 @@ pub async fn open_stream<A: Asker>(
             let opts = telnet_options(session, &term);
             friki_telnet::connect(&session.host, session.port, &opts, cols, rows).await
         }
+        // Android: sin acceso a /dev/tty*; el USB-OTG pide las API de Java.
+        Protocol::Serial if cfg!(target_os = "android") => {
+            return Err(anyhow::anyhow!("Puerto serie no disponible en Android"));
+        }
         Protocol::Serial => friki_serial::open(&session.serial).await,
         Protocol::LocalShell => {
             friki_pty::spawn(session.local_command.as_deref(), &term, cols, rows).await

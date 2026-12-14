@@ -55,6 +55,9 @@ pub async fn host_delete(name: String) -> Result<(), CmdError> {
 
 #[tauri::command]
 pub async fn hosts_import_ssh_config() -> Result<ImportReport, CmdError> {
+    if cfg!(target_os = "android") {
+        return crate::error::not_on_android("Importar ~/.ssh/config");
+    }
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .ok_or_else(|| CmdError::new(ErrorKind::Other, "no hay directorio personal"))?;

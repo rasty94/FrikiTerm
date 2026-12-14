@@ -516,6 +516,9 @@ fn check_reveal(path: &str, logs: &Path) -> Result<std::path::PathBuf, CmdError>
 #[tauri::command]
 pub async fn reveal_path(path: String) -> Result<(), CmdError> {
     let p = check_reveal(&path, &paths::logs_dir())?;
+    if cfg!(target_os = "android") {
+        return crate::error::not_on_android("Mostrar la carpeta del registro");
+    }
     #[cfg(target_os = "macos")]
     let mut cmd = {
         let mut c = std::process::Command::new("open");

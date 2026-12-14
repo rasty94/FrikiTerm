@@ -14,6 +14,9 @@
   import SearchBox from "../components/SearchBox.svelte";
   import ContextMenu from "../components/ContextMenu.svelte";
   import Icon from "../components/Icon.svelte";
+  import { isAndroid } from "../lib/shortcuts";
+
+  const android = isAndroid();
 
   let folder = $state<string | null>(null);
   let query = $state("");
@@ -164,10 +167,14 @@
     <section class="empty-state first">
       <span class="ico"><Icon name="server" size={22} /></span>
       <h2>Bienvenido a FrikiTerm</h2>
-      <p>Aún no tienes hosts guardados. Importa los de tu <code>~/.ssh/config</code> o crea uno a mano.</p>
+      {#if android}
+        <p>Aún no tienes hosts guardados. Crea el primero.</p>
+      {:else}
+        <p>Aún no tienes hosts guardados. Importa los de tu <code>~/.ssh/config</code> o crea uno a mano.</p>
+      {/if}
       <div class="cta">
-        <button class="primary" onclick={importSsh}><Icon name="download" />Importar ~/.ssh/config</button>
-        <button onclick={() => (editor = { host: null })}><Icon name="plus" />Nuevo host</button>
+        {#if !android}<button class="primary" onclick={importSsh}><Icon name="download" />Importar ~/.ssh/config</button>{/if}
+        <button class:primary={android} onclick={() => (editor = { host: null })}><Icon name="plus" />Nuevo host</button>
       </div>
     </section>
   {:else}
@@ -187,7 +194,7 @@
           <button class="icon-btn" class:on={view === "list"} aria-pressed={view === "list"} aria-label="Vista de lista" title="Lista" onclick={() => (view = "list")}><Icon name="list" size={15} /></button>
           <button class="icon-btn" class:on={view === "grid"} aria-pressed={view === "grid"} aria-label="Vista de cuadrícula" title="Cuadrícula" onclick={() => (view = "grid")}><Icon name="grid" size={15} /></button>
         </div>
-        <button class="ghost" onclick={importSsh} title="Importar hosts de ~/.ssh/config"><Icon name="download" />Importar</button>
+        {#if !android}<button class="ghost" onclick={importSsh} title="Importar hosts de ~/.ssh/config"><Icon name="download" />Importar</button>{/if}
         <button class="primary" onclick={() => (editor = { host: null })}><Icon name="plus" />Nuevo host</button>
       </div>
     </header>

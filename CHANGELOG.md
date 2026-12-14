@@ -3,6 +3,7 @@
 ## v0.1.2 (sin publicar)
 
 - **Interfaz móvil**: navegación inferior, vistas en una columna y fila de teclas extra (Ctrl fijado, Esc, Tab, flechas, símbolos) sobre el teclado en pantalla.
+- **Android**: sin puerto serie, sin importar `~/.ssh/config` y sin «Mostrar» el registro, que allí no aplican.
 - **Android (en curso)**: los secretos (contraseñas, frases de claves y semillas OTP) se guardan cifrados con una clave del Android Keystore; la configuración, en el directorio privado de la app.
 
 ## v0.1.1 (2026-12-14)

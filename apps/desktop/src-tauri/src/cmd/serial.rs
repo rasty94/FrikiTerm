@@ -37,6 +37,9 @@ pub fn to_port_infos(names: Vec<String>) -> Vec<SerialPortInfo> {
 #[tauri::command]
 pub async fn serial_ports() -> Result<Vec<SerialPortInfo>, CmdError> {
     // La enumeración es bloqueante (sysfs / IOKit): fuera del runtime async.
+    if cfg!(target_os = "android") {
+        return crate::error::not_on_android("Puertos serie");
+    }
     tokio::task::spawn_blocking(|| friki_serial::list_ports().map(to_port_infos))
         .await
         .map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))?

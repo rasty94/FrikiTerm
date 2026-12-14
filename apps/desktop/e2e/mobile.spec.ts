@@ -55,3 +55,23 @@ test("móvil: teclas extra en el terminal, con Ctrl fijado y sin dividir paneles
   const sent = (await calls(page, "term_write")).map((c) => String.fromCharCode(...c.args.data));
   expect(sent).toEqual(["\x1b[A", "|", "\x03", "x"]);
 });
+
+test.describe("Android", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0 Mobile Safari/537.36" });
+
+  test("sin importar ~/.ssh/config, sin protocolo serie y sin «Mostrar» del registro", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Hosts", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Importar/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Nuevo host" }).first().click();
+    const options = await page.getByRole("combobox", { name: "Protocolo" }).locator("option").allTextContents();
+    expect(options).toContain("SSH");
+    expect(options).not.toContain("Puerto serie");
+    await page.getByRole("button", { name: "Cancelar" }).click();
+    await page.getByTitle("Conectar a web-01").click();
+    await expect(page.getByText("Conectado").first()).toBeVisible();
+    await page.getByRole("button", { name: "Grabar sesión" }).click();
+    await expect(page.locator(".rec")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Mostrar/ })).toHaveCount(0);
+  });
+});

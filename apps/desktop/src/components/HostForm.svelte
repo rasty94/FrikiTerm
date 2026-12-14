@@ -14,6 +14,10 @@
   } from "../lib/hostForm";
   import { withOtpLink } from "../lib/otp-logic";
   import Icon from "./Icon.svelte";
+  import { isAndroid } from "../lib/shortcuts";
+
+  // Un host serie ya guardado sigue mostrando su protocolo para no perderlo al editar.
+  const android = isAndroid();
 
   let {
     host,
@@ -231,7 +235,7 @@
           <div class="f">
             <label>Protocolo
               <select bind:value={draft.protocol}>
-                {#each PROTOCOLS as p (p)}<option value={p}>{PROTOCOL_LABELS[p]}</option>{/each}
+                {#each PROTOCOLS.filter((p) => p !== "serial" || !android || draft.protocol === "serial") as p (p)}<option value={p}>{PROTOCOL_LABELS[p]}</option>{/each}
               </select>
             </label>
           </div>

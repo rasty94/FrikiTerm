@@ -37,6 +37,14 @@ impl CmdError {
     }
 }
 
+/// Lo que no tiene sentido en Android (sin `~/.ssh`, sin puertos serie, sin gestor de ficheros).
+pub fn not_on_android<T>(what: &str) -> Result<T, CmdError> {
+    Err(CmdError::new(
+        ErrorKind::Unsupported,
+        format!("{what}: no disponible en Android"),
+    ))
+}
+
 /// Atajo para los comandos aún sin implementar.
 pub fn unsupported<T>(what: &str) -> Result<T, CmdError> {
     Err(CmdError::unsupported(what))

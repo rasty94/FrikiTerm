@@ -14,7 +14,7 @@
   import Icon from "./Icon.svelte";
   import { effectiveFontSize } from "../lib/settings";
   import { needsPasteConfirm } from "../lib/paste";
-  import { isMac } from "../lib/shortcuts";
+  import { isAndroid, isMac } from "../lib/shortcuts";
   import FindBar from "./FindBar.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import { errMsg } from "../lib/session";
@@ -333,7 +333,7 @@
     {#if leaf.log}
       <span class="rec" title="Grabando la sesión"><span class="recdot" aria-hidden="true"></span>REC</span>
       <span class="logpath" title={leaf.log}>{leaf.log}</span>
-      <button class="sbtn" onclick={() => leaf.log && revealPath(leaf.log).catch((e) => toast(errMsg(e)))}>{revealLabel}</button>
+      {#if !isAndroid()}<button class="sbtn" onclick={() => leaf.log && revealPath(leaf.log).catch((e) => toast(errMsg(e)))}>{revealLabel}</button>{/if}
     {/if}
     <span class="right">
     {#if broadcasting}<span class="badge-bc" title="Lo que escribas se envía a todos los paneles abiertos de la pestaña"><Icon name="broadcast" size={12} />Enviar a todos</span>{/if}
