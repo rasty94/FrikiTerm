@@ -45,9 +45,12 @@ fn write_new(path: &Path, data: &[u8]) -> Result<(), CmdError> {
     Ok(())
 }
 
-/// Carpetas que se escanean: `~/.ssh` y `config_dir/keys`.
-fn scan_dirs() -> Result<Vec<PathBuf>, CmdError> {
-    Ok(vec![home()?.join(".ssh"), friki_core::paths::keys_dir()])
+/// Carpetas que se escanean: `~/.ssh` (si hay directorio personal; en Android no) y `config_dir/keys`.
+fn scan_dirs() -> Vec<PathBuf> {
+    let ssh = home().ok().map(|h| h.join(".ssh"));
+    ssh.into_iter()
+        .chain([friki_core::paths::keys_dir()])
+        .collect()
 }
 
 /// Cifrada según el propio fichero; sin privada o ilegible, `false`.
@@ -91,7 +94,7 @@ fn scan(dirs: &[PathBuf]) -> Vec<KeyInfo> {
 }
 
 pub fn keys_list_op() -> Result<Vec<KeyInfo>, CmdError> {
-    Ok(scan(&scan_dirs()?))
+    Ok(scan(&scan_dirs()))
 }
 
 /// La clave a instalar tiene que venir de `keys_list`: nada de rutas libres.

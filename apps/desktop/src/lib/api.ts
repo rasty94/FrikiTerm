@@ -45,8 +45,15 @@ export function termOpen(
 }
 
 // Vec<u8> en Rust: se manda como array JSON (solo teclado/snippets, trozos pequeños).
-export const termWrite = (id: TermId, data: Uint8Array): Promise<void> =>
-  invoke("term_write", { id, data: Array.from(data) });
+// En cola por terminal: dos invoke seguidos pueden llegar a Rust en otro orden (letras cambiadas al teclear rápido).
+const writeQueues = new Map<TermId, Promise<void>>();
+export const termWrite = (id: TermId, data: Uint8Array): Promise<void> => {
+  const prev = writeQueues.get(id) ?? Promise.resolve();
+  const p = prev.catch(() => {}).then(() => invoke<void>("term_write", { id, data: Array.from(data) }));
+  writeQueues.set(id, p);
+  void p.catch(() => {}).finally(() => writeQueues.get(id) === p && writeQueues.delete(id));
+  return p;
+};
 export const termResize = (id: TermId, cols: number, rows: number): Promise<void> =>
   invoke("term_resize", { id, cols, rows });
 export const termClose = (id: TermId): Promise<void> => invoke("term_close", { id });
