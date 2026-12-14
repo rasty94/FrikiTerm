@@ -75,3 +75,16 @@ test.describe("Android", () => {
     await expect(page.getByRole("button", { name: /^Mostrar/ })).toHaveCount(0);
   });
 });
+
+test("móvil: un toque sobre una URL del terminal la abre", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTitle("Conectar a web-01").click();
+  await expect(page.locator(".xterm-rows")).toContainText("https://example.com/doc");
+  const screen = page.locator(".xterm-screen").first();
+  const box = (await screen.boundingBox())!;
+  const cols = await page.evaluate(() => Number(document.querySelector(".pane .dims, .dims")?.textContent?.split("×")[0]) || 0);
+  // «hola » ocupa 5 columnas: la URL empieza en la 6.ª; se toca la 8.ª de la primera fila.
+  const cell = cols ? box.width / cols : 8;
+  await page.touchscreen.tap(box.x + cell * 7.5, box.y + 6);
+  await expect.poll(async () => (await calls(page, "open_url")).map((c) => c.args.url)).toEqual(["https://example.com/doc"]);
+});

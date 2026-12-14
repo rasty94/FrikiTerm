@@ -12,7 +12,13 @@ use cmd::{fwd, hosts, keys, meta, otp, serial, settings, sftp, term};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Android: leer los `content://` del selector de ficheros y abrir enlaces (no hay xdg-open).
+    #[cfg(target_os = "android")]
+    let builder = builder
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_opener::init());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .setup(|_app| {
             // En Android no hay HOME: la configuración va al directorio privado de la app.

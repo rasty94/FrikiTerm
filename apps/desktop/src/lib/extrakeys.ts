@@ -33,3 +33,12 @@ export function ctrlChar(ch: string): string | null {
   const c = ch.toUpperCase().charCodeAt(0);
   return c >= 0x40 && c <= 0x5f ? String.fromCharCode(c & 0x1f) : null;
 }
+
+/** URL http(s) que cubre la columna `col` de una línea lógica, sin la puntuación final que la cierra. */
+export function urlAt(line: string, col: number): string | null {
+  for (const m of line.matchAll(/https?:\/\/[^\s"'<>`]+/g)) {
+    const url = m[0].replace(/[.,;:!?)\]}]+$/, "");
+    if (col >= m.index && col < m.index + url.length) return url;
+  }
+  return null;
+}

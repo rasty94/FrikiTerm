@@ -158,3 +158,15 @@ test("barra de botones: un botón con texto propio envía sus escapes", async ({
   await page.getByRole("toolbar", { name: "Barra de botones" }).getByRole("button", { name: "Cortar" }).click();
   expect((await calls(page, "term_write")).at(-1)!.args.data).toEqual([3]);
 });
+
+test("enlaces: un clic de ratón en una URL del terminal la abre una vez", async ({ page }) => {
+  await openWeb(page);
+  await expect(page.locator(".xterm-rows")).toContainText("https://example.com/doc");
+  const box = (await page.locator(".xterm-screen").first().boundingBox())!;
+  const cols = Number((await page.locator(".dims").first().textContent())?.split("×")[0]);
+  const x = box.x + (box.width / cols) * 7.5;
+  await page.mouse.move(x, box.y + 6);
+  await page.waitForTimeout(200); // el addon detecta el enlace al pasar por encima
+  await page.mouse.click(x, box.y + 6);
+  await expect.poll(async () => (await calls(page, "open_url")).map((c) => c.args.url)).toEqual(["https://example.com/doc"]);
+});

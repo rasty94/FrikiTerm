@@ -81,7 +81,7 @@ export function installBackend(): void {
       const id = nextId++;
       const out = chOf(output), ev = chOf(events);
       setTimeout(() => {
-        push(out, new Uint8Array([...("hola\r\n")].map((c) => c.charCodeAt(0))).buffer);
+        push(out, new Uint8Array([...("hola https://example.com/doc\r\n")].map((c) => c.charCodeAt(0))).buffer);
         push(ev, { type: "opened", conn: 1, warnings: [], negotiated: "chacha20-poly1305@openssh.com", forwards: [fwd] });
       }, 50);
       return id;

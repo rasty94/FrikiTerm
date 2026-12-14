@@ -10,7 +10,7 @@
   import type { TermEvent, TermId } from "../lib/types";
   import { app, askConfirm, paneInputs, paneWriters, patchLeaf, setActiveLeaf, tabById, toast, type Leaf } from "../lib/state.svelte";
   import { broadcastTargets, leavesOf } from "../lib/layout";
-  import { ctrlChar } from "../lib/extrakeys";
+  import { ctrlChar, urlAt } from "../lib/extrakeys";
   import Icon from "./Icon.svelte";
   import { effectiveFontSize } from "../lib/settings";
   import { needsPasteConfirm } from "../lib/paste";
@@ -196,7 +196,9 @@
     t.loadAddon(fit);
     search = new SearchAddon();
     t.loadAddon(search);
-    t.loadAddon(new WebLinksAddon((_e, uri) => void openUrl(uri).catch((err) => toast(errMsg(err)))));
+    // Con el dedo los abre onTouchUp: aquí se ignoran para no abrirlos dos veces.
+    let touching = false;
+    t.loadAddon(new WebLinksAddon((_e, uri) => void (!touching && openUrl(uri).catch((err) => toast(errMsg(err))))));
     t.attachCustomKeyEventHandler(onKey);
     t.open(host);
     try {
@@ -223,6 +225,36 @@
     };
     host.addEventListener("paste", onPaste, true);
     host.addEventListener("mouseup", onMouseUp);
+    // Táctil: el addon de enlaces necesita pasar el ratón por encima; un toque corto abre la URL de debajo.
+    let tap: { x: number; y: number; at: number } | null = null;
+    const onTouchDown = (e: PointerEvent) => {
+      touching = e.pointerType === "touch";
+      tap = touching ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
+    };
+    const onTouchUp = (e: PointerEvent) => {
+      const screen = host.querySelector(".xterm-screen");
+      if (!tap || !screen || e.pointerType !== "touch") return;
+      if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10 || e.timeStamp - tap.at > 500) return;
+      const r = screen.getBoundingClientRect();
+      const col = Math.floor(((e.clientX - r.left) * t.cols) / r.width);
+      const row = t.buffer.active.viewportY + Math.floor(((e.clientY - r.top) * t.rows) / r.height);
+      // Línea lógica: una URL larga ocupa varias filas partidas (isWrapped).
+      const buf = t.buffer.active;
+      let y = row;
+      while (y > 0 && buf.getLine(y)?.isWrapped) y--;
+      let text = "";
+      let at = -1;
+      for (let i = y; ; i++) {
+        const l = buf.getLine(i);
+        if (!l || (i > y && !l.isWrapped)) break;
+        if (i === row) at = text.length + col;
+        text += l.translateToString(false);
+      }
+      const url = urlAt(text, at);
+      if (url) openUrl(url).catch((err) => toast(errMsg(err)));
+    };
+    host.addEventListener("pointerdown", onTouchDown);
+    host.addEventListener("pointerup", onTouchUp);
 
     let closed = false;
     // Sesión terminada: se deja de enviar y la pestaña sale de sessions (SnippetRunner, etc.).
@@ -284,6 +316,8 @@
       closed = true;
       host.removeEventListener("paste", onPaste, true);
       host.removeEventListener("mouseup", onMouseUp);
+      host.removeEventListener("pointerdown", onTouchDown);
+      host.removeEventListener("pointerup", onTouchUp);
       paneWriters.delete(leaf.id);
       paneInputs.delete(leaf.id);
       endSession();

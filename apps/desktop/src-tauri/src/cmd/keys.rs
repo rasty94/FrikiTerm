@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
-use crate::cmd::sftp::{home, pick};
+use crate::cmd::sftp::home;
 use crate::dto::{ButtonBar, ButtonRef, ConnId, KeyInfo, Snippet};
 use crate::error::{CmdError, ErrorKind};
 use crate::state::AppState;
@@ -153,8 +153,13 @@ pub fn key_import_in(dir: &Path, src: &Path) -> Result<KeyInfo, CmdError> {
     if !md.is_file() || md.len() > MAX_KEY_FILE {
         return Err(CmdError::invalid("no es un fichero de clave"));
     }
-    let text = Zeroizing::new(fs::read_to_string(src)?);
-    let key = PrivateKey::from_openssh(text.as_str())
+    key_import_text(dir, name, &Zeroizing::new(fs::read_to_string(src)?))
+}
+
+/// Como `key_import_in`, con el contenido ya leído (Android lo lee de un `content://`).
+pub fn key_import_text(dir: &Path, name: &str, text: &str) -> Result<KeyInfo, CmdError> {
+    check_key_name(name)?;
+    let key = PrivateKey::from_openssh(text)
         .map_err(|_| CmdError::invalid("no es una clave privada OpenSSH"))?;
     let public = key
         .public_key()
@@ -176,10 +181,83 @@ pub fn key_import_in(dir: &Path, src: &Path) -> Result<KeyInfo, CmdError> {
 
 #[tauri::command]
 pub async fn key_import(app: AppHandle) -> Result<Option<KeyInfo>, CmdError> {
-    let Some(src) = pick(&app, false).await else {
-        return Ok(None);
+    #[cfg(target_os = "android")]
+    return Ok(android::import_picked(&app).await?.map(|(info, _)| info));
+    #[cfg(not(target_os = "android"))]
+    {
+        let Some(src) = crate::cmd::sftp::pick(&app, false).await else {
+            return Ok(None);
+        };
+        key_import_in(&friki_core::paths::keys_dir(), &src).map(Some)
+    }
+}
+
+/// Nombre para una clave que llega por `content://`: el último tramo de la URI ya decodificado
+/// (`…/document/primary%3ADownload%2Fid_ed25519` -> `id_ed25519`). Si no sirve (o es un id
+/// numérico del proveedor), `clave`; si está cogido, se le añade `-2`, `-3`…
+pub fn import_name(uri: &str, taken: impl Fn(&str) -> bool) -> String {
+    let last = uri.rsplit('/').next().unwrap_or_default();
+    let bytes = last.as_bytes();
+    let mut dec = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = bytes
+            .get(i + 1..i + 3)
+            .and_then(|h| std::str::from_utf8(h).ok());
+        match (bytes[i], hex.and_then(|h| u8::from_str_radix(h, 16).ok())) {
+            (b'%', Some(b)) => {
+                dec.push(b);
+                i += 3;
+            }
+            (b, _) => {
+                dec.push(b);
+                i += 1;
+            }
+        }
+    }
+    let dec = String::from_utf8_lossy(&dec);
+    let cand = dec.rsplit(['/', ':']).next().unwrap_or_default();
+    let base = if check_key_name(cand).is_ok() && !cand.chars().all(|c| c.is_ascii_digit()) {
+        cand.to_string()
+    } else {
+        "clave".to_string()
     };
-    key_import_in(&friki_core::paths::keys_dir(), &src).map(Some)
+    let mut name = base.clone();
+    let mut n = 2;
+    while taken(&name) {
+        name = format!("{base}-{n}");
+        n += 1;
+    }
+    name
+}
+
+#[cfg(target_os = "android")]
+pub mod android {
+    use super::*;
+    use tauri_plugin_dialog::DialogExt;
+    use tauri_plugin_fs::FsExt;
+
+    /// El selector de Android devuelve un `content://`, no una ruta: se lee con el plugin fs y
+    /// la clave se copia al almacén de la app. Devuelve su ficha y la ruta de la privada.
+    pub async fn import_picked(app: &AppHandle) -> Result<Option<(KeyInfo, PathBuf)>, CmdError> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        app.dialog().file().pick_file(move |p| {
+            let _ = tx.send(p);
+        });
+        let Some(fp) = rx.await.ok().flatten() else {
+            return Ok(None);
+        };
+        let dir = friki_core::paths::keys_dir();
+        let name = import_name(&fp.to_string(), |n| dir.join(n).exists());
+        let bytes = Zeroizing::new(app.fs().read(fp)?);
+        if bytes.len() as u64 > MAX_KEY_FILE {
+            return Err(CmdError::invalid("no es un fichero de clave"));
+        }
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|_| CmdError::invalid("no es una clave privada OpenSSH"))?;
+        let info = key_import_text(&dir, &name, text)?;
+        Ok(Some((info, dir.join(&name))))
+    }
 }
 
 /// Instala la clave pública (de `keys_list`) en el `authorized_keys` remoto. `false` = ya estaba.
@@ -435,6 +513,34 @@ pub async fn buttonbars_save(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn import_name_from_content_uris() {
+        let none = |_: &str| false;
+        let dl = "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fid_ed25519";
+        assert_eq!(super::import_name(dl, none), "id_ed25519");
+        // Id numérico del proveedor de descargas o nombre no válido: nombre genérico.
+        assert_eq!(
+            super::import_name("content://downloads/document/msf%3A1234", none),
+            "clave"
+        );
+        assert_eq!(
+            super::import_name("content://x/document/mi%20clave", none),
+            "clave"
+        );
+        assert_eq!(
+            super::import_name("content://x/document/id_rsa.pub", none),
+            "clave"
+        );
+        // Escape roto: se queda tal cual y no rompe.
+        assert_eq!(
+            super::import_name("content://x/document/%ZZ", none),
+            "clave"
+        );
+        // Nombre cogido: sufijo.
+        let taken = |n: &str| n == "id_ed25519" || n == "id_ed25519-2";
+        assert_eq!(super::import_name(dl, taken), "id_ed25519-3");
+    }
+
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
 

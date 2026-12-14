@@ -20,6 +20,11 @@ ignore = [
     { id = "RUSTSEC-2025-0081", reason = "sin mantenimiento, no es vulnerabilidad; transitiva de urlpattern vía tauri-utils (revisión 2027-05-25)" },
     { id = "RUSTSEC-2025-0098", reason = "sin mantenimiento, no es vulnerabilidad; transitiva de urlpattern vía tauri-utils (revisión 2027-05-25)" },
     { id = "RUSTSEC-2025-0100", reason = "sin mantenimiento, no es vulnerabilidad; transitiva de urlpattern vía tauri-utils (revisión 2027-05-25)" },
+    # zvariant/zbus_names/zvariant_derive: dependencias de Linux de tauri-plugin-opener, que la app solo usa en
+    # Android. cargo-deny junta las plataformas y las cuenta; ninguna compilación real (cargo tree --target) las incluye.
+    { id = "RUSTSEC-2026-0370", reason = "sin mantenimiento; zbus de tauri-plugin-opener solo en Linux, y el plugin solo se compila para Android (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0371", reason = "sin mantenimiento; zbus de tauri-plugin-opener solo en Linux, y el plugin solo se compila para Android (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0372", reason = "sin mantenimiento; zbus de tauri-plugin-opener solo en Linux, y el plugin solo se compila para Android (revisión 2027-05-25)" },
 ]
 
 [licenses]

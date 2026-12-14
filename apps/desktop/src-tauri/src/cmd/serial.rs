@@ -1,10 +1,7 @@
 //! Puertos serie y selector de ficheros de identidad para el formulario de hosts.
 
 use tauri::AppHandle;
-use tauri_plugin_dialog::DialogExt;
-use tokio::sync::oneshot;
 
-use crate::cmd::sftp::home;
 use crate::dto::SerialPortInfo;
 use crate::error::{CmdError, ErrorKind};
 
@@ -47,8 +44,22 @@ pub async fn serial_ports() -> Result<Vec<SerialPortInfo>, CmdError> {
 }
 
 /// Diálogo de fichero para una clave privada, empezando en `~/.ssh`. `None` si se cancela.
+/// En Android no hay rutas: la clave elegida se importa al almacén de la app y se devuelve esa.
 #[tauri::command]
 pub async fn pick_identity_file(app: AppHandle) -> Result<Option<String>, CmdError> {
+    #[cfg(target_os = "android")]
+    return Ok(crate::cmd::keys::android::import_picked(&app)
+        .await?
+        .map(|(_, p)| p.to_string_lossy().into_owned()));
+    #[cfg(not(target_os = "android"))]
+    pick_identity_desktop(app).await
+}
+
+#[cfg(not(target_os = "android"))]
+async fn pick_identity_desktop(app: AppHandle) -> Result<Option<String>, CmdError> {
+    use crate::cmd::sftp::home;
+    use tauri_plugin_dialog::DialogExt;
+    use tokio::sync::oneshot;
     let start = home()?.join(".ssh");
     let (tx, rx) = oneshot::channel();
     app.dialog()

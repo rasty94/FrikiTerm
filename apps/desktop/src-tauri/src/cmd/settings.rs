@@ -85,8 +85,28 @@ pub fn check_url(url: &str) -> Result<(), CmdError> {
 }
 
 #[tauri::command]
-pub async fn open_url(url: String) -> Result<(), CmdError> {
+pub async fn open_url(app: tauri::AppHandle, url: String) -> Result<(), CmdError> {
     check_url(&url)?;
+    // Android no tiene `xdg-open`: el plugin opener lanza el Intent del navegador.
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().open_url(&url, None::<&str>).map_err(|e| {
+            CmdError::new(
+                ErrorKind::Other,
+                format!("no se pudo abrir el navegador: {e}"),
+            )
+        })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        open_with_system(&url)
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn open_with_system(url: &str) -> Result<(), CmdError> {
     #[cfg(target_os = "macos")]
     let mut cmd = std::process::Command::new("open");
     #[cfg(target_os = "windows")]
@@ -98,7 +118,7 @@ pub async fn open_url(url: String) -> Result<(), CmdError> {
     };
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let mut cmd = std::process::Command::new("xdg-open");
-    cmd.arg(&url)
+    cmd.arg(url)
         .spawn()
         .map(|mut c| {
             // Se recoge en segundo plano para no dejar zombis.
