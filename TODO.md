@@ -165,3 +165,14 @@ Cliente SSH/terminal y transferencia de archivos en Rust, inspirado en las capac
 - [x] **OTP integrado** (v0.1.1; falta probar contra el llavero real de macOS): generador TOTP (RFC 6238) y HOTP (RFC 4226) con el secreto guardado en el llavero, nunca en el TOML de la sesión. Alta por URI `otpauth://` o secreto Base32; vista con el código y la cuenta atrás; copiar al portapapeles.
 - [x] **OTP ligado a un host con MFA** (v0.1.1; solo al destino, nunca a un salto de ProxyJump; falta probar contra un servidor con MFA real): asociar una entrada OTP a una sesión y responder solo el prompt de keyboard-interactive que coincida (patrón configurable, p. ej. `Verification code`); la contraseña sigue por su prompt. Nunca registrar el código en el log. Opt-in por host.
 - [x] **Barras de botones con comandos rápidos** (v0.1.1, con barra por defecto por sesión, botones con texto propio y barras de ejemplo): varias barras con nombre, botones que envían texto/comandos (con `\r` y secuencias de escape) a la pestaña activa o a todas (difusión), selector de barra visible, y barra por defecto asignable por sesión. Reutilizar los snippets existentes y su validación (`validateSnippets`).
+
+## 16. Android (v0.1.2, añadido 2026-12-14)
+
+Alcance: cliente SSH/SFTP con OTP sobre Tauri v2. Sin terminal local ni puerto serie en esta versión.
+
+- [ ] **Spike**: `tauri android init` y compilar los crates para `aarch64-linux-android`; anotar qué rompe.
+- [ ] **Secretos en Android Keystore**: `keyring` 3.6 no tiene backend Android con nuestras features. Sin almacén seguro no hay release: contraseñas, frases de claves y semillas OTP no pueden ir en claro.
+- [ ] **Desactivar en Android** lo que no aplica: terminal local (`portable-pty`) y puerto serie (`serialport`), en backend y en la UI.
+- [ ] **UI móvil**: layout de una columna, sin paneles divididos; la barra de botones como teclas extra (Ctrl, Esc, Tab, flechas) sobre el teclado en pantalla.
+- [ ] **Sesiones en segundo plano**: Android mata la app inactiva; decidir servicio en primer plano o aceptar cortes en 0.1.2.
+- [ ] **Release**: job en `release.yml` con SDK/NDK y APK firmado (keystore en secretos de GitHub), firmado también con cosign como el resto. Play Store, más adelante.
