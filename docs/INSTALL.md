@@ -21,6 +21,7 @@ Cada release de GitHub (`https://github.com/rasty94/FrikiTerm/releases`) incluye
 | `FrikiTerm_X.Y.Z_x86_64.AppImage` | App de escritorio, Linux x86_64 (portable) |
 | `FrikiTerm_X.Y.Z_x64.msi` | App de escritorio, Windows x64 (instalador MSI) |
 | `FrikiTerm_X.Y.Z_x64.exe` | App de escritorio, Windows x64 (instalador NSIS) |
+| `FrikiTerm_X.Y.Z_android-aarch64.apk` | App de Android (beta, solo SSH), aarch64 |
 | `SHA256SUMS` | Hashes SHA-256 de todos los ficheros anteriores |
 | `*.sigstore.json` | Firma keyless (cosign) de cada fichero y de `SHA256SUMS` |
 
@@ -125,6 +126,31 @@ Después ábrela normalmente. Alternativa desde la interfaz: Ajustes del Sistema
 
 Sin notarización ni firma de Windows, las actualizaciones son manuales: descarga la nueva versión desde la release.
 
+### Android (beta, solo SSH)
+
+El APK de la release (`FrikiTerm_X.Y.Z_android-aarch64.apk`) es una **beta**: solo SSH. Requisitos: Android 7.0 o superior (API 24) y un dispositivo aarch64 (el habitual hoy en móviles y tabletas).
+
+1. Verifica el APK con los pasos de la sección 2 (SHA256SUMS, cosign y `gh attestation verify`), cambiando el nombre del fichero.
+2. Cópialo al dispositivo y ábrelo. Android pedirá permitir **instalar apps de origen desconocido** para la app desde la que lo abres (navegador o gestor de ficheros); es un ajuste por app y puedes retirarlo después.
+3. Las actualizaciones son manuales: instala el APK nuevo encima (mismo certificado de firma, se conservan los datos).
+
+Qué no hay en esta beta: SFTP, puerto serie, terminal local ni importar `~/.ssh/config`. Qué hay que saber:
+
+- Si Android cierra la app en segundo plano, las sesiones SSH abiertas se cortan; hay que reconectar.
+- Las contraseñas, frases de clave y semillas OTP se guardan cifradas con Android Keystore.
+
+**Para mantenedores: firma del APK.** Android exige un APK firmado; el job `build-android` de `release.yml` lo firma con un keystore propio que llega por secretos del entorno `release` (sección 5), y la firma cosign de la sección 2 va además, como en el resto de ficheros. El keystore se crea una sola vez y **no se pierde ni se cambia**: con otro certificado Android rechaza actualizar encima de lo instalado.
+
+```sh
+keytool -genkeypair -v -keystore frikiterm-release.jks -alias frikiterm \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 < frikiterm-release.jks | tr -d '\n' > frikiterm-release.jks.b64   # macOS y Linux
+```
+
+Guarda el `.jks` y sus contraseñas fuera del repositorio (gestor de contraseñas y copia offline). `.gitignore` ya excluye `*.jks`, `*.keystore` y `keystore.properties`.
+
+Para compilar y firmar en local, crea `apps/desktop/src-tauri/gen/android/keystore.properties` (ignorado por git) con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`; `app/build.gradle.kts` lo lee solo si existe, y sin él los builds de depuración siguen funcionando. Con JDK 17 y el NDK 28.2 (`ANDROID_HOME`, `NDK_HOME`): `npx tauri android build --apk --target aarch64` en `apps/desktop`.
+
 ## 4. Compilar desde el código fuente
 
 Requisitos:
@@ -172,3 +198,16 @@ El job que firma y publica usa `environment: release`. Antes de la primera relea
 3. En el entorno `release`, restringe las ramas/tags de despliegue a `v*`.
 
 Antes de firmar, el workflow ejecuta el job `verify` (fmt, clippy, tests, `cargo deny check`, `cargo audit -D warnings`); si falla, no se construye ni se publica nada.
+
+### Secretos del APK de Android
+
+El job `build-android` usa `environment: release` (así que la release pide aprobación dos veces: al compilar el APK y al firmar y publicar). En ese entorno (Settings > Environments > release > Environment secrets) hay que crear:
+
+| Secreto | Contenido |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | El contenido de `frikiterm-release.jks.b64` (el keystore en base64, una sola línea) |
+| `ANDROID_KEYSTORE_PASSWORD` | Contraseña del keystore (`-storepass`) |
+| `ANDROID_KEY_ALIAS` | El alias, p. ej. `frikiterm` |
+| `ANDROID_KEY_PASSWORD` | Contraseña de la clave (la misma que la del keystore si `keytool` no preguntó otra) |
+
+Sin ellos, el job falla al principio con un mensaje que nombra el secreto que falta, y la release no se publica.

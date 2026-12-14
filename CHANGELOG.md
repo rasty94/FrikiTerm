@@ -1,5 +1,9 @@
 # Cambios
 
+## v0.1.2 (sin publicar)
+
+- **Android (beta)**: APK firmado para aarch64 (Android 7.0+) en GitHub Releases, solo SSH (sin SFTP ni puerto serie), con firma cosign y checksum como el resto.
+
 ## v0.1.1 (2026-12-14)
 
 - **Seguridad**: dependencias al día por RUSTSEC-2026-0620, 0649, 0650, 0659, 0662 y 0675 (`curve25519-dalek`, `ecdsa`, `p521`, `serde_json`) y crates retirados (`serde`, `pin-project-lite`, `sha2`).
