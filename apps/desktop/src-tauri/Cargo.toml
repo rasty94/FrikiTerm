@@ -6,6 +6,11 @@ rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 publish = false
 
+# Biblioteca para que Android (y iOS) carguen la app: tauri::mobile_entry_point.
+[lib]
+name = "friki_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 # Espacio de trabajo propio: el CI raíz (--workspace) no necesita webkit2gtk.
 [workspace]
 
