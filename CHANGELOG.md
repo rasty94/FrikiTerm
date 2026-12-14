@@ -2,6 +2,7 @@
 
 ## v0.1.1 (sin publicar)
 
+- **Icono de Desktop**: la mascota de Frikiteam.es.
 - **OTP integrado**: códigos TOTP y HOTP con el secreto en el llavero del sistema; alta por URI `otpauth://` o a mano. En Desktop, sección «OTP» en Llavero con cuenta atrás y copiar.
 - **MFA con OTP**: un host SSH puede vincular una entrada OTP; su código responde solo la pregunta de keyboard-interactive del destino que contenga el texto configurado (no la de un salto de ProxyJump).
 - **Barras de botones** (Desktop): varias barras con nombre bajo el terminal; cada botón envía un snippet o un texto propio con escapes (`\r`, `\e`, `\x03`…) al panel activo o, con difusión, a todos. Se editan en Snippets; cada host puede fijar la barra con la que se abre. Primera vez: barras de ejemplo (Linux, Red, Docker).
