@@ -7,6 +7,7 @@
   ],
   "permissions": [
     "allow-app-subscribe",
+    "allow-app-to-back",
     "allow-prompt-answer",
     "allow-hosts-list",
     "allow-host-save",

@@ -89,6 +89,8 @@ export const xferPause = (sftp: SftpId, paused: boolean): Promise<void> =>
 export const keysList = (): Promise<KeyInfo[]> => invoke("keys_list");
 export const keyGenerate = (name: string, comment: string, passphrase: string | null): Promise<KeyInfo> =>
   invoke("key_generate", { name, comment, passphrase });
+/** Android: manda la app al fondo (como el botón Inicio). En escritorio no hace nada. */
+export const appToBack = (): Promise<void> => invoke("app_to_back");
 export const keyImport = (): Promise<KeyInfo | null> => invoke("key_import");
 export const keyInstall = (conn: ConnId, keyPath: string): Promise<boolean> =>
   invoke("key_install", { conn, keyPath });

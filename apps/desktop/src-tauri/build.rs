@@ -1,6 +1,7 @@
 // Lista blanca de comandos: debe coincidir con generate_handler! de main.rs y con capabilities/main.json.
 const COMMANDS: &[&str] = &[
     "app_subscribe",
+    "app_to_back",
     "prompt_answer",
     "hosts_list",
     "host_save",

@@ -219,7 +219,14 @@ pub fn import_name(uri: &str, taken: impl Fn(&str) -> bool) -> String {
         }
     }
     let dec = String::from_utf8_lossy(&dec);
-    let cand = dec.rsplit(['/', ':']).next().unwrap_or_default();
+    unique_name(&dec, taken)
+}
+
+/// Nombre de clave a partir de un candidato (nombre real del fichero o tramo de URI): solo se
+/// queda con el último componente (`/` y `:` no pasan), y si no es válido o es numérico, `clave`.
+/// Si está cogido, se le añade `-2`, `-3`…
+pub fn unique_name(cand: &str, taken: impl Fn(&str) -> bool) -> String {
+    let cand = cand.rsplit(['/', ':']).next().unwrap_or_default();
     let base = if check_key_name(cand).is_ok() && !cand.chars().all(|c| c.is_ascii_digit()) {
         cand.to_string()
     } else {
@@ -234,11 +241,63 @@ pub fn import_name(uri: &str, taken: impl Fn(&str) -> bool) -> String {
     name
 }
 
+/// Android: `moveTaskToBack` (la app sigue viva en segundo plano). En escritorio, no-op.
+#[tauri::command]
+pub fn app_to_back(_app: AppHandle) -> Result<(), CmdError> {
+    #[cfg(target_os = "android")]
+    android::to_back(&_app)?;
+    Ok(())
+}
+
 #[cfg(target_os = "android")]
 pub mod android {
     use super::*;
     use tauri_plugin_dialog::DialogExt;
     use tauri_plugin_fs::FsExt;
+
+    struct NamePlugin(tauri::plugin::PluginHandle<tauri::Wry>);
+
+    #[derive(Serialize)]
+    struct NameArgs<'a> {
+        uri: &'a str,
+    }
+
+    #[derive(Deserialize)]
+    struct NameReply {
+        name: Option<String>,
+    }
+
+    /// Plugin Android propio (`NamePlugin.kt`): `OpenableColumns.DISPLAY_NAME` de una URI. Ni el
+    /// plugin dialog ni el fs devuelven el nombre del fichero. Se llama desde Rust, sin ACL.
+    pub fn name_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+        tauri::plugin::Builder::new("friki-names")
+            .setup(|app, api| {
+                use tauri::Manager;
+                let h = api.register_android_plugin("io.github.rasty94.frikiterm", "NamePlugin")?;
+                app.manage(NamePlugin(h));
+                Ok(())
+            })
+            .build()
+    }
+
+    pub fn to_back(app: &AppHandle) -> Result<(), CmdError> {
+        use tauri::Manager;
+        let h = app
+            .try_state::<NamePlugin>()
+            .ok_or_else(|| CmdError::unsupported("moveTaskToBack"))?;
+        h.0.run_mobile_plugin::<serde_json::Value>("moveTaskToBack", ())
+            .map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))?;
+        Ok(())
+    }
+
+    fn display_name(app: &AppHandle, uri: &str) -> Option<String> {
+        use tauri::Manager;
+        let h = app.try_state::<NamePlugin>()?;
+        let r: NameReply =
+            h.0.run_mobile_plugin("getDisplayName", NameArgs { uri })
+                .ok()?;
+        r.name.filter(|n| !n.is_empty())
+    }
 
     /// El selector de Android devuelve un `content://`, no una ruta: se lee con el plugin fs y
     /// la clave se copia al almacén de la app. Devuelve su ficha y la ruta de la privada.
@@ -251,7 +310,13 @@ pub mod android {
             return Ok(None);
         };
         let dir = friki_core::paths::keys_dir();
-        let name = import_name(&fp.to_string(), |n| dir.join(n).exists());
+        let uri = fp.to_string();
+        let taken = |n: &str| dir.join(n).exists();
+        // Nombre real (ContentResolver); si falla, el tramo de la URI como hasta ahora.
+        let name = match display_name(app, &uri) {
+            Some(real) => unique_name(&real, taken),
+            None => import_name(&uri, taken),
+        };
         let bytes = Zeroizing::new(app.fs().read(fp)?);
         if bytes.len() as u64 > MAX_KEY_FILE {
             return Err(CmdError::invalid("no es un fichero de clave"));
@@ -542,6 +607,18 @@ mod tests {
         // Nombre cogido: sufijo.
         let taken = |n: &str| n == "id_ed25519" || n == "id_ed25519-2";
         assert_eq!(super::import_name(dl, taken), "id_ed25519-3");
+    }
+
+    #[test]
+    fn unique_name_real_names_never_paths() {
+        let none = |_: &str| false;
+        assert_eq!(super::unique_name("mi_clave.pem", none), "mi_clave.pem");
+        assert_eq!(super::unique_name("..", none), "clave");
+        assert_eq!(super::unique_name("/", none), "clave");
+        assert_eq!(super::unique_name("../../id_rsa", none), "id_rsa");
+        assert_eq!(super::unique_name("a/..", none), "clave");
+        assert_eq!(super::unique_name("", none), "clave");
+        assert_eq!(super::unique_name("id_rsa", |n| n == "id_rsa"), "id_rsa-2");
     }
 
     use super::*;

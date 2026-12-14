@@ -5,6 +5,8 @@
 - **Interfaz móvil**: navegación inferior, vistas en una columna y fila de teclas extra (Ctrl fijado, Esc, Tab, flechas, símbolos) sobre el teclado en pantalla.
 - **Android**: sin puerto serie, sin importar `~/.ssh/config` y sin «Mostrar» el registro, que allí no aplican.
 - **Android**: los enlaces del terminal se abren con un toque en el navegador del sistema, y las claves privadas se importan desde el selector de ficheros al almacén de la app.
+- **Android**: las claves importadas conservan el nombre real del fichero (antes, desde «Recientes» o Descargas, quedaban como `clave`, `clave-2`…).
+- **Android**: nuevo comando `app_to_back` para mandar la app al fondo (`moveTaskToBack`).
 - **Terminal**: las teclas pulsadas muy seguidas ya no llegan desordenadas al servidor (cada escritura espera a la anterior).
 - **Interfaz móvil**: las cabeceras de Llavero, Snippets y Ajustes ya no quedan tapadas por el contenido cuando su texto ocupa dos líneas (la versión, en Ajustes).
 - **Android**: la lista de claves del Llavero ya no falla por no haber directorio personal.

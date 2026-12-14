@@ -17,7 +17,8 @@ pub fn run() {
     #[cfg(target_os = "android")]
     let builder = builder
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_opener::init())
+        .plugin(keys::android::name_plugin());
     builder
         .plugin(tauri_plugin_dialog::init())
         .setup(|_app| {
@@ -33,6 +34,7 @@ pub fn run() {
         // Misma lista que build.rs (lista blanca) y capabilities/main.json.
         .invoke_handler(tauri::generate_handler![
             hosts::app_subscribe,
+            keys::app_to_back,
             hosts::prompt_answer,
             hosts::hosts_list,
             hosts::host_save,
