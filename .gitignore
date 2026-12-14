@@ -13,3 +13,8 @@ apps/desktop/src-tauri/target
 apps/desktop/src-tauri/gen/*
 # Proyecto Android generado por `tauri android init`: se versiona (lo recomienda Tauri).
 !apps/desktop/src-tauri/gen/android/
+
+# Keystores de firma (Android): nunca al repo
+keystore.properties
+*.jks
+*.keystore

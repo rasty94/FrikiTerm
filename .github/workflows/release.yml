@@ -250,9 +250,111 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-android:
+    name: android (APK aarch64, beta)
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Los secretos del keystore viven en el entorno `release` (docs/INSTALL.md, «Android»).
+    environment: release
+    permissions:
+      contents: read
+    env:
+      NDK_VERSION: 28.2.13676358
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - name: Comprobar que el keystore está configurado
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Falta el secreto ${v} en el entorno release. Sin keystore no se puede firmar el APK: ver docs/INSTALL.md (Android, firma)."
+              exit 1
+            fi
+          done
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Instalar dependencias de la UI
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: NDK y target de Rust
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          rustup target add aarch64-linux-android
+          {
+            echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION"
+            # Gradle 8.14 no admite JDKs más nuevos que el 17.
+            echo "JAVA_HOME=$JAVA_HOME_17_X64"
+          } >> "$GITHUB_ENV"
+
+      - name: Preparar la firma (keystore temporal)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ks="${RUNNER_TEMP}/frikiterm-release.jks"
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${ks}"
+          {
+            echo "storeFile=${ks}"
+            echo "storePassword=${ANDROID_KEYSTORE_PASSWORD}"
+            echo "keyAlias=${ANDROID_KEY_ALIAS}"
+            echo "keyPassword=${ANDROID_KEY_PASSWORD}"
+          } > apps/desktop/src-tauri/gen/android/keystore.properties
+
+      - name: Compilar el APK de release
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          # Versión desde el tag, como en el escritorio; Tauri la vuelca en versionName/versionCode.
+          npx tauri android build --apk --target aarch64 --config "{\"version\":\"${VERSION#v}\"}"
+
+      - name: Comprobar la firma y renombrar
+        run: |
+          set -euo pipefail
+          out="${GITHUB_WORKSPACE}/android-dist"
+          mkdir -p "${out}"
+          apk="$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' ! -name '*unsigned*' | head -n 1)"
+          [ -n "${apk}" ] || { echo "::error::No hay APK de release firmado"; exit 1; }
+          apksigner="$(find "$ANDROID_HOME"/build-tools -name apksigner | sort -V | tail -n 1)"
+          "${apksigner}" verify --print-certs "${apk}"
+          cp "${apk}" "${out}/FrikiTerm_${VERSION#v}_android-aarch64.apk"
+          ls -l "${out}"
+
+      - name: Borrar el keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/frikiterm-release.jks" apps/desktop/src-tauri/gen/android/keystore.properties
+
+      - name: Subir artefactos
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-android
+          path: android-dist/*
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Firmar, atestar y publicar
-    needs: [verify, build, build-desktop]
+    needs: [verify, build, build-desktop, build-android]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Entorno con revisores obligatorios: nadie firma ni publica sin aprobación (docs/INSTALL.md).
@@ -280,14 +382,14 @@ jobs:
         working-directory: dist
         run: |
           set -euo pipefail
-          sha256sum -- *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage > SHA256SUMS
+          sha256sum -- *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage *.apk > SHA256SUMS
           cat SHA256SUMS
 
       - name: Firmar con cosign (keyless)
         working-directory: dist
         run: |
           set -euo pipefail
-          for f in *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage SHA256SUMS; do
+          for f in *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage *.apk SHA256SUMS; do
             cosign sign-blob --yes --bundle "${f}.sigstore.json" "${f}"
           done
 
@@ -295,7 +397,7 @@ jobs:
         working-directory: dist
         run: |
           set -euo pipefail
-          for f in *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage SHA256SUMS; do
+          for f in *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage *.apk SHA256SUMS; do
             cosign verify-blob \
               --bundle "${f}.sigstore.json" \
               --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
@@ -314,6 +416,7 @@ jobs:
             dist/*.msi
             dist/*.exe
             dist/*.AppImage
+            dist/*.apk
 
       - name: Crear release de GitHub
         working-directory: dist
