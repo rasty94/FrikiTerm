@@ -1,18 +1,40 @@
-//! Secretos en el llavero del sistema (Keychain, Secret Service, Credential Manager).
-//! Nunca en texto plano ni con cifrado propio (TODO.md §8).
+//! Secretos en el llavero del sistema (Keychain, Secret Service, Credential Manager;
+//! en Android, cifrados con una clave del Keystore). Nunca en texto plano ni con cifrado
+//! propio (TODO.md §8).
+
+#[cfg(not(target_os = "android"))]
+use keyring::{Entry, Error as KeyringError};
+#[cfg(target_os = "android")]
+use keyring_core::{Entry, Error as KeyringError};
 
 use crate::{Error, Result};
 
 pub const SERVICE: &str = "FrikiTerm";
 
-fn entry(account: &str) -> Result<keyring::Entry> {
-    keyring::Entry::new(SERVICE, account).map_err(|e| Error::Secret(e.to_string()))
+fn entry(account: &str) -> Result<Entry> {
+    #[cfg(target_os = "android")]
+    android_store()?;
+    Entry::new(SERVICE, account).map_err(|e| Error::Secret(e.to_string()))
+}
+
+/// keyring-core no tiene almacén por defecto: se instala el de Android la primera vez.
+/// Si falla (contexto de la app aún sin iniciar), se reintenta en la siguiente llamada.
+#[cfg(target_os = "android")]
+fn android_store() -> Result<()> {
+    static READY: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    if READY.get().is_none() {
+        let store = android_native_keyring_store::Store::new()
+            .map_err(|e| Error::Secret(format!("Android Keystore: {e}")))?;
+        keyring_core::set_default_store(store);
+        let _ = READY.set(());
+    }
+    Ok(())
 }
 
 pub fn get(account: &str) -> Result<Option<String>> {
     match entry(account)?.get_password() {
         Ok(s) => Ok(Some(s)),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(KeyringError::NoEntry) => Ok(None),
         Err(e) => Err(Error::Secret(e.to_string())),
     }
 }
@@ -26,7 +48,7 @@ pub fn set(account: &str, secret: &str) -> Result<()> {
 /// Borrar un secreto inexistente no es un error.
 pub fn delete(account: &str) -> Result<()> {
     match entry(account)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
         Err(e) => Err(Error::Secret(e.to_string())),
     }
 }

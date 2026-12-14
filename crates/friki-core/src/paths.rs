@@ -3,11 +3,23 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::sync::OnceLock;
+
+static APP_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Directorio que fija la app donde la plataforma no da uno (Android: el privado de la app).
+/// Solo cuenta la primera llamada; `FRIKI_HOME` sigue ganando.
+pub fn set_config_dir(dir: PathBuf) {
+    let _ = APP_DIR.set(dir);
+}
 
 pub fn config_dir() -> PathBuf {
     resolve_config_dir(
         std::env::var_os("FRIKI_HOME"),
-        directories::ProjectDirs::from("", "", "FrikiTerm").map(|d| d.config_dir().to_path_buf()),
+        APP_DIR.get().cloned().or_else(|| {
+            directories::ProjectDirs::from("", "", "FrikiTerm")
+                .map(|d| d.config_dir().to_path_buf())
+        }),
     )
 }
 

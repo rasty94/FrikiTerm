@@ -14,6 +14,15 @@ use cmd::{fwd, hosts, keys, meta, otp, serial, settings, sftp, term};
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|_app| {
+            // En Android no hay HOME: la configuración va al directorio privado de la app.
+            #[cfg(mobile)]
+            {
+                use tauri::Manager;
+                friki_core::paths::set_config_dir(_app.path().app_config_dir()?);
+            }
+            Ok(())
+        })
         .manage(state::AppState::default())
         // Misma lista que build.rs (lista blanca) y capabilities/main.json.
         .invoke_handler(tauri::generate_handler![

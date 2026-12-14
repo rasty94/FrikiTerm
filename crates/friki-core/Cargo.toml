@@ -12,7 +12,6 @@ base64 = "0.23.1"
 data-encoding = "2.11.1"
 directories = "6.0.0"
 hmac = "0.13.0"
-keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 serde = { version = "1", features = ["derive"] }
 sha1 = "0.11.0"
 sha2 = "0.11.0"
@@ -20,3 +19,11 @@ thiserror = "2"
 tempfile = "3.27.0"
 toml = "1.2.2"
 fd-lock = "4.0.4"
+
+# En Android, keyring 3 cae en un almacén en memoria: allí se usa el Keystore del sistema.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+keyring-core = "1.1.0"
+android-native-keyring-store = "2.0.0"
