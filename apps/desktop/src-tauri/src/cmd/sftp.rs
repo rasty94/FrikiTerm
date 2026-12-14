@@ -138,6 +138,10 @@ fn entry_dto(e: Entry) -> EntryDto {
 
 #[tauri::command]
 pub async fn sftp_open(state: State<'_, AppState>, conn: ConnId) -> Result<SftpId, CmdError> {
+    // shortcut: sin SFTP en Android (no hay directorio personal para el panel local), hasta diseñarlo allí.
+    if cfg!(target_os = "android") {
+        return crate::error::not_on_android("SFTP");
+    }
     sftp_open_op(&state, conn).await
 }
 
