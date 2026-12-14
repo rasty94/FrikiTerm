@@ -170,7 +170,15 @@ Cliente SSH/terminal y transferencia de archivos en Rust, inspirado en las capac
 
 Alcance: cliente SSH/SFTP con OTP sobre Tauri v2. Sin terminal local ni puerto serie en esta versión.
 
-- [ ] **Spike**: `tauri android init` y compilar los crates para `aarch64-linux-android`; anotar qué rompe.
+- [x] **Spike** (rama `spike/android`, 2026-12-14): APK de depuración para `aarch64` que arranca en el emulador (API 35) y muestra la UI; el backend responde. Lo que hizo falta:
+  - El crate de Desktop pasa a lib + bin (`friki_desktop_lib::run` con `tauri::mobile_entry_point`).
+  - `pick_folder` no existe en móvil: `#[cfg(mobile)]` lo responde como cancelado.
+  - Gradle 8.14 no admite el JDK 27: compilar con `JAVA_HOME=$(/usr/libexec/java_home -v 17)`. `ANDROID_HOME` y `NDK_HOME` (NDK 28.2) deben estar definidos.
+  - Todo el árbol de crates compila para Android, también `keyring`, `serialport` y `portable-pty`; que compile no significa que funcione.
+  - `keyring` 3.6 en Android usa el almacén **mock** (en memoria): los secretos se pierden sin error. Hasta tener Keystore, en Android hay que fallar de forma explícita al guardar un secreto.
+  - `gen/android` se versiona (lo recomienda Tauri); el resto de `src-tauri/gen` sigue ignorado. Icono del lanzador con la mascota y fondo adaptativo `#1D2026`.
+  - APK universal de depuración: 287 MB (sin optimizar ni recortar ABIs); el de release será mucho menor, sin medir.
+  - Sin probar: conexión SSH real desde Android, dónde resuelve `config_dir` y si persiste entre arranques.
 - [ ] **Secretos en Android Keystore**: `keyring` 3.6 no tiene backend Android con nuestras features. Sin almacén seguro no hay release: contraseñas, frases de claves y semillas OTP no pueden ir en claro.
 - [ ] **Desactivar en Android** lo que no aplica: terminal local (`portable-pty`) y puerto serie (`serialport`), en backend y en la UI.
 - [ ] **UI móvil**: layout de una columna, sin paneles divididos; la barra de botones como teclas extra (Ctrl, Esc, Tab, flechas) sobre el teclado en pantalla.

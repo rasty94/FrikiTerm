@@ -42,8 +42,16 @@ pub(crate) async fn pick(app: &AppHandle, folder: bool) -> Option<PathBuf> {
         let _ = tx.send(p.and_then(|p| p.into_path().ok()));
     };
     let dialog = app.dialog().file();
+    #[cfg(desktop)]
     if folder {
         dialog.pick_folder(cb);
+    } else {
+        dialog.pick_file(cb);
+    }
+    // shortcut: en móvil el plugin no elige carpetas; se responde como cancelado. Resolver con la UI móvil (TODO §16).
+    #[cfg(mobile)]
+    if folder {
+        cb(None);
     } else {
         dialog.pick_file(cb);
     }

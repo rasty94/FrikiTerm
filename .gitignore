@@ -10,4 +10,6 @@ tmp/
 apps/desktop/node_modules
 apps/desktop/dist
 apps/desktop/src-tauri/target
-apps/desktop/src-tauri/gen
+apps/desktop/src-tauri/gen/*
+# Proyecto Android generado por `tauri android init`: se versiona (lo recomienda Tauri).
+!apps/desktop/src-tauri/gen/android/
