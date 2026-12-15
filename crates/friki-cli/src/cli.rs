@@ -139,6 +139,11 @@ pub fn parse_jump(s: &str) -> Result<String, String> {
     Ok(s.to_string())
 }
 
+/// `http://host:puerto` o `socks5://host:puerto` (misma validación que al cargar la sesión).
+pub fn parse_proxy(s: &str) -> Result<String, String> {
+    config::parse_proxy(s).map(|_| s.to_string())
+}
+
 /// Opciones de conexión comunes a `ssh`, `exec`, `fwd`, transferencias y `script`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct ConnArgs {
@@ -157,6 +162,10 @@ pub struct ConnArgs {
     /// Saltos ProxyJump: `[user@]host[:port][,…]`.
     #[arg(short = 'J', long = "jump", value_parser = parse_jump)]
     pub jump: Option<String>,
+    /// Proxy de salida para el primer TCP: `http://host:puerto` (CONNECT) o `socks5://host:puerto`.
+    /// Sin credenciales. Con `--jump` se aplica al primer salto.
+    #[arg(long, value_name = "URL", value_parser = parse_proxy)]
+    pub proxy: Option<String>,
     /// Redirección local `[bind:]puerto:host:puerto_host`; repetible.
     #[arg(short = 'L', value_name = "REDIR", value_parser = parse_local)]
     pub fwd_local: Vec<Forward>,
@@ -197,6 +206,9 @@ impl ConnArgs {
         }
         if self.jump.is_some() {
             cfg.proxy_jump = self.jump;
+        }
+        if self.proxy.is_some() {
+            cfg.proxy = self.proxy;
         }
         cfg.forwards.extend(self.fwd_local);
         cfg.forwards.extend(self.fwd_remote);

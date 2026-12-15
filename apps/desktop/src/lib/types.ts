@@ -69,6 +69,7 @@ export interface SessionConfig {
   auth: AuthMethod[];
   identity_files: string[];
   proxy_jump: string | null;
+  proxy: string | null;
   legacy_algorithms: boolean;
   term: string;
   max_auth_attempts: number;

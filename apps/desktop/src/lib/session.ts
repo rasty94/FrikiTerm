@@ -9,6 +9,7 @@ export function defaultSession(p: Partial<SessionConfig> & { host: string }): Se
     auth: ["agent", "public-key", "keyboard-interactive", "password"],
     identity_files: [],
     proxy_jump: null,
+    proxy: null,
     legacy_algorithms: false,
     term: "xterm-256color",
     max_auth_attempts: 3,

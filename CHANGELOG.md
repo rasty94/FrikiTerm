@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Proxy de salida por sesión**: campo `proxy` (`http://host:puerto` con HTTP CONNECT, o `socks5://host:puerto` sin autenticación, con el nombre resuelto por el proxy), opción `--proxy` en la CLI y campo «Proxy de salida» en Desktop. Se valida al cargar la sesión; no admite credenciales. Con ProxyJump se aplica al primer salto.
+
 ## v0.1.2 (2026-12-15)
 
 - **Android (beta)**: APK firmado para aarch64 (Android 7.0+) en GitHub Releases, solo SSH (sin SFTP ni puerto serie), con firma cosign y checksum como el resto.

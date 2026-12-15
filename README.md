@@ -27,7 +27,7 @@ cargo run -p friki-cli -- sessions import-ssh-config
 | `telnet host[:puerto] [--tls]` · `serial dispositivo [--baud N …]` · `serial list` · `shell [orden]` | Otros protocolos en la TUI |
 | `sessions list\|add\|import-ssh-config` · `keygen` | Sesiones y claves |
 
-Opciones de conexión comunes: `-p`, `-l`, `-i`, `-J [user@]host[:puerto][,…]`, `-L/-R [bind:]puerto:host:puerto`, `-D [bind:]puerto`, `-A`, `--require-strict-kex`, `--legacy-algorithms`. Las transferencias aceptan `--json` (eventos JSON por línea en stdout) y muestran barra de progreso en stderr si es un TTY.
+Opciones de conexión comunes: `-p`, `-l`, `-i`, `-J [user@]host[:puerto][,…]`, `--proxy http://host:puerto|socks5://host:puerto` (proxy de salida HTTP CONNECT o SOCKS5 sin autenticación ni credenciales; con `-J` se aplica al primer salto), `-L/-R [bind:]puerto:host:puerto`, `-D [bind:]puerto`, `-A`, `--require-strict-kex`, `--legacy-algorithms`. Las transferencias aceptan `--json` (eventos JSON por línea en stdout) y muestran barra de progreso en stderr si es un TTY.
 
 Códigos de salida: 0 correcto · 250 uso · 251 red · 252 autenticación · 253 clave de host · 254 otros (permisos o ruta inexistente incluidos). `man` y completions: `cargo run -p xtask -- assets`.
 
