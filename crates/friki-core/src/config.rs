@@ -881,6 +881,15 @@ pub fn export_ssh_config(sessions: &[SessionConfig]) -> (String, Vec<String>) {
             ));
             continue;
         }
+        // ssh_config no tiene clave para un proxy HTTP/SOCKS (solo ProxyCommand, que depende
+        // de la herramienta instalada): exportarla sin él conectaría directo sin avisar.
+        if s.proxy.is_some() {
+            warns.push(format!(
+                "{}: usa un proxy de salida, que ssh_config no puede expresar sin ProxyCommand; omitida",
+                s.name
+            ));
+            continue;
+        }
         let mut lines: Vec<(&str, String)> = Vec::new();
         let mut put = |key: &'static str, val: Option<String>, raw: &str| match val {
             Some(v) => lines.push((key, v)),
@@ -899,6 +908,10 @@ pub fn export_ssh_config(sessions: &[SessionConfig]) -> (String, Vec<String>) {
         for f in &s.identity_files {
             let f = f.to_string_lossy();
             put("IdentityFile", ssh_value(&f, true), &f);
+        }
+        for f in &s.certificate_files {
+            let f = f.to_string_lossy();
+            put("CertificateFile", ssh_value(&f, true), &f);
         }
         if let Some(j) = &s.proxy_jump {
             put("ProxyJump", ssh_value(j, false), j);
@@ -1636,6 +1649,24 @@ Host late
             ],
             ..Default::default()
         };
+        let con_proxy = SessionConfig {
+            name: "px".into(),
+            host: "h".into(),
+            proxy: Some("socks5://127.0.0.1:1080".into()),
+            ..Default::default()
+        };
+        let con_cert = SessionConfig {
+            name: "cert".into(),
+            host: "h".into(),
+            certificate_files: vec!["/k/id-cert.pub".into()],
+            ..Default::default()
+        };
+        let (t3, w3) = export_ssh_config(&[con_proxy, con_cert]);
+        assert!(
+            !t3.contains("Host px") && w3.iter().any(|w| w.contains("proxy")),
+            "{t3}"
+        );
+        assert!(t3.contains("CertificateFile /k/id-cert.pub"), "{t3}");
         let (t2, _) = export_ssh_config(&[local]);
         assert!(
             t2.contains("LocalForward 8081 web:80") && t2.contains("DynamicForward 1081"),
