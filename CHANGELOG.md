@@ -12,6 +12,7 @@
 - **RDP (prototipo, Desktop)**: hosts de tipo RDP con NLA (NTLM), certificado del servidor verificado por huella como `known_hosts`, escritorio con teclado y ratón, y calidad por host (`auto`, `low`, `medium`, `high`); en `auto` ajusta los fotogramas por segundo según la latencia, el ancho de banda y el pintado. Probado contra un servidor RDP de pruebas, todavía no contra Windows.
 - **RDP**: la resolución sigue al tamaño de la ventana sin cortar la sesión (si el servidor no lo admite, la imagen se escala), y portapapeles de texto en los dos sentidos (hasta 1 MiB), desactivable por host. Se rechaza un tamaño de escritorio anunciado fuera de 200–8192 píxeles o mayor que 8K.
 - **RDP**: conexión rápida con `rdp://usuario@host:puerto` (puerto 3389 por defecto, `DOMINIO\usuario` admitido), con la misma verificación de certificado y NLA que un host guardado; la contraseña solo se guarda si se marca la casilla. Al restaurar el espacio de trabajo, un host RDP guardado ya no se abre como terminal.
+- **RDP**: con `FRIKI_RDP_STATS=<fichero>` la app registra una línea por segundo con las medidas del modo automático (latencia, ancho de banda, fotogramas, perfil), sin datos de pantalla ni del portapapeles, para afinarlo con conexiones reales (`docs/RDP-CALIDAD.md`).
 - **RDP**: se ve el cursor del servidor (con su forma y su punto activo, oculto o el normal); los de más de 128×128 se reducen.
 
 ## v0.1.2 (2026-12-15)
