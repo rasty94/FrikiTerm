@@ -48,6 +48,11 @@ pub struct SessionConfig {
     pub auth: Vec<AuthMethod>,
     pub identity_files: Vec<PathBuf>,
     pub proxy_jump: Option<String>,
+    /// Proxy de salida para el primer TCP (`http://host:puerto` = HTTP CONNECT, o
+    /// `socks5://host:puerto`). Sin credenciales: no se admiten (ver `parse_proxy`).
+    /// Con `proxy_jump` se aplica al primer salto; el resto va por el túnel SSH.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy: Option<String>,
     /// Solo tiene efecto si friki-ssh se compila con la feature `legacy`.
     pub legacy_algorithms: bool,
     pub term: String,
@@ -202,6 +207,7 @@ impl Default for SessionConfig {
             ],
             identity_files: Vec::new(),
             proxy_jump: None,
+            proxy: None,
             legacy_algorithms: false,
             term: "xterm-256color".into(),
             max_auth_attempts: 3,
@@ -481,6 +487,58 @@ pub fn normalize_folder(folder: &str) -> Option<String> {
     Some(segs.join("/"))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProxyKind {
+    /// HTTP `CONNECT`.
+    Http,
+    /// SOCKS5 sin autenticación; el proxy resuelve el nombre del destino.
+    Socks5,
+}
+
+/// Valida `http://host:puerto` o `socks5://host:puerto` (IPv6 entre corchetes). El puerto es
+/// obligatorio. Se rechazan credenciales (`user:pass@`), ruta, consulta y otros esquemas:
+/// no se soportan y es mejor fallar que conectar sin el proxy o filtrar una contraseña al TOML.
+pub fn parse_proxy(s: &str) -> std::result::Result<(ProxyKind, String, u16), String> {
+    let bad = |why: &str| {
+        format!(
+            "proxy `{s}` no válido: {why} (se espera http://host:puerto o socks5://host:puerto)"
+        )
+    };
+    let (kind, rest) = if let Some(r) = s.strip_prefix("http://") {
+        (ProxyKind::Http, r)
+    } else if let Some(r) = s.strip_prefix("socks5://") {
+        (ProxyKind::Socks5, r)
+    } else {
+        return Err(bad("esquema no soportado"));
+    };
+    if rest.contains(['@', '/', '?', '#']) {
+        return Err(bad("sin credenciales, ruta ni parámetros"));
+    }
+    let (host, port) = if let Some(r) = rest.strip_prefix('[') {
+        let (h, tail) = r.split_once(']').ok_or_else(|| bad("IPv6 sin cerrar"))?;
+        (
+            h,
+            tail.strip_prefix(':')
+                .ok_or_else(|| bad("falta el puerto"))?,
+        )
+    } else {
+        rest.rsplit_once(':')
+            .ok_or_else(|| bad("falta el puerto"))?
+    };
+    let port: u16 = port
+        .parse()
+        .ok()
+        .filter(|p| *p != 0)
+        .ok_or_else(|| bad("puerto"))?;
+    if host.is_empty()
+        || host.contains(char::is_whitespace)
+        || (!rest.starts_with('[') && host.contains(':'))
+    {
+        return Err(bad("host"));
+    }
+    Ok((kind, host.to_string(), port))
+}
+
 /// Lee todos los `*.toml` de `dir` (inexistente = lista vacía), ordenados por nombre.
 pub fn load_sessions(dir: &Path) -> Result<Vec<SessionConfig>> {
     let rd = match std::fs::read_dir(dir) {
@@ -505,6 +563,12 @@ pub fn load_sessions(dir: &Path) -> Result<Vec<SessionConfig>> {
                 .file_stem()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
+        }
+        if let Some(px) = s.proxy.as_deref().filter(|p| !p.trim().is_empty()) {
+            parse_proxy(px).map_err(|msg| Error::Parse {
+                path: p.display().to_string(),
+                msg,
+            })?;
         }
         // Carpeta inválida al cargar = raíz; no rompe la carga.
         s.folder = normalize_folder(&s.folder).unwrap_or_default();
@@ -540,6 +604,12 @@ pub fn save_session(dir: &Path, session: &SessionConfig) -> Result<PathBuf> {
         path: path.display().to_string(),
         msg: format!("carpeta no válida: `{}`", session.folder),
     })?;
+    if let Some(px) = session.proxy.as_deref().filter(|p| !p.trim().is_empty()) {
+        parse_proxy(px).map_err(|msg| Error::Parse {
+            path: path.display().to_string(),
+            msg,
+        })?;
+    }
     let mut session = session.clone();
     session.folder = folder;
     let text = toml::to_string_pretty(&session).map_err(|e| Error::Parse {
@@ -946,6 +1016,43 @@ mod tests {
             let t: TerminalProfile = toml::from_str(&format!("emulation = \"{nombre}\"")).unwrap();
             assert_eq!(t.emulation, e);
         }
+    }
+
+    #[test]
+    fn proxy_valida_y_rechaza() {
+        assert_eq!(
+            parse_proxy("http://px.local:3128").unwrap(),
+            (ProxyKind::Http, "px.local".into(), 3128)
+        );
+        assert_eq!(
+            parse_proxy("socks5://[::1]:1080").unwrap(),
+            (ProxyKind::Socks5, "::1".into(), 1080)
+        );
+        for malo in [
+            "px:3128",
+            "https://px:1",
+            "http://px",
+            "http://u:p@px:1",
+            "http://px:1/x",
+            "socks5://:1",
+            "socks5://px:0",
+            "socks5://px:70000",
+        ] {
+            assert!(parse_proxy(malo).is_err(), "{malo}");
+        }
+    }
+
+    #[test]
+    fn proxy_invalido_falla_al_cargar_y_el_ausente_no() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("a.toml"), "host = \"h\"\n").unwrap();
+        assert_eq!(load_sessions(d.path()).unwrap()[0].proxy, None);
+        std::fs::write(
+            d.path().join("b.toml"),
+            "host = \"h\"\nproxy = \"ftp://x:1\"\n",
+        )
+        .unwrap();
+        assert!(load_sessions(d.path()).is_err());
     }
 
     #[test]

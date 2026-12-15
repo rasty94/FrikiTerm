@@ -485,6 +485,10 @@ fn timed_out(cfg: &SessionConfig) -> Error {
 }
 
 async fn tcp(cfg: &SessionConfig) -> Result<tokio::net::TcpStream> {
+    // Solo el primer TCP de la cadena pasa por `proxy` (los demás saltos van por `through`).
+    if let Some(spec) = cfg.proxy.as_deref().filter(|s| !s.trim().is_empty()) {
+        return crate::proxy::connect(spec.trim(), &cfg.host, cfg.port, timeout_of(cfg)).await;
+    }
     tokio::time::timeout(
         timeout_of(cfg),
         tokio::net::TcpStream::connect((cfg.host.as_str(), cfg.port)),

@@ -790,11 +790,14 @@ mod tests {
             "1080",
             "-A",
             "--require-strict-kex",
+            "--proxy",
+            "socks5://px:1080",
         ]) {
             Command::Fwd(a) => {
                 let mut cfg = SessionConfig::default();
                 a.conn.apply(&mut cfg);
                 assert_eq!(cfg.proxy_jump.as_deref(), Some("bast@jump:2200"));
+                assert_eq!(cfg.proxy.as_deref(), Some("socks5://px:1080"));
                 assert_eq!(cfg.forwards.len(), 3);
                 assert_eq!(cfg.forwards[0], local("", 8080, "web", 80));
                 assert!(cfg.forward_agent && cfg.require_strict_kex);

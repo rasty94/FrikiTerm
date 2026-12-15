@@ -7,6 +7,7 @@
 - **Sesiones**: `friki sessions export-ssh-config` escribe las sesiones SSH como bloques `Host` de `~/.ssh/config` (sin secretos; no sobrescribe un fichero sin `--force`).
 - **Claves de host**: `friki known-hosts import` añade las entradas de `~/.ssh/known_hosts` (u otro fichero) sin duplicarlas, incluidas las de nombre con hash (`|1|…`) y las revocadas.
 - **Configuración**: los ficheros llevan versión de esquema; una versión futura de la app da un error claro en lugar de leerlos mal.
+- **Proxy de salida por sesión**: campo `proxy` (`http://host:puerto` con HTTP CONNECT, o `socks5://host:puerto` sin autenticación, con el nombre resuelto por el proxy), opción `--proxy` en la CLI y campo «Proxy de salida» en Desktop. Se valida al cargar la sesión; no admite credenciales. Con ProxyJump se aplica al primer salto.
 
 ## v0.1.2 (2026-12-15)
 

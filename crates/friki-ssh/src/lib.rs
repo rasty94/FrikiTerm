@@ -8,6 +8,7 @@ mod gssapi;
 #[cfg(feature = "pkcs11")]
 mod pkcs11;
 mod policy;
+mod proxy;
 mod session;
 mod verifier;
 
@@ -297,7 +298,8 @@ struct ForwardState {
 
 impl Connection {
     /// Con `cfg.proxy_jump` (`[user@]host[:port]`, lista separada por comas) conecta
-    /// por los saltos; la clave del destino se verifica contra el destino.
+    /// por los saltos; la clave del destino se verifica contra el destino. Con `cfg.proxy`
+    /// el primer TCP (al primer salto, o al destino sin saltos) sale por ese proxy.
     pub async fn connect(
         cfg: &SessionConfig,
         verifier: Arc<dyn HostKeyVerifier>,

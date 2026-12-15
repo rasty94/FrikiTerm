@@ -15,7 +15,7 @@ export function installBackend(): void {
 
   const cfg = (name: string, folder: string, extra: any = {}) => ({
     name, host: `${name}.example.com`, port: 22, user: "root", auth: ["agent"], identity_files: [],
-    proxy_jump: null, legacy_algorithms: false, term: "xterm-256color", max_auth_attempts: 6,
+    proxy_jump: null, proxy: null, legacy_algorithms: false, term: "xterm-256color", max_auth_attempts: 6,
     connect_timeout_secs: 15, keepalive_secs: 30, log: null,
     terminal: { emulation: "xterm", scrollback: 10000, backspace: "delete", theme: "default", keymap: {} },
     folder, protocol: "ssh",

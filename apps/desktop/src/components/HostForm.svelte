@@ -279,6 +279,7 @@
 
         {#if isSsh}
           <label>ProxyJump <input bind:value={draft.proxy_jump} placeholder="usuario@salto" autocomplete="off" /></label>
+          <label>Proxy de salida <input bind:value={draft.proxy} placeholder="http://host:3128 o socks5://host:1080" autocomplete="off" /></label>
           <div class="row2">
             <div class="f">
               <label>Timeout (s) <input type="number" min="1" bind:value={draft.connect_timeout_secs} aria-invalid={errors.timeout ? "true" : undefined} /></label>

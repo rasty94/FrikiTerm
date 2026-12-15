@@ -32,6 +32,7 @@ pub async fn install(args: PubkeyArgs) -> anyhow::Result<i32> {
         identity: args.auth_identity,
         legacy_algorithms: args.legacy_algorithms,
         jump: args.jump,
+        proxy: None,
         fwd_local: Vec::new(),
         fwd_remote: Vec::new(),
         fwd_dynamic: Vec::new(),

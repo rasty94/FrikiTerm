@@ -782,6 +782,72 @@ async fn proxy_jump_mal_formado_no_conecta() {
 
 #[tokio::test]
 #[ignore = "requiere OpenSSH de pruebas"]
+async fn proxy_http_connect_lleva_la_sesion_al_sshd() {
+    use tokio::io::AsyncWriteExt;
+    let Some(e) = env() else { return };
+    // Proxy HTTP CONNECT mínimo en proceso: lee la petición, abre el destino y copia.
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let pport = l.local_addr().unwrap().port();
+    let pedido = Arc::new(std::sync::Mutex::new(String::new()));
+    let p2 = pedido.clone();
+    tokio::spawn(async move {
+        let (mut c, _) = l.accept().await.unwrap();
+        let mut head = Vec::new();
+        let mut b = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            c.read_exact(&mut b).await.unwrap();
+            head.push(b[0]);
+        }
+        let text = String::from_utf8(head).unwrap();
+        let dest = text.split_whitespace().nth(1).unwrap().to_string();
+        *p2.lock().unwrap() = text;
+        let mut up = tokio::net::TcpStream::connect(dest).await.unwrap();
+        c.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            .await
+            .unwrap();
+        let _ = tokio::io::copy_bidirectional(&mut c, &mut up).await;
+    });
+    let mut c = cfg(&e, vec![AuthMethod::PublicKey]);
+    c.proxy = Some(format!("http://127.0.0.1:{pport}"));
+    let conn = Connection::connect(&c, Arc::new(AcceptAll), prompter(""))
+        .await
+        .expect("conexión por el proxy");
+    let out = conn.exec("echo por-el-proxy").await.expect("exec");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "por-el-proxy");
+    let visto = pedido.lock().unwrap().clone();
+    assert!(
+        visto.starts_with(&format!("CONNECT {}:{} ", e.host, e.port)),
+        "{visto}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
+async fn proxy_http_rechazado_no_conecta() {
+    use tokio::io::AsyncWriteExt;
+    let Some(e) = env() else { return };
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let pport = l.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut c, _) = l.accept().await.unwrap();
+        let mut b = [0u8; 256];
+        let _ = c.read(&mut b).await;
+        let _ = c
+            .write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")
+            .await;
+    });
+    let mut c = cfg(&e, vec![AuthMethod::PublicKey]);
+    c.proxy = Some(format!("http://127.0.0.1:{pport}"));
+    let r = Connection::connect(&c, Arc::new(AcceptAll), prompter("")).await;
+    assert!(
+        matches!(r, Err(Error::Network(ref m)) if m.contains("407")),
+        "{:?}",
+        r.err()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
 async fn redireccion_local_llega_al_sshd_remoto() {
     let Some(e) = env() else { return };
     let conn = connect_key(&e).await;
