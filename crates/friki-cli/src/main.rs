@@ -10,7 +10,9 @@ use std::sync::Arc;
 
 use anyhow::{anyhow, bail};
 use clap::Parser;
-use friki_cli::cli::{Cli, Command, ExecArgs, KeygenArgs, SessionsAction, SshArgs};
+use friki_cli::cli::{
+    Cli, Command, ExecArgs, KeygenArgs, KnownHostsAction, SessionsAction, SshArgs,
+};
 use friki_core::config::{self, SessionConfig};
 
 mod net;
@@ -80,6 +82,7 @@ async fn run(cli: Cli) -> anyhow::Result<i32> {
         Command::Ssh(args) => ssh(args).await,
         Command::Exec(args) => exec(args).await,
         Command::Sessions { action } => sessions(action).map(|()| 0),
+        Command::KnownHosts { action } => known_hosts_cmd(action).map(|()| 0),
         Command::Keygen(args) => keygen(args).map(|()| 0),
         Command::Fwd(args) => net::fwd(args).await,
         Command::Ls(args) => xfer::ls(args).await,
@@ -415,7 +418,42 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
                 path.display()
             );
         }
+        SessionsAction::ExportSshConfig { output, force } => {
+            let (texto, avisos) = config::export_ssh_config(&config::load_sessions(&dir)?);
+            for aviso in avisos {
+                eprintln!("friki: aviso: {}", sanitize_remote(&aviso));
+            }
+            match output {
+                None => print!("{texto}"),
+                Some(p) => {
+                    if p.exists() && !force {
+                        bail!("{} ya existe; usa --force para sobrescribirlo", p.display());
+                    }
+                    std::fs::write(&p, texto)?;
+                    eprintln!("Sesiones exportadas a {}", p.display());
+                }
+            }
+        }
     }
+    Ok(())
+}
+
+fn known_hosts_cmd(action: KnownHostsAction) -> anyhow::Result<()> {
+    let KnownHostsAction::Import { path } = action;
+    let path = match path {
+        Some(p) => p,
+        None => home_dir()?.join(".ssh").join("known_hosts"),
+    };
+    let r = friki_core::known_hosts::import_file(&paths::known_hosts_file(), &path)?;
+    for aviso in &r.warnings {
+        eprintln!("friki: aviso: {}", sanitize_remote(aviso));
+    }
+    println!(
+        "Importadas {} entradas de {} ({} ya existían)",
+        r.added,
+        path.display(),
+        r.duplicates
+    );
     Ok(())
 }
 

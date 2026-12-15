@@ -25,7 +25,7 @@ cargo run -p friki-cli -- sessions import-ssh-config
 | `pubkey-install destino [-i clave.pub]` | Como `ssh-copy-id`, idempotente (`-I` = clave para autenticarse) |
 | `script f.rhai [--target destino] [--allow-read d] [--allow-write d] [--allow-connect] [-- args]` | Script Rhai sin TUI; `crt.Quit(n)` fija el código de salida |
 | `telnet host[:puerto] [--tls]` · `serial dispositivo [--baud N …]` · `serial list` · `shell [orden]` | Otros protocolos en la TUI |
-| `sessions list\|add\|import-ssh-config` · `keygen` | Sesiones y claves |
+| `sessions list\|add\|import-ssh-config\|export-ssh-config` · `known-hosts import` · `keygen` | Sesiones, known_hosts y claves |
 
 Opciones de conexión comunes: `-p`, `-l`, `-i`, `-J [user@]host[:puerto][,…]`, `-L/-R [bind:]puerto:host:puerto`, `-D [bind:]puerto`, `-A`, `--require-strict-kex`, `--legacy-algorithms`. Las transferencias aceptan `--json` (eventos JSON por línea en stdout) y muestran barra de progreso en stderr si es un TTY.
 

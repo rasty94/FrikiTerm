@@ -320,6 +320,44 @@ pub fn parse_key_bytes(s: &str) -> std::result::Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Versión del esquema de los TOML de sesión y de `config.toml`. Un fichero sin clave
+/// `version` es v1 (todos los anteriores a este campo). No se escribe mientras sea 1:
+/// así los ficheros no cambian y siguen abriéndose con versiones anteriores; una futura
+/// v2 sí la estampará al guardar.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// Único punto de migración: lleva `doc` de la versión `from` a [`SCHEMA_VERSION`],
+/// un salto cada vez. Hoy no hay nada que migrar.
+pub fn migrate(doc: toml::Value, from: u32) -> toml::Value {
+    for _paso in from..SCHEMA_VERSION {
+        // Aquí irá `match _paso { 1 => ..., }` cuando exista la v2.
+    }
+    doc
+}
+
+/// Lee un TOML versionado: rechaza versiones futuras, migra las antiguas y
+/// deserializa. `version` es una clave desconocida para los structs y se ignora.
+fn parse_versioned<T: serde::de::DeserializeOwned>(text: &str, path: &Path) -> Result<T> {
+    let perr = |msg: String| Error::Parse {
+        path: path.display().to_string(),
+        msg,
+    };
+    let doc: toml::Value = toml::from_str(text).map_err(|e| perr(e.to_string()))?;
+    let from = match doc.get("version") {
+        None => 1,
+        Some(toml::Value::Integer(n)) if *n >= 1 => u32::try_from(*n).unwrap_or(u32::MAX),
+        Some(v) => return Err(perr(format!("`version` debe ser un entero >= 1, no `{v}`"))),
+    };
+    if from > SCHEMA_VERSION {
+        return Err(perr(format!(
+            "el fichero usa el esquema v{from} y esta versión solo entiende hasta v{SCHEMA_VERSION}: actualiza FrikiTerm"
+        )));
+    }
+    migrate(doc, from)
+        .try_into()
+        .map_err(|e: toml::de::Error| perr(e.to_string()))
+}
+
 /// Configuración global de la aplicación (`config_dir()/config.toml`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -380,7 +418,7 @@ pub fn load_app_config(path: &Path) -> Result<AppConfig> {
         path: path.display().to_string(),
         msg,
     };
-    let mut cfg: AppConfig = toml::from_str(&text).map_err(|e| perr(e.to_string()))?;
+    let mut cfg: AppConfig = parse_versioned(&text, path)?;
     let defaults = AppConfig::default();
     if let Some(a) = cfg
         .bindings
@@ -461,10 +499,7 @@ pub fn load_sessions(dir: &Path) -> Result<Vec<SessionConfig>> {
     let mut out = Vec::with_capacity(files.len());
     for p in files {
         let text = std::fs::read_to_string(&p)?;
-        let mut s: SessionConfig = toml::from_str(&text).map_err(|e| Error::Parse {
-            path: p.display().to_string(),
-            msg: e.to_string(),
-        })?;
+        let mut s: SessionConfig = parse_versioned(&text, &p)?;
         if s.name.is_empty() {
             s.name = p
                 .file_stem()
@@ -702,6 +737,138 @@ fn import_with_env(
         }
     }
     Ok((out, warnings))
+}
+
+/// Escapa un valor para `ssh_config`: `%` → `%%` (lo expanden `ssh` y el import) y
+/// entrecomilla si lleva espacios. `None` si no se puede escribir sin romper la
+/// línea (salto de línea, control o comillas dentro).
+fn ssh_value(v: &str, escape_percent: bool) -> Option<String> {
+    if v.is_empty() || v.contains('"') || v.chars().any(char::is_control) {
+        return None;
+    }
+    let v = if escape_percent {
+        v.replace('%', "%%")
+    } else {
+        v.to_string()
+    };
+    Some(if v.contains(char::is_whitespace) {
+        format!("\"{v}\"")
+    } else {
+        v
+    })
+}
+
+/// `host` con corchetes si es IPv6, para `bind:port` y `host:port` de los forwards.
+fn ssh_hostport(host: &str, port: u16) -> String {
+    if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
+/// Genera bloques `Host` de `ssh_config` a partir de las sesiones SSH. Las demás
+/// (telnet, serie…) y los nombres o valores que no caben en una línea se omiten con
+/// un aviso. Nunca se exporta nada secreto: ni contraseñas ni PIN ni OTP (las
+/// sesiones solo guardan rutas de claves). Es la inversa de [`import_ssh_config`]
+/// para HostName, Port, User, IdentityFile y ProxyJump; además escribe
+/// ForwardAgent, los forwards, ServerAliveInterval y ConnectTimeout.
+pub fn export_ssh_config(sessions: &[SessionConfig]) -> (String, Vec<String>) {
+    let mut out = String::new();
+    let mut warns = Vec::new();
+    for s in sessions {
+        if s.protocol != Protocol::Ssh {
+            warns.push(format!("{}: protocolo no SSH, omitida", s.name));
+            continue;
+        }
+        if s.name.is_empty()
+            || s.name.contains(['*', '?', '!', '"'])
+            || s.name.contains(char::is_whitespace)
+            || s.name.chars().any(char::is_control)
+        {
+            warns.push(format!(
+                "{:?}: nombre no válido como alias de Host, omitida",
+                s.name
+            ));
+            continue;
+        }
+        let mut lines: Vec<(&str, String)> = Vec::new();
+        let mut put = |key: &'static str, val: Option<String>, raw: &str| match val {
+            Some(v) => lines.push((key, v)),
+            None => warns.push(format!(
+                "{}: {key} omitida, el valor `{raw}` no es exportable",
+                s.name
+            )),
+        };
+        put("HostName", ssh_value(&s.host, true), &s.host);
+        if s.port != 22 {
+            put("Port", Some(s.port.to_string()), "");
+        }
+        if let Some(u) = &s.user {
+            put("User", ssh_value(u, true), u);
+        }
+        for f in &s.identity_files {
+            let f = f.to_string_lossy();
+            put("IdentityFile", ssh_value(&f, true), &f);
+        }
+        if let Some(j) = &s.proxy_jump {
+            put("ProxyJump", ssh_value(j, false), j);
+        }
+        if s.forward_agent {
+            put("ForwardAgent", Some("yes".into()), "");
+        }
+        for f in &s.forwards {
+            let (key, val) = match f {
+                Forward::Local {
+                    bind,
+                    port,
+                    host,
+                    host_port,
+                } => (
+                    "LocalForward",
+                    format!(
+                        "{} {}",
+                        ssh_hostport(bind, *port),
+                        ssh_hostport(host, *host_port)
+                    ),
+                ),
+                Forward::Remote {
+                    bind,
+                    port,
+                    host,
+                    host_port,
+                } => (
+                    "RemoteForward",
+                    format!(
+                        "{} {}",
+                        ssh_hostport(bind, *port),
+                        ssh_hostport(host, *host_port)
+                    ),
+                ),
+                Forward::Dynamic { bind, port } => ("DynamicForward", ssh_hostport(bind, *port)),
+            };
+            // Sin entrecomillar: ssh_config separa origen y destino por espacio.
+            if val.chars().any(char::is_control) || val.contains('"') {
+                put(key, None, &val);
+            } else {
+                put(key, Some(val), "");
+            }
+        }
+        if let Some(k) = s.keepalive_secs {
+            put("ServerAliveInterval", Some(k.to_string()), "");
+        }
+        put(
+            "ConnectTimeout",
+            Some(s.connect_timeout_secs.to_string()),
+            "",
+        );
+        out.push_str(&format!("Host {}\n", s.name));
+        for (k, v) in lines {
+            out.push_str(&format!("    {k} {v}\n"));
+        }
+        out.push('\n');
+    }
+    (out, warns)
 }
 
 /// Resuelve un nombre de sesión guardada o `[user@]host[:port]`.
@@ -1228,5 +1395,130 @@ Host late
         ] {
             assert!(resolve_target(&[], t).is_none(), "{t:?}");
         }
+    }
+
+    #[test]
+    fn esquema_sin_version_es_v1_y_carga_igual() {
+        let d = tempfile::tempdir().unwrap();
+        let antiguo = "name = \"a\"\nhost = \"h\"\nport = 2200\nuser = \"root\"\n";
+        std::fs::write(d.path().join("a.toml"), antiguo).unwrap();
+        let directo: SessionConfig = toml::from_str(antiguo).unwrap();
+        assert_eq!(load_sessions(d.path()).unwrap(), vec![directo]);
+        // Con `version = 1` explícita, idéntico.
+        std::fs::write(d.path().join("a.toml"), format!("version = 1\n{antiguo}")).unwrap();
+        assert_eq!(load_sessions(d.path()).unwrap()[0].port, 2200);
+        // Guardar no escribe la versión mientras sea 1.
+        save_session(d.path(), &s("b")).unwrap();
+        let b = std::fs::read_to_string(d.path().join("b.toml")).unwrap();
+        assert!(!b.contains("version"));
+    }
+
+    #[test]
+    fn esquema_futuro_o_invalido_se_rechaza() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("x.toml");
+        for malo in [
+            "version = 2\nhost = \"h\"",
+            "version = \"1\"",
+            "version = 0",
+        ] {
+            std::fs::write(&f, malo).unwrap();
+            let e = load_sessions(d.path()).unwrap_err().to_string();
+            assert!(
+                e.contains("version") || e.contains("esquema"),
+                "{malo}: {e}"
+            );
+        }
+        std::fs::write(&f, "version = 2").unwrap();
+        assert!(
+            load_sessions(d.path())
+                .unwrap_err()
+                .to_string()
+                .contains("actualiza")
+        );
+        let cfg = d.path().join("config.toml");
+        std::fs::write(&cfg, "version = 9\nprefix = \"ctrl+a\"").unwrap();
+        assert!(load_app_config(&cfg).is_err());
+        std::fs::write(&cfg, "prefix = \"ctrl+a\"").unwrap();
+        assert_eq!(load_app_config(&cfg).unwrap().prefix, "ctrl+a");
+    }
+
+    #[test]
+    fn migrate_sin_pasos_devuelve_el_documento() {
+        let doc: toml::Value = toml::from_str("host = \"h\"").unwrap();
+        assert_eq!(migrate(doc.clone(), 1), doc);
+    }
+
+    #[test]
+    fn export_ssh_config_ida_y_vuelta() {
+        let a = SessionConfig {
+            name: "prod".into(),
+            host: "10.0.0.5".into(),
+            port: 2222,
+            user: Some("deploy".into()),
+            identity_files: vec![PathBuf::from("/k/id 1"), PathBuf::from("/k/100%")],
+            proxy_jump: Some("bastion".into()),
+            forward_agent: true,
+            forwards: vec![
+                Forward::Local {
+                    bind: "127.0.0.1".into(),
+                    port: 8080,
+                    host: "::1".into(),
+                    host_port: 80,
+                },
+                Forward::Dynamic {
+                    bind: "127.0.0.1".into(),
+                    port: 1080,
+                },
+            ],
+            ..Default::default()
+        };
+        let b = s("simple");
+        let telnet = SessionConfig {
+            name: "t".into(),
+            protocol: Protocol::Telnet,
+            ..Default::default()
+        };
+        let raro = SessionConfig {
+            name: "con espacio".into(),
+            ..Default::default()
+        };
+        let (texto, avisos) = export_ssh_config(&[a.clone(), b.clone(), telnet, raro]);
+        assert_eq!(avisos.len(), 2, "{avisos:?}");
+        assert!(
+            texto.contains("IdentityFile \"/k/id 1\"") && texto.contains("ServerAliveInterval 30")
+        );
+        assert!(texto.contains("LocalForward 127.0.0.1:8080 [::1]:80"));
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("config");
+        std::fs::write(&p, &texto).unwrap();
+        let (got, w) = import_with_env(&p, None, None).unwrap();
+        let campos = |s: &SessionConfig| {
+            (
+                s.name.clone(),
+                s.host.clone(),
+                s.port,
+                s.user.clone(),
+                s.identity_files.clone(),
+                s.proxy_jump.clone(),
+            )
+        };
+        assert_eq!(
+            got.iter().map(campos).collect::<Vec<_>>(),
+            vec![campos(&a), campos(&b)]
+        );
+        // El import avisa de lo que ignora a propósito (ForwardAgent y forwards), nada más.
+        assert!(w.iter().all(|x| x.contains("forward")), "{w:?}");
+    }
+
+    #[test]
+    fn export_ssh_config_no_inyecta_directivas() {
+        let a = SessionConfig {
+            name: "x".into(),
+            host: "h\nProxyCommand evil".into(),
+            ..Default::default()
+        };
+        let (texto, avisos) = export_ssh_config(&[a]);
+        assert!(!texto.contains("evil") && avisos.len() == 1);
     }
 }
