@@ -365,6 +365,12 @@ pub async fn open_stream<A: Asker>(
             friki_telnet::connect(&session.host, session.port, &opts, cols, rows).await
         }
         // Android: sin acceso a /dev/tty*; el USB-OTG pide las API de Java.
+        // RDP no es un flujo de bytes: lo conduce `friki-rdp` desde la vista gráfica de Desktop.
+        Protocol::Rdp => {
+            return Err(anyhow::anyhow!(
+                "RDP solo se abre desde la app de escritorio"
+            ));
+        }
         Protocol::Serial if cfg!(target_os = "android") => {
             return Err(anyhow::anyhow!("Puerto serie no disponible en Android"));
         }
