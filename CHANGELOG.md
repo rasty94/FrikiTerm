@@ -1,5 +1,13 @@
 # Cambios
 
+## Sin publicar
+
+- **Scripts**: `friki script` responde a las consultas de la terminal del remoto (posición del cursor y tipo de terminal); antes se descartaban y algunos programas se quedaban esperando.
+- **Terminal**: emulación SCO ANSI (`TERM=scoansi`) con sus teclas de función y de edición. Los colores y el cursor propios de SCO se ignoran sin dejar basura en pantalla.
+- **Sesiones**: `friki sessions export-ssh-config` escribe las sesiones SSH como bloques `Host` de `~/.ssh/config` (sin secretos; no sobrescribe un fichero sin `--force`).
+- **Claves de host**: `friki known-hosts import` añade las entradas de `~/.ssh/known_hosts` (u otro fichero) sin duplicarlas, incluidas las de nombre con hash (`|1|…`) y las revocadas.
+- **Configuración**: los ficheros llevan versión de esquema; una versión futura de la app da un error claro en lugar de leerlos mal.
+
 ## v0.1.2 (2026-12-15)
 
 - **Android (beta)**: APK firmado para aarch64 (Android 7.0+) en GitHub Releases, solo SSH (sin SFTP ni puerto serie), con firma cosign y checksum como el resto.
