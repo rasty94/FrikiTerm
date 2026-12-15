@@ -48,7 +48,8 @@ jobs:
         run: |
           eval "$(scripts/test-sshd.sh up)"
           eval "$(scripts/test-telnetd.sh up)"
-          cargo test --workspace --no-fail-fast -- --include-ignored
+          # El banco de redes de RDP mide tiempos reales: en un runner compartido da falsos fallos.
+          cargo test --workspace --no-fail-fast -- --include-ignored --skip banco_completo
 
       - name: Bajar servidores de pruebas
         if: always() && matrix.os == 'ubuntu-latest'
