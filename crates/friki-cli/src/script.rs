@@ -42,12 +42,22 @@ impl StreamHost {
             notify: Notify::new(),
         });
         let s = shared.clone();
+        let w = writer.clone();
         tokio::spawn(async move {
             // `Exit` no corta: aún pueden llegar datos hasta `Closed`/`Lost`.
             while let Some(ev) = reader.next_event().await {
                 match ev {
                     StreamEvent::Data(d) => {
-                        lock(&s.term).process(&d);
+                        let replies = {
+                            let mut t = lock(&s.term);
+                            t.process(&d);
+                            t.take_replies()
+                        };
+                        // Respuestas a DSR/CPR/DA: por el mismo escritor que `send` (el emulador
+                        // las acota a 4 KiB por bloque), como en la sesión interactiva.
+                        if !replies.is_empty() {
+                            let _ = w.write(&replies).await;
+                        }
                         let mut buf = lock(&s.buf);
                         buf.extend_from_slice(&d);
                         cap_buf(&mut buf);
@@ -274,6 +284,35 @@ mod tests {
         assert_eq!(quit_code(300), 254);
         assert_eq!(quit_code(-1), 254);
         assert_eq!(quit_code(1 << 40), 254);
+    }
+
+    #[tokio::test]
+    async fn consultas_dsr_y_da_se_responden_al_remoto() {
+        struct Rec(Mutex<Vec<u8>>);
+        #[async_trait::async_trait]
+        impl StreamWriter for Rec {
+            async fn write(&self, d: &[u8]) -> std::io::Result<()> {
+                lock(&self.0).extend_from_slice(d);
+                Ok(())
+            }
+            async fn resize(&self, _: u16, _: u16) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        struct Rd(Option<Vec<u8>>);
+        #[async_trait::async_trait]
+        impl StreamReader for Rd {
+            async fn next_event(&mut self) -> Option<StreamEvent> {
+                self.0.take().map(StreamEvent::Data)
+            }
+        }
+        let w = Arc::new(Rec(Mutex::new(vec![])));
+        let h = StreamHost::start(w.clone(), Box::new(Rd(Some(b"ab\x1b[6n\x1b[c".to_vec()))));
+        h.wait(&["zzz".into()], Duration::from_millis(500))
+            .await
+            .unwrap();
+        let got = lock(&w.0).clone();
+        assert!(got.starts_with(b"\x1b[1;3R\x1b[?"), "{got:?}");
     }
 
     #[test]
