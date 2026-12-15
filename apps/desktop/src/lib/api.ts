@@ -2,7 +2,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AppEvent, ConnId, DesktopSettings, EntryDto, Forward, ForwardId, ForwardStatus, FsRef, HostMeta, ImportReport, JobId,
-  ButtonBar, KeyInfo, PromptAnswer, PromptId, SessionConfig, SftpId, Snippet, TermEvent, TermId, TermTarget,
+  ButtonBar, KeyInfo, PromptAnswer, PromptId, RdpEvent, RdpId, RdpInput, SessionConfig, SftpId, Snippet, TermEvent, TermId, TermTarget,
   XferJob,
 } from "./types";
 import type { SerialPortInfo } from "./types";
@@ -57,6 +57,25 @@ export const termWrite = (id: TermId, data: Uint8Array): Promise<void> => {
 export const termResize = (id: TermId, cols: number, rows: number): Promise<void> =>
   invoke("term_resize", { id, cols, rows });
 export const termClose = (id: TermId): Promise<void> => invoke("term_close", { id });
+
+// ---- RDP (Escritorio remoto de Windows) ----
+
+/** `onFrames` recibe lotes binarios de rectángulos (ver `lib/rdp.ts`); `onEvent`, los RdpEvent. Vuelve al momento. */
+export function rdpOpen(
+  host: string,
+  width: number,
+  height: number,
+  onFrames: (data: ArrayBuffer) => void,
+  onEvent: (e: RdpEvent) => void,
+): Promise<RdpId> {
+  const frames = new Channel<ArrayBuffer>();
+  frames.onmessage = onFrames;
+  const events = new Channel<RdpEvent>();
+  events.onmessage = onEvent;
+  return invoke("rdp_open", { host, width, height, frames, events });
+}
+export const rdpInput = (id: RdpId, input: RdpInput): Promise<void> => invoke("rdp_input", { id, input });
+export const rdpClose = (id: RdpId): Promise<void> => invoke("rdp_close", { id });
 
 // ---- Conexiones (solo SSH) ----
 

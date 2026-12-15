@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { hostSave, otpList, pickIdentityFile, serialPorts } from "../lib/api";
   import type {
-    BackspaceMode, Emulation, FlowControl, Forward, Parity, Protocol, SerialPortInfo, SessionConfig,
+    BackspaceMode, Emulation, FlowControl, Forward, Parity, Protocol, RdpQuality, SerialPortInfo, SessionConfig,
   } from "../lib/types";
   import type { OtpEntry } from "../lib/types";
   import { defaultSession, errMsg } from "../lib/session";
@@ -42,7 +42,14 @@
     ["serial", "Serie"],
   ];
   // Sin tn3270: el backend no lo admite en el escritorio.
-  const PROTOCOLS: Protocol[] = ["ssh", "telnet", "telnet-tls", "raw", "serial", "local-shell"];
+  const PROTOCOLS: Protocol[] = ["ssh", "telnet", "telnet-tls", "raw", "serial", "local-shell", "rdp"];
+  // Android no incluye RDP (el backend lo rechaza): solo se muestra si el host ya lo era.
+  const RDP_QUALITIES: [RdpQuality, string][] = [
+    ["auto", "Automático (mide y ajusta)"],
+    ["high", "Alta (color de 32 bits, RemoteFX, 60 fps)"],
+    ["medium", "Media (color de 16 bits, RemoteFX, 30 fps)"],
+    ["low", "Baja (16 bits, sin RemoteFX ni adornos, 15 fps)"],
+  ];
   const PROTOCOL_LABELS: Record<string, string> = {
     ssh: "SSH",
     telnet: "Telnet",
@@ -50,6 +57,7 @@
     raw: "RAW",
     serial: "Puerto serie",
     "local-shell": "Shell local",
+    rdp: "RDP (Windows)",
   };
   const EMULATIONS: Emulation[] = ["xterm", "vt100", "vt220", "linux", "ansi", "wyse50", "wyse60", "tvi910", "tvi925"];
   const BACKSPACE: BackspaceMode[] = ["delete", "ctrl-h"];
@@ -60,7 +68,7 @@
   // untrack: se copia una vez al abrir; cambios posteriores del prop no reescriben el borrador.
   const originalName = untrack(() => host?.name ?? null);
   const start: SessionConfig = untrack(() =>
-    host ? structuredClone($state.snapshot(host)) : defaultSession({ host: "" }),
+    host ? { rdp_quality: "auto" as RdpQuality, ...structuredClone($state.snapshot(host)) } : defaultSession({ host: "" }),
   );
   let draft = $state(start);
 
@@ -110,11 +118,17 @@
   const isSsh = $derived(draft.protocol === "ssh");
   const isSerial = $derived(draft.protocol === "serial");
   const isLocal = $derived(draft.protocol === "local-shell");
+  const isRdp = $derived(draft.protocol === "rdp");
   const isNet = $derived(!isSerial && !isLocal);
+  // Cambiar a/desde RDP lleva el puerto por defecto (22 <-> 3389) solo si no se había tocado.
+  function onProtocol() {
+    if (draft.protocol === "rdp" && draft.port === 22) draft.port = 3389;
+    else if (draft.protocol !== "rdp" && draft.port === 3389) draft.port = 22;
+  }
 
   // Pestañas según el protocolo; si la activa desaparece (cambió el protocolo), vuelve a General.
   const sections = $derived(
-    SECTIONS.filter(([id]) => (id === "auth" || id === "forwards" ? isSsh : id === "serial" ? isSerial : true)),
+    SECTIONS.filter(([id]) => (id === "auth" || id === "forwards" ? isSsh : id === "serial" ? isSerial : id === "terminal" ? !isRdp : true)),
   );
   const current = $derived(sections.some(([id]) => id === section) ? section : "general");
 
@@ -126,7 +140,7 @@
       name: d.name.trim(),
       host: d.host.trim(),
       port: isNet || isPort(d.port) ? d.port : 22,
-      user: isSsh ? d.user?.trim() || null : null,
+      user: isSsh || isRdp ? d.user?.trim() || null : null,
       folder: normFolder(d.folder),
       local_command: isLocal ? d.local_command?.trim() || null : null,
       identity_files: isSsh ? parseIdentityText(ids.join("\n")) : [],
@@ -234,8 +248,8 @@
           </div>
           <div class="f">
             <label>Protocolo
-              <select bind:value={draft.protocol}>
-                {#each PROTOCOLS.filter((p) => p !== "serial" || !android || draft.protocol === "serial") as p (p)}<option value={p}>{PROTOCOL_LABELS[p]}</option>{/each}
+              <select bind:value={draft.protocol} onchange={onProtocol}>
+                {#each PROTOCOLS.filter((p) => (p !== "serial" && p !== "rdp") || !android || draft.protocol === p) as p (p)}<option value={p}>{PROTOCOL_LABELS[p]}</option>{/each}
               </select>
             </label>
           </div>
@@ -252,6 +266,16 @@
               {@render fe(errors.port)}
             </div>
           </div>
+        {/if}
+
+        {#if isRdp}
+          <label>Usuario <input bind:value={draft.user} autocomplete="off" placeholder="usuario, DOMINIO\usuario o usuario@dominio" /></label>
+          <label>Rendimiento
+            <select bind:value={draft.rdp_quality}>
+              {#each RDP_QUALITIES as [q, label] (q)}<option value={q}>{label}</option>{/each}
+            </select>
+          </label>
+          <p class="hint">Conexión con NLA (CredSSP) obligatoria. La contraseña no se guarda en el fichero: se pide al conectar (y se puede recordar en el llavero). El certificado del servidor se confirma por huella la primera vez. La calidad de color y los efectos se negocian al conectar; el resto se ajusta en vivo.</p>
         {/if}
 
         {#if isLocal}

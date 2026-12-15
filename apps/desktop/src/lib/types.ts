@@ -26,7 +26,7 @@ export interface CmdError {
 // ---- friki-core (serde nativo) ----
 
 export type AuthMethod = "agent" | "public-key" | "keyboard-interactive" | "password";
-export type Protocol = "ssh" | "telnet" | "telnet-tls" | "raw" | "tn3270" | "serial" | "local-shell";
+export type Protocol = "ssh" | "telnet" | "telnet-tls" | "raw" | "tn3270" | "serial" | "local-shell" | "rdp";
 export type Parity = "none" | "odd" | "even";
 export type FlowControl = "none" | "software" | "hardware";
 export type Emulation =
@@ -90,7 +90,31 @@ export interface SessionConfig {
   otp?: OtpLink | null;
   /** Barra de botones por defecto al abrir la sesión (ausente = la última usada). */
   button_bar?: string | null;
+  /** Solo con RDP: perfil de rendimiento (ausente = `auto`). */
+  rdp_quality?: RdpQuality;
+  /** Último perfil negociado en `auto` (lo escribe la app). */
+  rdp_last_profile?: RdpQuality | null;
 }
+
+export type RdpQuality = "auto" | "low" | "medium" | "high";
+export type RdpProfile = "low" | "medium" | "high";
+export type RdpId = number;
+
+/** Eventos de una sesión RDP (los rectángulos van por el canal binario). */
+export type RdpEvent =
+  | { type: "connected"; width: number; height: number; negotiated: RdpProfile }
+  | { type: "stats"; negotiated: RdpProfile; level: RdpProfile; auto: boolean; fps: number; rttMs: number | null; kbps: number }
+  | { type: "failed"; error: CmdError }
+  | { type: "closed"; reason: string | null };
+
+/** Entrada hacia el backend: `code` es `KeyboardEvent.code`; la rueda va en múltiplos de 120 (positivo = arriba). */
+export type RdpInput =
+  | { type: "key"; code: string; down: boolean }
+  | { type: "mouseMove"; x: number; y: number }
+  | { type: "button"; button: number; down: boolean }
+  | { type: "wheel"; vertical: boolean; delta: number }
+  | { type: "releaseAll" }
+  | { type: "painted"; frames: number; avgMs: number };
 
 // ---- Prompts y eventos globales (camelCase) ----
 

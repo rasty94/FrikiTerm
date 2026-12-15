@@ -26,6 +26,7 @@ export function defaultSession(p: Partial<SessionConfig> & { host: string }): Se
     pkcs11_provider: null,
     gssapi: false,
     gssapi_delegate: false,
+    rdp_quality: "auto",
     ...p,
   };
 }
