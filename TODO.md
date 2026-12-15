@@ -94,7 +94,6 @@ Detalle de cada fase en `DONE.md`.
 Alcance: cliente SSH/SFTP con OTP sobre Tauri v2. Sin terminal local ni puerto serie en esta versión.
 
 - [ ] **SFTP en Android** (fuera de la beta 0.1.2, que es solo SSH): el panel local usa `home()`, que en Android no existe, y elegir carpeta devuelve `None`. Diseñar descargas/subidas con el directorio de la app y el selector o compartir del sistema.
-- [ ] **Release** (APK en GitHub Releases como beta solo SSH, decidido 2026-12-14): hecho en el repo: job `build-android` en `release.yml` (APK `aarch64` de release, NDK 28.2, JDK 17, firmado con `keystore.properties` leído por `gen/android/app/build.gradle.kts`, entrada `FrikiTerm_<versión>_android-aarch64.apk` en SHA256SUMS, cosign y atestación) y sección Android en `docs/INSTALL.md`. Falta, acción del dueño: crear el keystore y los 4 secretos `ANDROID_*` en el entorno `release` (pasos en `docs/INSTALL.md`), y comprobar el job en una release real. Beta solo SSH; Play Store, más adelante.
 
 ## 17. RDP contra Windows (siguiente versión, añadido 2026-12-15)
 
