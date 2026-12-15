@@ -11,6 +11,7 @@
 - **Proxy de salida por sesión**: campo `proxy` (`http://host:puerto` con HTTP CONNECT, o `socks5://host:puerto` sin autenticación, con el nombre resuelto por el proxy), opción `--proxy` en la CLI y campo «Proxy de salida» en Desktop. Se valida al cargar la sesión; no admite credenciales. Con ProxyJump se aplica al primer salto.
 - **RDP (prototipo, Desktop)**: hosts de tipo RDP con NLA (NTLM), certificado del servidor verificado por huella como `known_hosts`, escritorio con teclado y ratón, y calidad por host (`auto`, `low`, `medium`, `high`); en `auto` ajusta los fotogramas por segundo según la latencia, el ancho de banda y el pintado. Probado contra un servidor RDP de pruebas, todavía no contra Windows.
 - **RDP**: la resolución sigue al tamaño de la ventana sin cortar la sesión (si el servidor no lo admite, la imagen se escala), y portapapeles de texto en los dos sentidos (hasta 1 MiB), desactivable por host. Se rechaza un tamaño de escritorio anunciado fuera de 200–8192 píxeles o mayor que 8K.
+- **RDP**: se ve el cursor del servidor (con su forma y su punto activo, oculto o el normal); los de más de 128×128 se reducen.
 
 ## v0.1.2 (2026-12-15)
 
