@@ -3,6 +3,7 @@ pub mod hosts;
 pub mod keys;
 pub mod meta;
 pub mod otp;
+pub mod rdp;
 pub mod serial;
 pub mod settings;
 pub mod sftp;

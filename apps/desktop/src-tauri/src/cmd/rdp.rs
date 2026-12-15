@@ -1,0 +1,377 @@
+//! Sesiones RDP (Escritorio remoto de Windows). El backend posee la conexión, como con SSH:
+//! decodifica con `friki-rdp` y manda a la WebView solo los rectángulos que cambian, en binario
+//! (`Channel<InvokeResponseBody>`); la vista los pinta en un `<canvas>`. Teclado y ratón vuelven
+//! por `rdp_input`.
+
+use tauri::State;
+use tauri::ipc::{Channel, InvokeResponseBody};
+
+use crate::dto::{RdpEvent, RdpId, RdpInput};
+use crate::error::CmdError;
+use crate::state::AppState;
+
+/// Abre la sesión RDP del host guardado `host` con un escritorio de `width` x `height`. Vuelve
+/// antes de conectar; el resultado llega por `events` (`connected`, `failed`...).
+#[tauri::command]
+pub async fn rdp_open(
+    state: State<'_, AppState>,
+    host: String,
+    width: u16,
+    height: u16,
+    frames: Channel<InvokeResponseBody>,
+    events: Channel<RdpEvent>,
+) -> Result<RdpId, CmdError> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = (&state, &host, width, height, &frames, &events);
+        crate::error::not_on_android("RDP")
+    }
+    #[cfg(all(not(target_os = "android"), not(feature = "rdp")))]
+    {
+        let _ = (&state, &host, width, height, &frames, &events);
+        crate::error::unsupported("RDP (esta compilación no incluye la función rdp)")
+    }
+    #[cfg(all(not(target_os = "android"), feature = "rdp"))]
+    {
+        real::open(
+            &state,
+            &friki_core::paths::sessions_dir(),
+            &host,
+            (width, height),
+            frames,
+            events,
+        )
+    }
+}
+
+#[tauri::command]
+pub async fn rdp_input(
+    state: State<'_, AppState>,
+    id: RdpId,
+    input: RdpInput,
+) -> Result<(), CmdError> {
+    #[cfg(all(not(target_os = "android"), feature = "rdp"))]
+    {
+        real::send(&state, id, input)
+    }
+    #[cfg(not(all(not(target_os = "android"), feature = "rdp")))]
+    {
+        let _ = (&state, id, &input);
+        Err(CmdError::invalid("sesión RDP desconocida o cerrada"))
+    }
+}
+
+/// Idempotente: cerrar un id desconocido no es error.
+#[tauri::command]
+pub async fn rdp_close(state: State<'_, AppState>, id: RdpId) -> Result<(), CmdError> {
+    #[cfg(all(not(target_os = "android"), feature = "rdp"))]
+    real::close(&state, id);
+    #[cfg(not(all(not(target_os = "android"), feature = "rdp")))]
+    let _ = (&state, id);
+    Ok(())
+}
+
+#[cfg(all(not(target_os = "android"), feature = "rdp"))]
+mod real {
+    use std::path::Path;
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use friki_core::config::{self, Protocol, RdpQuality, SessionConfig};
+    use friki_core::paths;
+    use friki_rdp::trust::CertTrust;
+    use friki_rdp::{CertAsker, CertDecision, End, Error as RdpError, Event, Input, Params};
+    use friki_session::{Asker, HostKeyDecision, Prompt, Reply};
+    use tauri::ipc::{Channel, InvokeResponseBody};
+    use tokio::sync::mpsc;
+    use zeroize::Zeroizing;
+
+    use super::super::hosts::find_in;
+    use super::super::term::DeskAsker;
+    use crate::dto::{RdpEvent, RdpId, RdpInput};
+    use crate::error::{CmdError, ErrorKind};
+    use crate::state::{AppState, RdpHandle};
+
+    /// Tope por dimensión del escritorio remoto (el protocolo admite hasta 8192).
+    const MAX_DIM: u16 = 8192;
+    const MIN_DIM: u16 = 200;
+    /// Intentos de contraseña (el primero puede salir del llavero).
+    const MAX_ATTEMPTS: u32 = 3;
+
+    pub fn open(
+        state: &AppState,
+        dir: &Path,
+        host: &str,
+        size: (u16, u16),
+        frames: Channel<InvokeResponseBody>,
+        events: Channel<RdpEvent>,
+    ) -> Result<RdpId, CmdError> {
+        let cfg = find_in(dir, host)?;
+        if cfg.protocol != Protocol::Rdp {
+            return Err(CmdError::invalid("el host no es de tipo RDP"));
+        }
+        if cfg.host.trim().is_empty() {
+            return Err(CmdError::invalid("falta el host"));
+        }
+        let size = (
+            size.0.clamp(MIN_DIM, MAX_DIM) & !1,
+            size.1.clamp(MIN_DIM, MAX_DIM),
+        );
+        let (tx, rx) = mpsc::unbounded_channel();
+        let id = state.rdps.insert(RdpHandle { tx });
+        tokio::spawn(run(
+            state.clone(),
+            id,
+            dir.to_path_buf(),
+            cfg,
+            size,
+            rx,
+            frames,
+            events,
+        ));
+        Ok(id)
+    }
+
+    pub fn send(state: &AppState, id: RdpId, input: RdpInput) -> Result<(), CmdError> {
+        let input = match input {
+            RdpInput::Key { code, down } => Input::Key { code, down },
+            RdpInput::MouseMove { x, y } => Input::MouseMove { x, y },
+            RdpInput::Button { button, down } => Input::Button { button, down },
+            RdpInput::Wheel { vertical, delta } => Input::Wheel { vertical, delta },
+            RdpInput::ReleaseAll => Input::ReleaseAll,
+            RdpInput::Painted { frames, avg_ms } => Input::Painted { frames, avg_ms },
+        };
+        match state.rdps.with(id, |h| h.tx.send(input).is_ok()) {
+            Some(true) => Ok(()),
+            _ => Err(CmdError::invalid("sesión RDP desconocida o cerrada")),
+        }
+    }
+
+    pub fn close(state: &AppState, id: RdpId) {
+        if let Some(h) = state.rdps.remove(id) {
+            let _ = h.tx.send(Input::Close);
+        }
+    }
+
+    /// Pregunta al usuario por el certificado con el mismo diálogo que las claves de host de SSH.
+    #[derive(Clone)]
+    struct RdpAsker(DeskAsker);
+
+    impl CertAsker for RdpAsker {
+        async fn ask(&self, trust: CertTrust, host: &str, port: u16) -> CertDecision {
+            let (host, algorithm) = (host.to_string(), "RDP TLS (certificado X.509)".to_string());
+            let prompt = match trust {
+                CertTrust::Unknown { fingerprint } => Prompt::HostKeyUnknown {
+                    host,
+                    port,
+                    algorithm,
+                    fingerprint,
+                },
+                CertTrust::Changed {
+                    fingerprint,
+                    previous_fingerprint,
+                } => Prompt::HostKeyChanged {
+                    host,
+                    port,
+                    algorithm,
+                    fingerprint,
+                    previous_fingerprint,
+                },
+                // Conocido o revocado no se pregunta (la librería no llega a aquí).
+                _ => return CertDecision::Reject,
+            };
+            match self.0.ask(prompt).await {
+                Some(Reply::HostKey(HostKeyDecision::AcceptOnce)) => CertDecision::AcceptOnce,
+                Some(Reply::HostKey(HostKeyDecision::AcceptAndSave)) => CertDecision::AcceptAndSave,
+                _ => CertDecision::Reject,
+            }
+        }
+    }
+
+    fn failed(e: RdpError) -> RdpEvent {
+        let kind = match &e {
+            RdpError::Auth(_) => ErrorKind::Auth,
+            RdpError::CertRejected => ErrorKind::Hostkey,
+            RdpError::Connect(_) => ErrorKind::Network,
+            RdpError::Unsupported(_) => ErrorKind::Unsupported,
+            RdpError::Protocol(_) => ErrorKind::Other,
+        };
+        RdpEvent::Failed {
+            error: CmdError::new(kind, e.to_string()),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn run(
+        state: AppState,
+        id: RdpId,
+        dir: std::path::PathBuf,
+        cfg: SessionConfig,
+        size: (u16, u16),
+        mut rx: mpsc::UnboundedReceiver<Input>,
+        frames: Channel<InvokeResponseBody>,
+        events: Channel<RdpEvent>,
+    ) {
+        let desk = DeskAsker::new(state.clone());
+        let user = cfg.user.clone().unwrap_or_default();
+        let last_level: Arc<Mutex<Option<RdpQuality>>> = Arc::default();
+        let mut attempts = 0;
+        let outcome = loop {
+            attempts += 1;
+            // El llavero se consulta en el primer intento; los siguientes van a la interfaz.
+            let password = match desk
+                .ask(Prompt::Password {
+                    user: user.clone(),
+                    host: cfg.host.clone(),
+                    port: cfg.port,
+                })
+                .await
+            {
+                Some(Reply::Secret(Some(p))) => p,
+                _ => break Err(RdpError::Auth("contraseña no facilitada".into())),
+            };
+            let params = Params {
+                host: cfg.host.clone(),
+                port: cfg.port,
+                user: user.clone(),
+                password: Zeroizing::new(password.to_string()),
+                width: size.0,
+                height: size.1,
+                quality: cfg.rdp_quality,
+                last_profile: cfg.rdp_last_profile,
+                known_hosts: paths::known_rdp_hosts_file(),
+                connect_timeout: Duration::from_secs(cfg.connect_timeout_secs.max(1)),
+            };
+            let (frames, events_tx, desk_c, last) = (
+                frames.clone(),
+                events.clone(),
+                desk.clone(),
+                last_level.clone(),
+            );
+            let r = friki_rdp::run(
+                params,
+                RdpAsker(desk.clone()),
+                &mut rx,
+                move |ev| match ev {
+                    Event::Connected {
+                        width,
+                        height,
+                        negotiated,
+                    } => {
+                        // Autenticó: ahora sí se guarda la contraseña si el usuario lo pidió.
+                        desk_c.commit();
+                        events_tx
+                            .send(RdpEvent::Connected {
+                                width,
+                                height,
+                                negotiated: negotiated.label().into(),
+                            })
+                            .is_ok()
+                    }
+                    Event::Frame(batch) => frames.send(InvokeResponseBody::Raw(batch)).is_ok(),
+                    Event::Stats(s) => events_tx
+                        .send(RdpEvent::Stats {
+                            negotiated: s.negotiated.into(),
+                            level: s.level.into(),
+                            auto: s.auto,
+                            fps: s.fps,
+                            rtt_ms: s.rtt_ms,
+                            kbps: s.kbps,
+                        })
+                        .is_ok(),
+                    Event::Ended { level } => {
+                        *last.lock().unwrap_or_else(|e| e.into_inner()) = Some(level.as_quality());
+                        true
+                    }
+                },
+            )
+            .await;
+            match r {
+                Err(RdpError::Auth(_)) if attempts < MAX_ATTEMPTS => continue,
+                other => break other,
+            }
+        };
+        state.rdps.remove(id);
+        // En `auto` se recuerda el último perfil para negociar con él la próxima vez.
+        if cfg.rdp_quality == RdpQuality::Auto
+            && let Some(level) = *last_level.lock().unwrap_or_else(|e| e.into_inner())
+        {
+            remember_profile(&dir, &cfg.name, level);
+        }
+        let _ = events.send(match outcome {
+            Ok(End::Closed) => RdpEvent::Closed { reason: None },
+            Ok(End::Server(reason)) => RdpEvent::Closed {
+                reason: Some(reason),
+            },
+            Err(e) => failed(e),
+        });
+    }
+
+    /// Guarda `rdp_last_profile` releyendo el host, para no pisar lo que el usuario haya editado.
+    fn remember_profile(dir: &Path, name: &str, level: RdpQuality) {
+        if let Ok(mut cfg) = find_in(dir, name)
+            && cfg.rdp_last_profile != Some(level)
+        {
+            cfg.rdp_last_profile = Some(level);
+            // Si no se puede escribir, no pasa nada: solo se pierde la preferencia.
+            let _ = config::save_session(dir, &cfg);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::dto::RdpInput;
+
+    /// Lo que envía la vista (`api.ts`): campos en camelCase y `type` como etiqueta.
+    #[test]
+    fn la_entrada_de_la_vista_se_deserializa() {
+        let k: RdpInput =
+            serde_json::from_str(r#"{"type":"key","code":"KeyA","down":true}"#).unwrap();
+        assert_eq!(
+            k,
+            RdpInput::Key {
+                code: "KeyA".into(),
+                down: true
+            }
+        );
+        let w: RdpInput =
+            serde_json::from_str(r#"{"type":"wheel","vertical":true,"delta":-120}"#).unwrap();
+        assert_eq!(
+            w,
+            RdpInput::Wheel {
+                vertical: true,
+                delta: -120
+            }
+        );
+        let p: RdpInput =
+            serde_json::from_str(r#"{"type":"painted","frames":3,"avgMs":1.5}"#).unwrap();
+        assert_eq!(
+            p,
+            RdpInput::Painted {
+                frames: 3,
+                avg_ms: 1.5
+            }
+        );
+        assert_eq!(
+            serde_json::from_str::<RdpInput>(r#"{"type":"releaseAll"}"#).unwrap(),
+            RdpInput::ReleaseAll
+        );
+        assert!(serde_json::from_str::<RdpInput>(r#"{"type":"nada"}"#).is_err());
+    }
+
+    #[test]
+    fn los_eventos_salen_en_camel_case() {
+        let e = crate::dto::RdpEvent::Stats {
+            negotiated: "medium".into(),
+            level: "low".into(),
+            auto: true,
+            fps: 12,
+            rtt_ms: Some(40),
+            kbps: 800,
+        };
+        let v = serde_json::to_value(e).unwrap();
+        assert_eq!(v["type"], "stats");
+        assert_eq!(v["rttMs"], 40);
+    }
+}

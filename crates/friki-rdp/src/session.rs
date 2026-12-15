@@ -428,11 +428,12 @@ struct Window {
 }
 
 /// Sesión completa: conecta y bombea hasta que se cierra. `emit` devuelve `false` si la interfaz
-/// ya no escucha (se cierra la sesión).
+/// ya no escucha (se cierra la sesión). `input` se presta para que la app pueda reintentar la
+/// conexión (p. ej. con otra contraseña) sin perder la cola de entrada.
 pub async fn run<A: CertAsker>(
     p: Params,
     asker: A,
-    mut input: mpsc::UnboundedReceiver<Input>,
+    input: &mut mpsc::UnboundedReceiver<Input>,
     mut emit: impl FnMut(Event) -> bool + Send,
 ) -> Result<End, Error> {
     // El perfil de la medida inicial necesita la latencia, que sale de conectar: se conecta primero

@@ -224,12 +224,12 @@ async fn nla_rectangulo_y_tecla(quality: RdpQuality) {
 
     let (in_tx, in_rx) = mpsc::unbounded_channel();
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
-    let session = tokio::spawn(friki_rdp::run(
-        params(addr, &known, PASS, quality),
-        asker.clone(),
-        in_rx,
-        move |e| ev_tx.send(e).is_ok(),
-    ));
+    let p = params(addr, &known, PASS, quality);
+    let a = asker.clone();
+    let session = tokio::spawn(async move {
+        let mut in_rx = in_rx;
+        friki_rdp::run(p, a, &mut in_rx, move |e| ev_tx.send(e).is_ok()).await
+    });
 
     let mut connected = false;
     let mut batches = 0;
@@ -327,12 +327,12 @@ async fn nla_rectangulo_y_tecla(quality: RdpQuality) {
     };
     let (in_tx, in_rx) = mpsc::unbounded_channel();
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
-    let session = tokio::spawn(friki_rdp::run(
-        params(addr, &known, PASS, quality),
-        asker2.clone(),
-        in_rx,
-        move |e| ev_tx.send(e).is_ok(),
-    ));
+    let p = params(addr, &known, PASS, quality);
+    let a = asker2.clone();
+    let session = tokio::spawn(async move {
+        let mut in_rx = in_rx;
+        friki_rdp::run(p, a, &mut in_rx, move |e| ev_tx.send(e).is_ok()).await
+    });
     let first = tokio::time::timeout(Duration::from_secs(20), ev_rx.recv())
         .await
         .unwrap()
@@ -351,13 +351,13 @@ async fn certificado_rechazado_y_contrasena_incorrecta() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     let known = dir.path().join("known_rdp_hosts");
     let run = |pass: &'static str, answer: CertDecision| {
-        let (_tx, rx) = mpsc::unbounded_channel();
+        let (_tx, mut rx) = mpsc::unbounded_channel();
         let asker = Asker {
             answer,
             asked: Arc::default(),
         };
         let p = params(addr, &known, pass, RdpQuality::Low);
-        async move { friki_rdp::run(p, asker, rx, |_| true).await }
+        async move { friki_rdp::run(p, asker, &mut rx, |_| true).await }
     };
 
     // Si el usuario rechaza el certificado no se envía ninguna credencial y no se guarda nada.
