@@ -104,3 +104,7 @@ Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Deskto
 - [ ] Llegar por un bastión: RDP a través de ProxyJump o `-L` sin exponer el 3389.
 - [ ] Pruebas de integración contra `ironrdp-server` en CI; prueba a mano contra Windows 11 y Windows Server en una máquina virtual.
 - [ ] Después del MVP: audio, unidades compartidas, Kerberos, RD Gateway, importar `.rdp` y Android (ratón táctil y teclado).
+
+## 18. Descripción de las releases (para v0.1.3, añadido 2026-12-15)
+
+- [ ] Hoy `release.yml` crea la release con `--title "friki ${TAG}" --generate-notes`: como no hay PR (commits directos a `main`), el cuerpo de v0.1.2 quedó en una sola línea («Full Changelog: v0.1.0...v0.1.2») y el título no dice qué trae. Revisarlo al preparar v0.1.3.
