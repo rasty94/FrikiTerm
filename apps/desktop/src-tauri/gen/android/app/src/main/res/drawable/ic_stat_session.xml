@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono de la notificación de sesiones: «>_» en blanco (Android lo tiñe). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.3,5.3 L10.9,11.9 L4.3,18.5 L2.9,17.1 L8.1,11.9 L2.9,6.7 Z M11,17 L21,17 L21,19 L11,19 Z" />
+</vector>

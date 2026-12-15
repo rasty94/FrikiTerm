@@ -136,7 +136,7 @@ El APK de la release (`FrikiTerm_X.Y.Z_android-aarch64.apk`) es una **beta**: so
 
 Qué no hay en esta beta: SFTP, puerto serie ni importar `~/.ssh/config`. La terminal local abre el shell de Android (`/system/bin/sh`), con lo poco que permite a una app. Qué hay que saber:
 
-- Las sesiones SSH se cortan a los pocos segundos de salir de la app (a otra app o a la pantalla de inicio): Android 15 corta la red de las apps que no están en primer plano. Al volver hay que reconectar. El botón atrás, en Hosts, manda la app al fondo, con el mismo efecto.
+- Mientras haya sesiones abiertas, FrikiTerm muestra una notificación fija («N sesiones abiertas»): es el servicio en primer plano que mantiene la red al cambiar de app, porque sin él Android corta las conexiones a los pocos segundos. La primera vez, Android pide permiso para notificaciones; si se deniega, las sesiones se mantienen igual, pero la notificación no se ve. Quitar la app de Recientes cierra todas las sesiones.
 - Las contraseñas, frases de clave y semillas OTP se guardan cifradas con Android Keystore.
 
 **Para mantenedores: firma del APK.** Android exige un APK firmado; el job `build-android` de `release.yml` lo firma con un keystore propio que llega por secretos del entorno `release` (sección 5), y la firma cosign de la sección 2 va además, como en el resto de ficheros. El keystore se crea una sola vez y **no se pierde ni se cambia**: con otro certificado Android rechaza actualizar encima de lo instalado.

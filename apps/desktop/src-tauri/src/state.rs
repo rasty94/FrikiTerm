@@ -92,6 +92,9 @@ impl<T> Registry<T> {
     pub fn remove(&self, id: u64) -> Option<T> {
         lock(&self.map).remove(&id)
     }
+    pub fn count(&self) -> usize {
+        lock(&self.map).len()
+    }
     pub fn contains(&self, id: u64) -> bool {
         lock(&self.map).contains_key(&id)
     }

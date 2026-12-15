@@ -275,9 +275,34 @@ pub mod android {
                 use tauri::Manager;
                 let h = api.register_android_plugin("io.github.rasty94.frikiterm", "NamePlugin")?;
                 app.manage(NamePlugin(h));
+                let _ = APP.set(app.clone());
                 Ok(())
             })
             .build()
+    }
+
+    // Para `keep_alive`, que se llama desde las tareas de terminal (sin `AppHandle`).
+    static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+    static KEEP_ALIVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[derive(Serialize)]
+    struct KeepAliveArgs {
+        count: usize,
+    }
+
+    /// Servicio en primer plano mientras haya terminales abiertas (`KeepAliveService.kt`): sin él,
+    /// Android corta la red de la app a los pocos segundos en segundo plano.
+    pub fn keep_alive(count: impl FnOnce() -> usize) {
+        use tauri::Manager;
+        let Some(h) = APP.get().and_then(|a| a.try_state::<NamePlugin>()) else {
+            return;
+        };
+        // Cuenta y llamada bajo el mismo cerrojo: el último en llamar deja el estado real.
+        let _g = KEEP_ALIVE.lock().unwrap_or_else(|e| e.into_inner());
+        let count = count();
+        if let Err(e) = h.0.run_mobile_plugin::<serde_json::Value>("keepAlive", KeepAliveArgs { count }) {
+            eprintln!("servicio en primer plano ({count} sesiones): {e}");
+        }
     }
 
     pub fn to_back(app: &AppHandle) -> Result<(), CmdError> {

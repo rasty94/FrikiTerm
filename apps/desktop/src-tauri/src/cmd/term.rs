@@ -328,7 +328,7 @@ async fn run_term(
                 Some(TermCmd::Resize(c, r)) => latest = Some((c, r)),
                 Some(TermCmd::Log(l)) => logger = l,
                 Some(TermCmd::Close) | None => {
-                    state.terms.remove(id);
+                    unregister(&state, id);
                     return;
                 }
             },
@@ -337,7 +337,7 @@ async fn run_term(
     let (opened, mut reader) = match res {
         Ok(v) => v,
         Err(e) => {
-            state.terms.remove(id);
+            unregister(&state, id);
             let _ = events.send(TermEvent::Failed { error: open_err(e) });
             return;
         }
@@ -372,7 +372,7 @@ async fn run_term(
         let _ = writer.write(&d).await;
     }
     let end = pump(&*writer, &mut *reader, &mut rx, &output, &mut logger).await;
-    state.terms.remove(id);
+    unregister(&state, id);
     drop((writer, reader));
     if let Some(c) = conn_id {
         // La terminal posee su conexión: al terminar se cierra con sus redirecciones. Si el
@@ -427,6 +427,7 @@ pub fn open_term(
     .clone();
     let host = cfg.host.clone();
     let id = state.terms.insert(TermHandle { tx, name, host });
+    keep_alive(state);
     tokio::spawn(run_term(state.clone(), id, cfg, size, rx, output, events));
     Ok(id)
 }
@@ -464,9 +465,21 @@ pub async fn term_close(state: State<'_, AppState>, id: TermId) -> Result<(), Cm
     Ok(())
 }
 
+/// Da de baja la terminal y ajusta el servicio en primer plano de Android.
+fn unregister(state: &AppState, id: TermId) -> Option<TermHandle> {
+    let h = state.terms.remove(id);
+    keep_alive(state);
+    h
+}
+
+fn keep_alive(_state: &AppState) {
+    #[cfg(target_os = "android")]
+    super::keys::android::keep_alive(|| _state.terms.count());
+}
+
 /// Idempotente: cerrar un id desconocido no es error.
 pub fn close_term(state: &AppState, id: TermId) {
-    if let Some(h) = state.terms.remove(id) {
+    if let Some(h) = unregister(state, id) {
         let _ = h.tx.send(TermCmd::Close);
     }
 }

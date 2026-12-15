@@ -12,6 +12,8 @@
 - **Android**: la lista de claves del Llavero ya no falla por no haber directorio personal.
 - **Android**: sin SFTP en la beta (ni en la navegación ni en el menú de los hosts), hasta diseñar su panel local allí.
 - **Android**: el botón atrás cierra el diálogo abierto; si no hay ninguno, vuelve a Hosts, y estando en Hosts manda la app al fondo sin cortar las sesiones.
+- **Terminal**: cerrar una pestaña cierra también su sesión; desde v0.1.0 la conexión seguía abierta en segundo plano hasta salir de la app.
+- **Android**: mientras haya sesiones abiertas, un servicio en primer plano con notificación («N sesiones abiertas») las mantiene al cambiar de app; sin él, Android cortaba la red a los pocos segundos. Quitar la app de Recientes cierra las sesiones.
 - **Android**: los secretos (contraseñas, frases de claves y semillas OTP) se guardan cifrados con una clave del Android Keystore; la configuración, en el directorio privado de la app.
 
 ## v0.1.1 (2026-12-14)
