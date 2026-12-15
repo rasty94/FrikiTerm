@@ -11,7 +11,9 @@ use ironrdp::graphics::image_processing::PixelFormat;
 use ironrdp::input::{Database, MouseButton, MousePosition, Operation, WheelRotations};
 use ironrdp::pdu::gcc::{ConnectionType, KeyboardType};
 use ironrdp::pdu::geometry::InclusiveRectangle;
-use ironrdp::pdu::rdp::capability_sets::{MajorPlatformType, client_codecs_capabilities};
+use ironrdp::pdu::rdp::capability_sets::{
+    CodecProperty, MajorPlatformType, client_codecs_capabilities,
+};
 use ironrdp::pdu::rdp::client_info::{CompressionType, PerformanceFlags, TimezoneInfo};
 use ironrdp::session::image::DecodedImage;
 use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
@@ -156,12 +158,17 @@ fn split_user(user: &str) -> (String, Option<String>) {
 fn connector_config(p: &Params, profile: Profile) -> Result<connector::Config, Error> {
     let neg = profile.negotiation();
     let (username, domain) = split_user(&p.user);
-    let codecs = client_codecs_capabilities(&[if neg.remotefx {
+    let mut codecs = client_codecs_capabilities(&[if neg.remotefx {
         "remotefx:on"
     } else {
         "remotefx:off"
     }])
     .map_err(Error::Unsupported)?;
+    // Otras funciones de Cargo del grafo (QOI, QOIZ) pueden añadir códecs que el `ironrdp-session`
+    // de este crate no descodifica: se anuncia solo RemoteFX.
+    codecs
+        .0
+        .retain(|c| matches!(c.property, CodecProperty::RemoteFx(_)));
     Ok(connector::Config {
         credentials: Credentials::UsernamePassword {
             username,
@@ -474,6 +481,7 @@ pub async fn run<A: CertAsker>(
                 let (action, payload) = pdu.map_err(|e| Error::Protocol(format!("lectura: {e}")))?;
                 win.bytes += payload.len() as u64;
                 let t = Instant::now();
+                let mut gu: Vec<InclusiveRectangle> = Vec::new();
                 let outs = stage
                     .process(&mut image, action, &payload, framed.last_read_at())
                     .map_err(proto)?;
@@ -484,6 +492,9 @@ pub async fn run<A: CertAsker>(
                             framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
                         }
                         ActiveStageOutput::Terminate(reason) => break 'main End::Server(format!("{reason:?}")),
+                        ActiveStageOutput::GraphicsUpdate(r) => {
+                            gu.push(r);
+                        }
                         ActiveStageOutput::DeactivateAll => {
                             return Err(Error::Unsupported(
                                 "el servidor pidió renegociar la pantalla (cambio de resolución), aún no soportado; reconecta".into(),
@@ -492,7 +503,7 @@ pub async fn run<A: CertAsker>(
                         _ => {}
                     }
                 }
-                for r in &stage.take_damage_regions() {
+                for r in &gu {
                     if let Some(r) = to_rect(r).clip(image.width(), image.height()) {
                         pending.push(r);
                     }
