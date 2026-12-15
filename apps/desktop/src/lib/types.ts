@@ -95,6 +95,8 @@ export interface SessionConfig {
   rdp_quality?: RdpQuality;
   /** Último perfil negociado en `auto` (lo escribe la app). */
   rdp_last_profile?: RdpQuality | null;
+  /** Solo con RDP: portapapeles de texto compartido con el servidor (ausente = activado). */
+  rdp_clipboard?: boolean;
 }
 
 export type RdpQuality = "auto" | "low" | "medium" | "high";
@@ -103,7 +105,9 @@ export type RdpId = number;
 
 /** Eventos de una sesión RDP (los rectángulos van por el canal binario). */
 export type RdpEvent =
-  | { type: "connected"; width: number; height: number; negotiated: RdpProfile }
+  | { type: "connected"; width: number; height: number; negotiated: RdpProfile; clipboard: boolean }
+  | { type: "display"; dynamic: boolean }
+  | { type: "clipboard"; text: string }
   | { type: "stats"; negotiated: RdpProfile; level: RdpProfile; auto: boolean; fps: number; rttMs: number | null; kbps: number }
   | { type: "failed"; error: CmdError }
   | { type: "closed"; reason: string | null };
@@ -115,7 +119,9 @@ export type RdpInput =
   | { type: "button"; button: number; down: boolean }
   | { type: "wheel"; vertical: boolean; delta: number }
   | { type: "releaseAll" }
-  | { type: "painted"; frames: number; avgMs: number };
+  | { type: "painted"; frames: number; avgMs: number }
+  | { type: "resize"; width: number; height: number }
+  | { type: "clipboard"; text: string };
 
 // ---- Prompts y eventos globales (camelCase) ----
 

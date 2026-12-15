@@ -68,7 +68,7 @@
   // untrack: se copia una vez al abrir; cambios posteriores del prop no reescriben el borrador.
   const originalName = untrack(() => host?.name ?? null);
   const start: SessionConfig = untrack(() =>
-    host ? { rdp_quality: "auto" as RdpQuality, ...structuredClone($state.snapshot(host)) } : defaultSession({ host: "" }),
+    host ? { rdp_quality: "auto" as RdpQuality, rdp_clipboard: true, ...structuredClone($state.snapshot(host)) } : defaultSession({ host: "" }),
   );
   let draft = $state(start);
 
@@ -275,6 +275,7 @@
               {#each RDP_QUALITIES as [q, label] (q)}<option value={q}>{label}</option>{/each}
             </select>
           </label>
+          <label class="check"><input type="checkbox" bind:checked={draft.rdp_clipboard} /> Compartir el portapapeles de texto con el servidor</label>
           <p class="hint">Conexión con NLA (CredSSP) obligatoria. La contraseña no se guarda en el fichero: se pide al conectar (y se puede recordar en el llavero). El certificado del servidor se confirma por huella la primera vez. La calidad de color y los efectos se negocian al conectar; el resto se ajusta en vivo.</p>
         {/if}
 

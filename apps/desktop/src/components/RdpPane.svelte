@@ -3,7 +3,7 @@
   import { rdpClose, rdpInput, rdpOpen } from "../lib/api";
   import type { RdpEvent, RdpId, RdpInput } from "../lib/types";
   import { app, patchLeaf, setActiveLeaf, toast, type Leaf } from "../lib/state.svelte";
-  import { NEGOTIATED_NOTE, paintBatch, statsLabel, toRemote, wheelUnits, type RdpStatsView } from "../lib/rdp";
+  import { NEGOTIATED_NOTE, RDP_CLIP_MAX_BYTES, batchResize, clipboardToSend, paintBatch, resizeDebouncer, statsLabel, toRemote, wheelUnits, type RdpStatsView } from "../lib/rdp";
   import { errMsg } from "../lib/session";
 
   let { leaf, tabId }: { leaf: Leaf; tabId: number } = $props();
@@ -17,17 +17,69 @@
   let stats = $state<RdpStatsView | null>(null);
   let id: RdpId | null = null;
   let ended = $state(false);
+  /** El servidor admite cambiar la resolución en caliente; si no, el lienzo se escala en el cliente. */
+  let dynamic = $state(false);
+  /** Portapapeles de texto compartido (opción del host) y el último texto sincronizado en cualquier sentido. */
+  let clipboardOn = false;
+  let lastClip: string | null = null;
   const active = $derived(app.tabs.find((t) => t.id === tabId)?.activeLeaf === leaf.id);
 
   const send = (input: RdpInput) => {
     if (id !== null) rdpInput(id, input).catch(() => {});
   };
+  // El tamaño que se pide es el de la zona útil en píxeles lógicos (CSS), sin multiplicar por devicePixelRatio:
+  // un escritorio remoto del tamaño físico en una pantalla 2x pesaría 4 veces más y Windows lo vería a escala 100 %.
+  const resizer = resizeDebouncer((size) => send({ type: "resize", ...size }));
+  const requestResize = () => {
+    if (dynamic && !ended && stage.clientWidth > 0 && stage.clientHeight > 0) resizer.request({ width: stage.clientWidth, height: stage.clientHeight });
+  };
+
+  /** El escritorio remoto mide ahora `width` x `height` (al conectar o por un cambio de resolución). */
+  function setRemote(width: number, height: number) {
+    remote = { width, height };
+    canvas.width = width;
+    canvas.height = height;
+    ctx = canvas.getContext("2d", { alpha: false });
+    resizer.setKnown({ width, height });
+    fit();
+  }
+
+  async function writeLocalClipboard(text: string) {
+    lastClip = text;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      toast("No se pudo copiar al portapapeles local");
+    }
+  }
+
+  /** Ofrece al servidor el texto que haya en el portapapeles local (al volver a la ventana o al lienzo). */
+  async function offerLocalClipboard() {
+    // Solo la sesión que se está viendo: el portapapeles local no se ofrece a las de otras pestañas.
+    if (!clipboardOn || ended || id === null || !(active && app.view === "terminal" && app.activeTab === tabId)) return;
+    let text: string;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      return; // sin permiso o sin foco: se reintenta la próxima vez
+    }
+    const plan = clipboardToSend(text, lastClip);
+    if (plan.send) {
+      lastClip = text;
+      send({ type: "clipboard", text });
+    } else if (plan.tooBig && text !== lastClip) {
+      lastClip = text;
+      toast(`El texto del portapapeles pasa de ${RDP_CLIP_MAX_BYTES / 1024 / 1024} MiB y no se comparte con el servidor`);
+    }
+  }
 
   // Medida de pintado para el modo automático: media por fotograma, enviada cada segundo.
   let painted = 0;
   let paintMs = 0;
   function onFrames(buf: ArrayBuffer) {
     if (!ctx) return;
+    const size = batchResize(buf);
+    if (size) return setRemote(size.width, size.height);
     const t = performance.now();
     try {
       paintBatch(ctx, buf);
@@ -42,12 +94,16 @@
   function onEvent(ev: RdpEvent) {
     switch (ev.type) {
       case "connected":
-        remote = { width: ev.width, height: ev.height };
-        canvas.width = ev.width;
-        canvas.height = ev.height;
-        ctx = canvas.getContext("2d", { alpha: false });
-        fit();
+        clipboardOn = ev.clipboard;
+        setRemote(ev.width, ev.height);
         patchLeaf(leaf, { status: { state: "open", negotiated: ev.negotiated, warnings: [] } });
+        break;
+      case "display":
+        dynamic = ev.dynamic;
+        requestResize(); // la ventana pudo cambiar mientras se negociaba el canal
+        break;
+      case "clipboard":
+        void writeLocalClipboard(ev.text);
         break;
       case "stats":
         stats = ev;
@@ -66,6 +122,8 @@
     ended = true;
     id = null;
     stats = null;
+    dynamic = false;
+    resizer.cancel();
     patchLeaf(leaf, { status });
   }
 
@@ -78,6 +136,7 @@
 
   async function start() {
     ended = false;
+    dynamic = false;
     remote = { width: 0, height: 0 };
     patchLeaf(leaf, { status: { state: "connecting" } });
     if (leaf.target.kind !== "saved") {
@@ -133,7 +192,10 @@
   });
 
   onMount(() => {
-    const ro = new ResizeObserver(fit);
+    const ro = new ResizeObserver(() => {
+      fit();
+      requestResize();
+    });
     ro.observe(stage);
     const timer = setInterval(() => {
       if (painted > 0) {
@@ -145,6 +207,7 @@
     void start();
     return () => {
       clearInterval(timer);
+      resizer.cancel();
       ro.disconnect();
       const rid = id;
       id = null;
@@ -154,6 +217,8 @@
 
   const STATE_LABEL = { connecting: "Conectando", open: "Conectado", closed: "Cerrada", failed: "Error" } as const;
 </script>
+
+<svelte:window onfocus={() => void offerLocalClipboard()} />
 
 <div class="pane" class:active onfocusin={() => setActiveLeaf(tabId, leaf.id)} role="group" aria-label="Escritorio remoto {leaf.title}">
   <div class="stage" bind:this={stage}>
@@ -167,6 +232,7 @@
       aria-label="Escritorio remoto de {leaf.title}"
       onkeydown={(e) => onKey(e, true)}
       onkeyup={(e) => onKey(e, false)}
+      onfocus={() => void offerLocalClipboard()}
       onblur={() => send({ type: "releaseAll" })}
       onpointermove={onMove}
       onpointerdown={(e) => onButton(e, true)}
@@ -185,7 +251,11 @@
     {:else if stats}
       <span class="detail" title={NEGOTIATED_NOTE}>{statsLabel(stats)}</span>
     {/if}
-    {#if remote.width}<span class="dims">{remote.width}×{remote.height}</span>{/if}
+    {#if remote.width}
+      <span class="dims" title={dynamic ? "La resolución sigue al tamaño de la ventana." : "El servidor no admite cambiar la resolución en caliente: la imagen se escala a la ventana."}>
+        {remote.width}×{remote.height}{dynamic ? "" : " · escalado"}
+      </span>
+    {/if}
   </div>
 </div>
 

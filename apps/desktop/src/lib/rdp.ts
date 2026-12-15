@@ -35,6 +35,17 @@ export function parseBatch(buf: ArrayBuffer): Rect[] {
   return out;
 }
 
+/** Marca de "cambio de tamaño" en el campo de número de rectángulos (ver `friki-rdp::rects::encode_resize`). */
+const RESIZE_MARK = 0xffff;
+
+/** Si el mensaje es un cambio de tamaño del escritorio (`u16 0xFFFF, w, h`), sus medidas; si es un lote, `null`. */
+export function batchResize(buf: ArrayBuffer): { width: number; height: number } | null {
+  if (buf.byteLength !== 6) return null;
+  const view = new DataView(buf);
+  if (view.getUint16(0, true) !== RESIZE_MARK) return null;
+  return { width: view.getUint16(2, true), height: view.getUint16(4, true) };
+}
+
 export interface PaintTarget {
   putImageData(image: ImageData, dx: number, dy: number): void;
 }
@@ -87,3 +98,58 @@ export function statsLabel(s: RdpStatsView): string {
 
 /** Lo que no cambia en caliente: se negocia al conectar. */
 export const NEGOTIATED_NOTE = "La profundidad de color y los efectos del escritorio se negocian al conectar: cambian al reconectar. Los fotogramas por segundo y el agrupado se ajustan en vivo.";
+
+/** Espera tras el último cambio de tamaño de la ventana antes de pedírselo al servidor. */
+export const RESIZE_DEBOUNCE_MS = 400;
+
+/**
+ * Antirrebote del tamaño de la vista: llama a `send` con el último tamaño cuando pasan `ms` sin
+ * cambios, y solo si difiere del que ya tiene el escritorio remoto (o el último pedido). Los
+ * límites del protocolo (200..8192, ancho par, área máxima) los aplica el backend.
+ * Píxeles lógicos (CSS), sin multiplicar por `devicePixelRatio`.
+ */
+export function resizeDebouncer(
+  send: (size: { width: number; height: number }) => void,
+  ms = RESIZE_DEBOUNCE_MS,
+  timers: { set: (f: () => void, ms: number) => unknown; clear: (t: unknown) => void } = {
+    set: (f, t) => setTimeout(f, t),
+    clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+  },
+) {
+  let timer: unknown = null;
+  let known = { width: 0, height: 0 };
+  return {
+    /** Tamaño que tiene el escritorio ahora (al conectar o tras un cambio del servidor). */
+    setKnown(size: { width: number; height: number }) {
+      known = size;
+    },
+    request(size: { width: number; height: number }) {
+      if (timer !== null) timers.clear(timer);
+      timer = timers.set(() => {
+        timer = null;
+        const w = Math.floor(size.width);
+        const h = Math.floor(size.height);
+        if (w <= 0 || h <= 0 || (w === known.width && h === known.height)) return;
+        known = { width: w, height: h };
+        send({ width: w, height: h });
+      }, ms);
+    },
+    cancel() {
+      if (timer !== null) timers.clear(timer);
+      timer = null;
+    },
+  };
+}
+
+/** Cota del portapapeles de texto en cada sentido (bytes en UTF-8); la misma que `friki-rdp::clip::MAX_CLIP_BYTES`. */
+export const RDP_CLIP_MAX_BYTES = 1024 * 1024;
+
+/**
+ * ¿Hay que ofrecer este texto local al servidor? No si está vacío, si es el último que ya se
+ * sincronizó (lo enviado o lo recibido del servidor: evita que vuelva en bucle) o si pasa la cota.
+ */
+export function clipboardToSend(text: string, last: string | null): { send: true } | { send: false; tooBig: boolean } {
+  if (!text || text === last) return { send: false, tooBig: false };
+  if (new TextEncoder().encode(text).length > RDP_CLIP_MAX_BYTES) return { send: false, tooBig: true };
+  return { send: true };
+}
