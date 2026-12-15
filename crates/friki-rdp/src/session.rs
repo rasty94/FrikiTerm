@@ -356,9 +356,13 @@ async fn check_cert<A: CertAsker>(p: &Params, asker: &A, der: &[u8]) -> Result<(
     if trust == CertTrust::Revoked {
         return Err(Error::CertRejected);
     }
+    // Como en SSH (`friki_ssh::verifier`): un certificado cambiado se acepta solo esta vez y
+    // nunca se guarda; si no, el antiguo y el nuevo quedarían de confianza a la vez.
+    let changed = matches!(trust, CertTrust::Changed { .. });
     match asker.ask(trust, &p.host, p.port).await {
         CertDecision::Reject => Err(Error::CertRejected),
         CertDecision::AcceptOnce => Ok(()),
+        CertDecision::AcceptAndSave if changed => Ok(()),
         CertDecision::AcceptAndSave => {
             trust::remember(&p.known_hosts, &p.host, p.port, der).map_err(proto)
         }
@@ -620,4 +624,39 @@ pub async fn run<A: CertAsker>(
     }
     let _ = emit(Event::Ended { level: gov.level() });
     Ok(end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Acepta siempre y pide guardar.
+    struct Guardar;
+    impl CertAsker for Guardar {
+        async fn ask(&self, _: CertTrust, _: &str, _: u16) -> CertDecision {
+            CertDecision::AcceptAndSave
+        }
+    }
+
+    #[tokio::test]
+    async fn certificado_cambiado_aceptado_no_se_guarda() {
+        let d = tempfile::tempdir().unwrap();
+        let p = Params {
+            host: "win".into(),
+            port: 3389,
+            user: "u".into(),
+            password: Zeroizing::new(String::new()),
+            width: 800,
+            height: 600,
+            quality: RdpQuality::Auto,
+            last_profile: None,
+            known_hosts: d.path().join("known_rdp_hosts"),
+            connect_timeout: Duration::from_secs(1),
+        };
+        let guardar = Guardar;
+        check_cert(&p, &guardar, b"cert-a").await.unwrap();
+        check_cert(&p, &guardar, b"cert-b").await.unwrap();
+        let estado = trust::check(&p.known_hosts, "win", 3389, b"cert-b").unwrap();
+        assert!(matches!(estado, CertTrust::Changed { .. }), "{estado:?}");
+    }
 }
