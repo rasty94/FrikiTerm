@@ -18,6 +18,7 @@ friki-cli ──► friki-tui ──► friki-session ──► friki-ssh ──
 | `friki-session` | Lógica de sesión compartida por TUI y escritorio: trait `Asker` (prompts de clave de host y autenticación), `Prompter`, `verifier`, `connect_ssh`/`open_stream` (SSH, Telnet, serie, shell local), helpers de destino (`tag`, `label`, `term_for`...) e instalación de clave pública | Dibujo, texto de los diálogos |
 | `friki-tui` | Dibujo, teclado, diálogos de clave de host y contraseña | Lógica de protocolo |
 | `friki-cli` | Binario `friki`, subcomandos, códigos de salida | Lógica de negocio |
+| `friki-rdp` | Cliente RDP (IronRDP): NLA obligatorio, huella del certificado (TOFU, `known_rdp_hosts`), rectángulos cambiados, perfiles de calidad y gobernador automático. Requiere Rust 1.94 (el job MSRV lo excluye); solo escritorio, no Android | Dibujo, diálogos |
 
 ## Reglas para quien implementa
 

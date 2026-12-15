@@ -81,6 +81,16 @@ enum Prompt {
 - `xfer_upload_paths(sftp, paths, remote_dir) -> Vec<JobId>`: para ficheros soltados desde el sistema. Cada ruta debe ser absoluta y existir, y se encola con `LocalFs` en su directorio padre.
 - `xfer_cancel(sftp, job)`, `xfer_pause(sftp, paused)`
 
+### RDP (Windows, prototipo)
+
+Protocolo `rdp` en hosts guardados (no en conexión rápida). Crate `crates/friki-rdp`, feature `rdp` (por defecto en escritorio; en Android devuelve `unsupported`). No se ha probado contra un Windows real: solo contra un servidor falso (`ironrdp-server`) en las pruebas.
+
+- Comandos: `rdp_open(host, width, height, frames, events) -> RdpId`, `rdp_input(id, input)`, `rdp_close(id)`. El backend posee la conexión y envía por el `Channel` solo los rectángulos cambiados: `u16 n` y, por rectángulo, `u16 x,y,w,h` + RGBA (little-endian). La UI los pinta en un `<canvas>` con `putImageData`; teclado (`KeyboardEvent.code` a scancode) y ratón vuelven por `rdp_input`.
+- Seguridad: solo NLA (CredSSP/NTLM); nunca seguridad RDP heredada. El certificado TLS se fija por huella, como `known_hosts`: se pregunta la primera vez y se guarda en `known_rdp_hosts`; si cambia, se avisa y no se conecta en silencio (el certificado nuevo se añade, el antiguo no se retira). La contraseña va al llavero, nunca al TOML.
+- Calidad (`rdp_quality`: `auto`, `low`, `medium`, `high`). Perfiles: alta 32 bpp, RemoteFX, 60 fps; media 16 bpp, RemoteFX, sin fondo ni animaciones, 30 fps; baja 16 bpp, sin RemoteFX, sin temas, 15 fps y fusión agresiva de rectángulos. Color y efectos se negocian al conectar (cambiarlos exige reconectar); fps y fusión se aplican en caliente.
+- Modo `auto`: cada segundo mide RTT (aproximado: pulsación a siguiente cambio de pantalla), bytes/s y retraso de pintado. Estrés: RTT > 120 ms, > 2,5 MB/s, más de 3 fotogramas sin pintar o carga de pintado > 0,5. Calma: RTT < 60 ms, < 1 MB/s, retraso <= 1 y carga < 0,25. Baja un nivel tras 3 muestras seguidas de estrés y sube uno tras 10 de calma; la zona intermedia reinicia los contadores. El perfil inicial sale de la última medida recordada (`rdp_last_profile`) o del RTT de conexión (< 40 ms alta, < 120 media, resto baja).
+- Fuera del prototipo: redimensionado a la ventana, portapapeles, cursor remoto, Kerberos, audio, unidades, pasarela y `.rdp`.
+
 ### Llavero y snippets
 
 - `keys_list() -> Vec<KeyInfo { path, algorithm, comment, fingerprint, encrypted }>`: recorre los `*.pub` de `~/.ssh` y de `config_dir/keys`, solo datos públicos.
