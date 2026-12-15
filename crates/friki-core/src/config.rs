@@ -100,6 +100,18 @@ pub struct SessionConfig {
     /// Último perfil negociado en `auto` para este host (lo recuerda la app; no se edita a mano).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rdp_last_profile: Option<RdpQuality>,
+    /// Solo con `Protocol::Rdp`: portapapeles de texto compartido con el servidor (activado por
+    /// defecto). Es un canal por el que pueden salir datos: se puede desactivar por host.
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub rdp_clipboard: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn is_true(v: &bool) -> bool {
+    *v
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
@@ -256,6 +268,7 @@ impl Default for SessionConfig {
             button_bar: None,
             rdp_quality: RdpQuality::Auto,
             rdp_last_profile: None,
+            rdp_clipboard: true,
         }
     }
 }
@@ -1115,6 +1128,25 @@ mod tests {
         );
         let back: SessionConfig = toml::from_str(&toml::to_string_pretty(&s).unwrap()).unwrap();
         assert_eq!(back, s);
+    }
+
+    #[test]
+    fn rdp_clipboard_is_on_by_default_and_only_written_when_off() {
+        let s: SessionConfig = toml::from_str("name = \"a\"\nprotocol = \"rdp\"\n").unwrap();
+        assert!(s.rdp_clipboard);
+        let off: SessionConfig =
+            toml::from_str("name = \"a\"\nprotocol = \"rdp\"\nrdp_clipboard = false\n").unwrap();
+        assert!(!off.rdp_clipboard);
+        assert!(
+            toml::to_string_pretty(&off)
+                .unwrap()
+                .contains("rdp_clipboard = false")
+        );
+        assert!(
+            !toml::to_string_pretty(&s)
+                .unwrap()
+                .contains("rdp_clipboard")
+        );
     }
 
     #[test]

@@ -140,6 +140,8 @@ mod real {
             RdpInput::Wheel { vertical, delta } => Input::Wheel { vertical, delta },
             RdpInput::ReleaseAll => Input::ReleaseAll,
             RdpInput::Painted { frames, avg_ms } => Input::Painted { frames, avg_ms },
+            RdpInput::Resize { width, height } => Input::Resize { width, height },
+            RdpInput::Clipboard { text } => Input::Clipboard(text),
         };
         match state.rdps.with(id, |h| h.tx.send(input).is_ok()) {
             Some(true) => Ok(()),
@@ -241,7 +243,9 @@ mod real {
                 last_profile: cfg.rdp_last_profile,
                 known_hosts: paths::known_rdp_hosts_file(),
                 connect_timeout: Duration::from_secs(cfg.connect_timeout_secs.max(1)),
+                clipboard: cfg.rdp_clipboard,
             };
+            let clipboard = cfg.rdp_clipboard;
             let (frames, events_tx, desk_c, last) = (
                 frames.clone(),
                 events.clone(),
@@ -265,10 +269,23 @@ mod real {
                                 width,
                                 height,
                                 negotiated: negotiated.label().into(),
+                                clipboard,
                             })
                             .is_ok()
                     }
                     Event::Frame(batch) => frames.send(InvokeResponseBody::Raw(batch)).is_ok(),
+                    // Por el canal de lotes, para que no se desordene con los fotogramas.
+                    Event::Resized { width, height } => frames
+                        .send(InvokeResponseBody::Raw(friki_rdp::rects::encode_resize(
+                            width, height,
+                        )))
+                        .is_ok(),
+                    Event::DynamicResize(dynamic) => {
+                        events_tx.send(RdpEvent::Display { dynamic }).is_ok()
+                    }
+                    Event::ClipboardText(text) => {
+                        events_tx.send(RdpEvent::Clipboard { text }).is_ok()
+                    }
                     Event::Stats(s) => events_tx
                         .send(RdpEvent::Stats {
                             negotiated: s.negotiated.into(),
@@ -357,6 +374,20 @@ mod tests {
             serde_json::from_str::<RdpInput>(r#"{"type":"releaseAll"}"#).unwrap(),
             RdpInput::ReleaseAll
         );
+        assert_eq!(
+            serde_json::from_str::<RdpInput>(r#"{"type":"resize","width":1280,"height":720}"#)
+                .unwrap(),
+            RdpInput::Resize {
+                width: 1280,
+                height: 720
+            }
+        );
+        assert_eq!(
+            serde_json::from_str::<RdpInput>(r#"{"type":"clipboard","text":"hola"}"#).unwrap(),
+            RdpInput::Clipboard {
+                text: "hola".into()
+            }
+        );
         assert!(serde_json::from_str::<RdpInput>(r#"{"type":"nada"}"#).is_err());
     }
 
@@ -373,5 +404,15 @@ mod tests {
         let v = serde_json::to_value(e).unwrap();
         assert_eq!(v["type"], "stats");
         assert_eq!(v["rttMs"], 40);
+        let d = serde_json::to_value(crate::dto::RdpEvent::Display { dynamic: true }).unwrap();
+        assert_eq!(
+            (d["type"].as_str(), d["dynamic"].as_bool()),
+            (Some("display"), Some(true))
+        );
+        let c = serde_json::to_value(crate::dto::RdpEvent::Clipboard { text: "x".into() }).unwrap();
+        assert_eq!(
+            (c["type"].as_str(), c["text"].as_str()),
+            (Some("clipboard"), Some("x"))
+        );
     }
 }
