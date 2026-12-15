@@ -212,6 +212,7 @@ fn cert_for(name: &str) -> TestCert {
 
 /// Servidor TLS que saluda con "hola" y cierra. Devuelve el puerto.
 async fn tls_server(c: &TestCert) -> u16 {
+    #[allow(deprecated)] // ver friki-telnet/src/lib.rs
     let cfg = ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()

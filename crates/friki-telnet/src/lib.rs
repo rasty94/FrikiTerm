@@ -71,6 +71,9 @@ async fn connect_with(
     match roots {
         None => Ok(start(tcp, opts, cols, rows)),
         Some(roots) => {
+            // rustls >= 0.23.47 marca `ring::default_provider` como obsoleto (sin criptografía
+            // post-cuántica); sspi (friki-rdp) obliga a esa versión. Se sigue usando ring a propósito.
+            #[allow(deprecated)]
             let cfg = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
                 .with_safe_default_protocol_versions()
                 .map_err(io::Error::other)?
