@@ -62,7 +62,7 @@ export const termClose = (id: TermId): Promise<void> => invoke("term_close", { i
 
 /** `onFrames` recibe lotes binarios de rectángulos (ver `lib/rdp.ts`); `onEvent`, los RdpEvent. Vuelve al momento. */
 export function rdpOpen(
-  host: string,
+  host: string | Pick<SessionConfig, "host" | "port" | "user">,
   width: number,
   height: number,
   onFrames: (data: ArrayBuffer) => void,
@@ -72,7 +72,8 @@ export function rdpOpen(
   frames.onmessage = onFrames;
   const events = new Channel<RdpEvent>();
   events.onmessage = onEvent;
-  return invoke("rdp_open", { host, width, height, frames, events });
+  const quick = typeof host === "string" ? null : { host: host.host, port: host.port, user: host.user };
+  return invoke("rdp_open", { host: typeof host === "string" ? host : "", quick, width, height, frames, events });
 }
 export const rdpInput = (id: RdpId, input: RdpInput): Promise<void> => invoke("rdp_input", { id, input });
 export const rdpClose = (id: RdpId): Promise<void> => invoke("rdp_close", { id });

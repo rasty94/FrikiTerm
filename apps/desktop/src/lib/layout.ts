@@ -88,7 +88,7 @@ export function pushHistory(list: readonly string[], spec: string, max = 10): st
 export type SavedTarget =
   | { kind: "saved"; name: string }
   | { kind: "local" }
-  | { kind: "quick"; user: string | null; host: string; port: number };
+  | { kind: "quick"; user: string | null; host: string; port: number; rdp?: true };
 export type SavedNode =
   | { k: "leaf"; title: string; target: SavedTarget }
   | { k: "split"; dir: "row" | "col"; children: SavedNode[] };
@@ -113,7 +113,7 @@ export function serializeNode(n: PaneNode, includeQuick: boolean): SavedNode | n
     if (t.kind === "saved") return { k: "leaf", title: n.title, target: { kind: "saved", name: t.name } };
     if (t.kind === "local") return { k: "leaf", title: n.title, target: { kind: "local" } };
     return includeQuick
-      ? { k: "leaf", title: n.title, target: { kind: "quick", user: t.spec.user, host: t.spec.host, port: t.spec.port } }
+      ? { k: "leaf", title: n.title, target: { kind: "quick", user: t.spec.user, host: t.spec.host, port: t.spec.port, ...(t.spec.protocol === "rdp" && { rdp: true as const }) } }
       : null;
   }
   const kids = n.children.map((c) => serializeNode(c, includeQuick)).filter((c): c is SavedNode => c !== null);
@@ -142,7 +142,7 @@ function parseTarget(r: any): SavedTarget | null {
   if (r.kind === "saved") return str(r.name) ? { kind: "saved", name: r.name } : null;
   if (r.kind === "quick") {
     const ok = str(r.host) && !/\s|@/.test(r.host) && Number.isInteger(r.port) && r.port >= 1 && r.port <= 65535;
-    return ok && (r.user === null || str(r.user)) ? { kind: "quick", user: r.user, host: r.host, port: r.port } : null;
+    return ok && (r.user === null || str(r.user)) ? { kind: "quick", user: r.user, host: r.host, port: r.port, ...(r.rdp === true && { rdp: true as const }) } : null;
   }
   return null;
 }
