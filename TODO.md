@@ -103,3 +103,13 @@ Alcance: cliente SSH/SFTP con OTP sobre Tauri v2. Sin terminal local ni puerto s
 
 - [ ] **SFTP en Android** (fuera de la beta 0.1.2, que es solo SSH): el panel local usa `home()`, que en Android no existe, y elegir carpeta devuelve `None`. Diseñar descargas/subidas con el directorio de la app y el selector o compartir del sistema.
 - [ ] **Release** (APK en GitHub Releases como beta solo SSH, decidido 2026-12-14): hecho en el repo: job `build-android` en `release.yml` (APK `aarch64` de release, NDK 28.2, JDK 17, firmado con `keystore.properties` leído por `gen/android/app/build.gradle.kts`, entrada `FrikiTerm_<versión>_android-aarch64.apk` en SHA256SUMS, cosign y atestación) y sección Android en `docs/INSTALL.md`. Falta, acción del dueño: crear el keystore y los 4 secretos `ANDROID_*` en el entorno `release` (pasos en `docs/INSTALL.md`), y comprobar el job en una release real. Beta solo SSH; Play Store, más adelante.
+
+## 17. RDP contra Windows (siguiente versión, añadido 2026-12-15)
+
+Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Desktop: la TUI y la CLI no muestran gráficos. Prueba previa: compila con la toolchain fijada; `cargo deny` limpio salvo dos crates sin mantenimiento que trae `sspi` (`pin-utils`, RUSTSEC-2026-0441; `atomic-polyfill`, RUSTSEC-2023-0089).
+
+- [ ] **Prototipo (MVP)** en una rama, tras la feature `rdp`: NLA (NTLM), huella del certificado TLS guardada la primera vez y aviso si cambia (como `known_hosts`), escritorio en un `<canvas>` con rectángulos parciales enviados desde Rust, teclado y ratón, tamaño ajustado a la ventana y portapapeles de texto. Seguro por defecto: NLA obligatoria, sin la seguridad RDP antigua (RC4).
+- [ ] **Rendimiento configurable** por host: perfiles (bajo, medio, alto) y un modo **automático** que ajusta la calidad según la conexión medida (RTT, ancho de banda, tiempo de decodificado y pintado). Lo que se negocia al conectar (profundidad de color, códecs) solo cambia al reconectar; el resto (fotogramas por segundo, agrupado de rectángulos), en caliente.
+- [ ] Llegar por un bastión: RDP a través de ProxyJump o `-L` sin exponer el 3389.
+- [ ] Pruebas de integración contra `ironrdp-server` en CI; prueba a mano contra Windows 11 y Windows Server en una máquina virtual.
+- [ ] Después del MVP: audio, unidades compartidas, Kerberos, RD Gateway, importar `.rdp` y Android (ratón táctil y teclado).
