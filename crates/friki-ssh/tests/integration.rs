@@ -154,6 +154,47 @@ async fn conecta_con_clave() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "clave-ok");
 }
 
+/// `frikicert` no tiene `authorized_keys`: solo entra con el certificado firmado por la CA
+/// de usuario que `test-sshd.sh` deja junto a la clave (`<clave>-cert.pub`).
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
+async fn conecta_con_certificado_de_usuario() {
+    let Some(e) = env() else { return };
+    let Some(user) = std::env::var("FRIKI_TEST_CERT_USER")
+        .ok()
+        .filter(|u| !u.is_empty())
+    else {
+        return skip("FRIKI_TEST_CERT_USER").unwrap_or(());
+    };
+    let mut c = cfg(&e, vec![AuthMethod::PublicKey]);
+    c.user = Some(user);
+    // Con el certificado descubierto junto a la clave.
+    let conn = Connection::connect(&c, Arc::new(AcceptAll), prompter(""))
+        .await
+        .expect("conexión con certificado");
+    let out = conn.exec("id -un").await.expect("exec");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "frikicert");
+    // La misma clave sin su certificado no basta.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let sola = dir.path().join("id");
+    std::fs::copy(&e.key, &sola).expect("copia");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&sola, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+    }
+    c.identity_files = vec![sola.clone()];
+    let r = Connection::connect(&c, Arc::new(AcceptAll), prompter("")).await;
+    assert!(matches!(r, Err(Error::Auth(_))), "{:?}", r.err());
+    // Y con `certificate_files` explícito, aunque esté en otro sitio, vuelve a entrar.
+    let mut cert = e.key.clone().into_os_string();
+    cert.push("-cert.pub");
+    c.certificate_files = vec![cert.into()];
+    Connection::connect(&c, Arc::new(AcceptAll), prompter(""))
+        .await
+        .expect("conexión con certificate_files");
+}
+
 #[tokio::test]
 #[ignore = "requiere OpenSSH de pruebas"]
 async fn contrasena_mala_se_repite_hasta_agotar_intentos() {

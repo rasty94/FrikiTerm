@@ -47,6 +47,9 @@ pub struct SessionConfig {
     /// Orden de intento.
     pub auth: Vec<AuthMethod>,
     pub identity_files: Vec<PathBuf>,
+    /// Certificados de usuario OpenSSH (`*-cert.pub`) además de los `<clave>-cert.pub`
+    /// que se buscan junto a cada clave. Se asocian a su clave por la clave pública.
+    pub certificate_files: Vec<PathBuf>,
     pub proxy_jump: Option<String>,
     /// Proxy de salida para el primer TCP (`http://host:puerto` = HTTP CONNECT, o
     /// `socks5://host:puerto`). Sin credenciales: no se admiten (ver `parse_proxy`).
@@ -206,6 +209,7 @@ impl Default for SessionConfig {
                 AuthMethod::Password,
             ],
             identity_files: Vec::new(),
+            certificate_files: Vec::new(),
             proxy_jump: None,
             proxy: None,
             legacy_algorithms: false,
@@ -705,7 +709,7 @@ const IGNORED_DIRECTIVES: &[&str] = &[
 ];
 
 /// Convierte los bloques `Host` concretos (sin comodines) de un `ssh_config`.
-/// Soporta HostName, User, Port, IdentityFile (con `~` y `%h %d %u %r %%`) y
+/// Soporta HostName, User, Port, IdentityFile y CertificateFile (con `~` y `%h %d %u %r %%`) y
 /// ProxyJump. `Include`, `Match`, bloques con comodines y el resto de
 /// directivas se ignoran; use [`import_ssh_config_report`] para saber cuáles.
 pub fn import_ssh_config(path: &Path) -> Result<Vec<SessionConfig>> {
@@ -797,6 +801,11 @@ fn import_with_env(
                         "identityfile" => {
                             if let Ok(v) = expand(&val, s.user.as_deref()) {
                                 s.identity_files.push(expand_tilde(&v, home));
+                            }
+                        }
+                        "certificatefile" => {
+                            if let Ok(v) = expand(&val, s.user.as_deref()) {
+                                s.certificate_files.push(expand_tilde(&v, home));
                             }
                         }
                         "proxyjump" if seen.insert("proxyjump") => s.proxy_jump = Some(val.clone()),
@@ -1160,6 +1169,7 @@ Host web
     Port 2222
     IdentityFile ~/.ssh/id_web
     IdentityFile "/abs/key"
+    CertificateFile ~/.ssh/id_web-cert.pub
     ProxyJump bastion
     ForwardAgent yes
     HostName ignored.later
@@ -1192,6 +1202,8 @@ Host late
         assert_eq!(web.user.as_deref(), Some("deploy"));
         assert_eq!(web.proxy_jump.as_deref(), Some("bastion"));
         assert_eq!(web.identity_files.len(), 2);
+        assert_eq!(web.certificate_files.len(), 1);
+        assert!(web.certificate_files[0].ends_with(".ssh/id_web-cert.pub"));
         assert!(!web.identity_files[0].to_string_lossy().starts_with('~'));
         assert!(web.identity_files[0].ends_with(".ssh/id_web"));
         assert_eq!(web.identity_files[1], PathBuf::from("/abs/key"));

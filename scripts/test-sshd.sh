@@ -75,6 +75,9 @@ up() {
         "$ROOT/docker/sshd-test" >/dev/null
 
     ssh-keygen -q -t ed25519 -N '' -C friki-test -f "$dir/id_ed25519"
+    # CA de usuario y certificado para `frikicert` (sin authorized_keys: solo entra con él).
+    ssh-keygen -q -t ed25519 -N '' -C friki-test-ca -f "$dir/user_ca"
+    ssh-keygen -q -s "$dir/user_ca" -I friki-test-cert -n frikicert -V +1d "$dir/id_ed25519.pub"
     pass=$(openssl rand -hex 16)
 
     log "arrancando $NAME y $NAME_NOSTRICT"
@@ -93,6 +96,8 @@ up() {
             < "$dir/id_ed25519.pub"
         printf 'friki:%s\n' "$pass" | docker exec -i "$c" chpasswd
     done
+    docker exec -i "$NAME" sh -c 'cat > /etc/friki-sshd/user_ca.pub' < "$dir/user_ca.pub"
+    printf 'frikicert:%s\n' "$(openssl rand -hex 16)" | docker exec -i "$NAME" chpasswd
 
     log "esperando a sshd en 2222, 2223 y 2225"
     i=0
@@ -129,6 +134,7 @@ up() {
     printf 'export FRIKI_TEST_USER=friki\n'
     printf 'export FRIKI_TEST_PASSWORD=%s\n' "$pass"
     printf "export FRIKI_TEST_KEY='%s'\n" "$dir/id_ed25519"
+    printf 'export FRIKI_TEST_CERT_USER=frikicert\n'
     printf "export FRIKI_TEST_KNOWN_HOSTS='%s'\n" "$dir/known_hosts"
     log "listo: contenedor $NAME, secretos en $dir"
 }

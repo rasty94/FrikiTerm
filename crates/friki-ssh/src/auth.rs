@@ -4,12 +4,13 @@
 //! passphrase, rondas de keyboard-interactive). Las identidades de agente y los
 //! ficheros de clave no cuentan ahí: tienen un tope propio, como el de un servidor.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use friki_core::config::{AuthMethod, SessionConfig};
 use russh::client::{AuthResult, Handle, KeyboardInteractiveAuthResponse};
+use russh::keys::ssh_key::{Certificate, PrivateKey};
 use russh::keys::{PrivateKeyWithHashAlg, load_secret_key};
 use russh::{MethodKind, MethodSet};
 
@@ -129,7 +130,7 @@ pub(crate) async fn authenticate(
                 {
                     return Ok(());
                 }
-                try_keys(&mut st, &cfg.identity_files).await?
+                try_keys(&mut st, &cfg.identity_files, &cfg.certificate_files).await?
             }
             AuthMethod::KeyboardInteractive => try_kbd(&mut st).await?,
             AuthMethod::Password => try_password(&mut st).await?,
@@ -237,7 +238,7 @@ fn default_identities() -> Vec<PathBuf> {
         .collect()
 }
 
-async fn try_keys(st: &mut State<'_>, files: &[PathBuf]) -> Result<bool> {
+async fn try_keys(st: &mut State<'_>, files: &[PathBuf], cert_files: &[PathBuf]) -> Result<bool> {
     if !st.offers(MethodKind::PublicKey) {
         return Ok(false);
     }
@@ -247,9 +248,6 @@ async fn try_keys(st: &mut State<'_>, files: &[PathBuf]) -> Result<bool> {
         files.to_vec()
     };
     for path in files {
-        if !st.spend_key() {
-            break;
-        }
         let Some(key) = load_key(st, &path).await else {
             continue;
         };
@@ -259,9 +257,27 @@ async fn try_keys(st: &mut State<'_>, files: &[PathBuf]) -> Result<bool> {
             .await
             .map_err(|e| st.err(e))?
             .flatten();
+        let key = Arc::new(key);
+        // Como OpenSSH: primero el certificado de la clave, después la clave sola.
+        for cert in certificates_for(&key, &path, cert_files) {
+            if !st.spend_key() {
+                return Ok(false);
+            }
+            let r = st
+                .handle
+                .authenticate_openssh_cert(st.user, key.clone(), cert)
+                .await
+                .map_err(|e| st.err(e))?;
+            if st.record(r) {
+                return Ok(true);
+            }
+        }
+        if !st.spend_key() {
+            break;
+        }
         let r = st
             .handle
-            .authenticate_publickey(st.user, PrivateKeyWithHashAlg::new(Arc::new(key), hash))
+            .authenticate_publickey(st.user, PrivateKeyWithHashAlg::new(key, hash))
             .await
             .map_err(|e| st.err(e))?;
         if st.record(r) {
@@ -269,6 +285,18 @@ async fn try_keys(st: &mut State<'_>, files: &[PathBuf]) -> Result<bool> {
         }
     }
     Ok(false)
+}
+
+/// Certificados de usuario de `key`: `<clave>-cert.pub` junto al fichero y los de
+/// `certificate_files` cuya clave pública coincide. Los ilegibles o ajenos se ignoran.
+fn certificates_for(key: &PrivateKey, path: &Path, extra: &[PathBuf]) -> Vec<Certificate> {
+    let mut name = path.as_os_str().to_owned();
+    name.push("-cert.pub");
+    std::iter::once(PathBuf::from(name))
+        .chain(extra.iter().cloned())
+        .filter_map(|p| Certificate::read_file(&p).ok())
+        .filter(|c| c.public_key() == key.public_key().key_data())
+        .collect()
 }
 
 /// `gssapi-with-mic` con el ticket Kerberos del usuario (`kinit`). Sin ticket o sin KDC
@@ -465,6 +493,30 @@ where
         return Ok(false);
     };
     for id in ids {
+        // Certificado cargado en el agente (`ssh-add` con su `-cert.pub`).
+        if let AgentIdentity::Certificate { certificate, .. } = id {
+            if !st.spend_key() {
+                break;
+            }
+            let hash = match certificate.algorithm() {
+                russh::keys::Algorithm::Rsa { .. } => st
+                    .handle
+                    .best_supported_rsa_hash()
+                    .await
+                    .map_err(|e| st.err(e))?
+                    .flatten(),
+                _ => None,
+            };
+            if let Ok(r) = st
+                .handle
+                .authenticate_certificate_with(st.user, certificate, hash, &mut agent)
+                .await
+                && st.record(r)
+            {
+                return Ok(true);
+            }
+            continue;
+        }
         let AgentIdentity::PublicKey { key, .. } = id else {
             continue;
         };
@@ -488,4 +540,51 @@ where
         }
     }
     Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    fn keygen(args: &[&str]) -> bool {
+        Command::new("ssh-keygen")
+            .args(["-q", "-N", ""])
+            .args(args)
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    #[test]
+    fn descubre_cert_junto_a_la_clave_y_ignora_ajenos_o_basura() {
+        let d = tempfile::tempdir().unwrap();
+        let p = |n: &str| d.path().join(n).to_string_lossy().into_owned();
+        let (ca, k, otra) = (p("ca"), p("id"), p("otra"));
+        if !(keygen(&["-t", "ed25519", "-f", &ca])
+            && keygen(&["-t", "ed25519", "-f", &k])
+            && keygen(&["-t", "ed25519", "-f", &otra])
+            && keygen(&["-s", &ca, "-I", "t", "-n", "u", &format!("{k}.pub")])
+            && keygen(&["-s", &ca, "-I", "o", "-n", "u", &format!("{otra}.pub")]))
+        {
+            eprintln!("SALTADA: ssh-keygen no disponible");
+            return;
+        }
+        let key = load_secret_key(&k, None).unwrap();
+        let path = Path::new(&k);
+        // Sin certificado explícito: solo `id-cert.pub`.
+        assert_eq!(certificates_for(&key, path, &[]).len(), 1);
+        // El certificado de otra clave no se asocia; un fichero basura o ausente, tampoco.
+        std::fs::write(p("basura-cert.pub"), "no es un certificado").unwrap();
+        let extra = [
+            PathBuf::from(p("otra-cert.pub")),
+            PathBuf::from(p("basura-cert.pub")),
+            PathBuf::from(p("no-existe-cert.pub")),
+        ];
+        assert_eq!(certificates_for(&key, path, &extra).len(), 1);
+        // Un certificado explícito de la propia clave sí cuenta, aunque esté en otro sitio.
+        std::fs::rename(p("id-cert.pub"), p("suelto.pub")).unwrap();
+        let extra = [PathBuf::from(p("suelto.pub"))];
+        assert_eq!(certificates_for(&key, path, &extra).len(), 1);
+        assert!(certificates_for(&key, path, &[]).is_empty());
+    }
 }
