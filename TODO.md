@@ -12,7 +12,6 @@ Detalle de cada fase en `DONE.md`.
 - [ ] Probar a mano la TUI en Linux y Windows (en macOS probada a mano el 2026-11-25: funciona).
 - [ ] Sin probar en real: puerto serie con hardware (la prueba con par PTY corre en el CI de Linux), FTP contra un servidor real, interoperabilidad Zmodem con `rz/sz` fuera del contenedor. (ConPTY sí se prueba en el CI de Windows.)
 - [ ] Sin probar en real (fase 6): agente de Windows y reenvío (solo compila en el CI de Windows), PKCS#11 con un token y login SSH real, GSSAPI contra un KDC, TN3270 contra un host, S3 en la CI (MinIO solo en local), Kermit con C-Kermit solo en local.
-- [ ] Los scripts Rhai no contestan a consultas DSR/DA del remoto (las respuestas se descartan, acotadas a 4 KiB).
 - [ ] Revisar las excepciones de `deny.toml` / `.cargo/audit.toml` antes del 2027-05-25.
 
 ## 0. Reglas del proyecto
@@ -27,15 +26,12 @@ Detalle de cada fase en `DONE.md`.
 
 ## 2. Núcleo SSH-2
 
-- [ ] **Claves de host y de usuario:** Ed25519, ECDSA (P-256/384/521), RSA con rsa-sha2-256/512; certificados OpenSSH.
 - [ ] Compresión `zlib@openssh.com` opcional, desactivada por defecto.
 - [ ] Reenvío de puertos local/remoto/dinámico (SOCKS), X11 y agente (opt-in).
 - [ ] Keepalive, reconexión y timeouts configurables.
-- [ ] Jump hosts / ProxyJump y proxy HTTP/SOCKS.
 
 ## 3. Terminal
 
-- [ ] Emulaciones objetivo: xterm-256color, VT100/102/220, ANSI, Linux, SCO ANSI; después Wyse 50/60 y TVI si hay demanda.
 - [ ] Teclado: mapeo configurable, teclas de función, modos de aplicación, bracketed paste.
 - [ ] Colores, fuentes, conjuntos de caracteres y UTF-8 correcto.
 
@@ -50,8 +46,6 @@ Detalle de cada fase en `DONE.md`.
 ## 8. Sesiones y configuración
 
 - [ ] Gestor de sesiones (carpetas, plantillas, herencia de opciones).
-- [ ] Importar `~/.ssh/config` y `known_hosts`; exportar a OpenSSH.
-- [ ] Configuración con esquema versionado y migraciones.
 
 ## 9. TLS
 
@@ -60,7 +54,6 @@ Detalle de cada fase en `DONE.md`.
 
 ## 10. Pruebas
 
-- [ ] Servidores de prueba con algoritmos concretos: debe fallar al negociar uno débil.
 
 ## 11. Requisitos negativos: lo que el producto de referencia hace peor o no documenta
 
@@ -93,7 +86,6 @@ Detalle de cada fase en `DONE.md`.
 
 ## 14. Criterios de aceptación globales
 
-- [ ] Se conecta a un OpenSSH reciente y a uno antiguo (con `--features legacy`) con los algoritmos documentados.
 - [ ] Ninguna opción de seguridad se degrada en silencio; toda excepción queda en el log.
 - [ ] Cada requisito de este fichero enlaza a su prueba o a su issue.
 

@@ -136,3 +136,31 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 ### 14. Criterios de aceptación globales
 
 - [x] `cargo audit` y `cargo deny` limpios en CI.
+
+## Siguiente versión (trabajo del 2026-12-15, con agentes y revisado)
+
+### Estado (2026-11-25)
+
+- [x] Los scripts Rhai no contestan a consultas DSR/DA del remoto (las respuestas se descartan, acotadas a 4 KiB). (2026-12-15: `friki script` ya responde; la TUI ya lo hacía)
+
+### 2. Núcleo SSH-2
+
+- [x] **Claves de host y de usuario:** Ed25519, ECDSA (P-256/384/521), RSA con rsa-sha2-256/512; certificados OpenSSH. (2026-12-15: certificados de usuario con `-cert.pub`, `certificate_files` y del agente; probado con Ed25519 contra OpenSSH, RSA/ECDSA sin probar)
+- [x] Jump hosts / ProxyJump y proxy HTTP/SOCKS. (2026-12-15: campo `proxy` y `--proxy`, HTTP CONNECT y SOCKS5 sin credenciales; con ProxyJump se aplica al primer salto)
+
+### 3. Terminal
+
+- [x] Emulaciones objetivo: xterm-256color, VT100/102/220, ANSI, Linux, SCO ANSI; después Wyse 50/60 y TVI si hay demanda. (2026-12-15: SCO ANSI con teclas de terminfo `scoansi`; colores y cursor propios de SCO ignorados, sin probar contra un SCO real)
+
+### 8. Sesiones y configuración
+
+- [x] Importar `~/.ssh/config` y `known_hosts`; exportar a OpenSSH. (2026-12-15: `sessions export-ssh-config` y `known-hosts import`; sin pasarlo por `ssh -G`)
+- [x] Configuración con esquema versionado y migraciones. (2026-12-15: `version` con v1 implícita, error ante una versión futura y `migrate()` como único punto)
+
+### 10. Pruebas
+
+- [x] Servidores de prueba con algoritmos concretos: debe fallar al negociar uno débil. (2026-12-15: cinco sshd con una familia débil cada uno; todos fallan con `Error::Negotiation`)
+
+### 14. Criterios de aceptación globales
+
+- [x] Se conecta a un OpenSSH reciente y a uno antiguo (con `--features legacy`) con los algoritmos documentados. (2026-12-15: OpenSSH 9.2 ofreciendo solo algoritmos heredados, incluidos group1, 3DES-CBC y ssh-rsa; DSA sin probar porque OpenSSH ya no lo compila)
