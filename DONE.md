@@ -41,3 +41,97 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - [x] **Botón atrás y sin SFTP** (2026-12-14): `onBackButtonPress` (necesita `core:app:allow-register-listener` en las capabilities; sin él falla en silencio) cierra el diálogo abierto, vuelve a Hosts o, en Hosts, manda la app al fondo con `moveTaskToBack` (comando `app_to_back` del mismo `NamePlugin`), sin cortar nada por sí mismo. SFTP oculto en Android (navegación, menú del host, atajo) y `sftp_open` devuelve `unsupported`. Probado en el emulador.
 - [x] **Sesiones en segundo plano** (2026-12-15): servicio en primer plano `KeepAliveService` (tipo `specialUse`, notificación «N sesiones abiertas») mientras haya terminales abiertas; lo arranca y para Rust al dar de alta y de baja cada terminal. Comprobado en el emulador (API 35): 75 s en segundo plano con el cortafuegos activo y la sesión sigue viva; cerrar la última pestaña para el servicio y quita la notificación; quitar la app de Recientes cierra las sesiones; el permiso de notificaciones se pide al abrir la primera. Al probarlo salió un error de v0.1.0: cerrar una pestaña no cerraba su sesión (arreglado, con test e2e). Sin probar en un móvil físico ni con ahorro de batería agresivo de fabricante.
 - [x] **Android en CI** (2026-12-14): job `android` en `desktop.yml` con `cargo clippy --target aarch64-linux-android -- -D warnings`, NDK 28.2 instalado con `sdkmanager` (la imagen de Ubuntu trae la 27.3 por defecto). Pasa `actionlint`; sin ejecutar en GitHub hasta el próximo push. No compila el APK (Gradle/Kotlin): eso irá con el job de release.
+
+## Repaso del 2026-12-15 (comprobado contra el código)
+
+### Estado (2026-11-25)
+
+- [x] Crear el entorno `release` con revisores y proteger los tags `v*` en GitHub (`docs/INSTALL.md` §5). (comprobado el 2026-12-15: entorno `release` con revisores obligatorios y ruleset activo para los tags `v*`)
+
+### 0. Reglas del proyecto
+
+- [x] Licencia del repositorio decidida y declarada (`LICENSE`).
+- [x] CI: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `cargo deny`, `cargo audit`.
+- [x] MSRV fijada; builds para macOS (arm64/x86_64), Linux (x86_64/aarch64) y Windows (x86_64).
+
+### 1. Decisiones abiertas (resolver antes de la fase 2)
+
+- [x] **Interfaz:** TUI (ratatui) primero, GUI después (egui/Tauri) o solo CLI+TUI. Recomendación: TUI, porque el núcleo es el mismo y se valida antes.
+- [x] **Scripting:** Lua, Rhai o Python embebido. SecureCRT usa Python; un Python embebido arrastra su ciclo de CVEs.
+- [x] **Formato de configuración:** TOML por sesión, o directorio de sesiones compatible con `~/.ssh/config`.
+
+### 2. Núcleo SSH-2
+
+- [x] Conexión, transporte y canales sobre un crate SSH existente (p. ej. `russh`); sin pila propia.
+- [x] **KEX:** curve25519-sha256 (y @libssh.org), ECDH NIST P-256/384/521, DH grupo 14-18 sha256/512, group-exchange-sha256.
+- [x] **Cifrados:** AES-GCM, AES-CTR, ChaCha20-Poly1305.
+- [x] **MAC:** HMAC-SHA2 (con variantes etm).
+- [x] **Strict KEX** (mitigación Terrapin) y `ext-info`.
+- [x] Autenticación: password, publickey, keyboard-interactive, agente (`SSH_AUTH_SOCK`/Pageant/OpenSSH agent), GSSAPI (opcional, fase 4), PKCS#11 (opcional, fase 4).
+- [x] Orden de métodos configurable y número máximo de intentos explícito (SecureCRT no lo documenta: no se pudo escribir).
+- [x] Verificación de claves de host: `known_hosts` propio y compatible con OpenSSH, avisos ante cambio de clave, nunca aceptar en silencio.
+- [x] Algoritmos heredados (3DES, CBC, SHA-1, DH group1, DSA, RC4) **fuera por defecto**; solo accesibles con una opción explícita por sesión que lo registre en el log.
+
+### 3. Terminal
+
+- [x] Emulación basada en un crate existente (`alacritty_terminal`, `vt100` o `termwiz`); valorar cobertura antes de escribir nada.
+- [x] TN3270 como módulo opcional y aparte.
+- [x] Pestañas, paneles divididos, buscar en el buffer, scrollback configurable.
+- [x] Registro de sesión con variables en el nombre. **Enmascarado de contraseñas en el log** (requisito negativo: SecureCRT no lo documenta).
+
+### 4. Otros tipos de sesión
+
+- [x] Local shell (pty).
+- [x] Telnet (NAWS, LFLOW, SGA, terminal type) y Telnet sobre TLS con verificación activa.
+- [x] Puerto serie: baud, paridad, bits, parada, control de flujo XON/XOFF y RTS/CTS (DTR/DSR no existe en macOS/Linux.
+- [x] RAW (host y puerto).
+- [x] Transferencia en terminal: Xmodem, Ymodem, Zmodem; Kermit opcional.
+
+### 5. Transferencia de archivos
+
+- [x] SFTP y SCP; FTP y FTPS (verificación de certificado activa); HTTP/S; S3 (SigV4, STS, token de sesión) como opcional.
+- [x] OneDrive **no** es un protocolo del producto de referencia; no se implementa.
+- [x] Sincronización de carpetas con comparación de directorios y filtros; caché de directorios (SQLite, esquema simple: `config` y `direntries`).
+- [x] Servidor TFTP opcional.
+
+### 6. CLI y automatización
+
+- [x] Binario principal `friki` con subcomandos: `ssh`, `sftp`, `scp`, `keygen`, `pubkey-assist`, `sync`. (hecho con otros nombres: `ssh`, `ls/get/put/cp` en lugar de `sftp`/`scp`, `pubkey-install`, `keygen`, `sync`)
+- [x] Salida `--json` para scripts. (en los subcomandos de listado y transferencia)
+- [x] Generación de claves (Ed25519 por defecto) y gestión de claves públicas.
+
+### 7. Scripting
+
+- [x] Operaciones de pantalla: `Send`, `WaitForString(s)`, `ReadString`, `Get`, lectura de coordenadas; con timeouts obligatorios.
+- [x] Sandbox: sin red ni disco por defecto; permisos explícitos por script.
+- [x] Sin ejemplos con contraseñas literales ni HTML sin sanear.
+
+### 8. Sesiones y configuración
+
+- [x] Contraseñas y passphrases en el llavero del sistema (Keychain, Secret Service, Credential Manager); nunca en texto plano ni con cifrado propio.
+
+### 9. TLS
+
+- [x] `rustls` por defecto; sin SSLv3 ni TLS 1.0/1.1; mínimo TLS 1.2.
+- [x] Verificación de certificado **siempre** con comprobación de hostname; sin nombre de destino vacío que la omita.
+
+### 10. Pruebas
+
+- [x] Unitarias por módulo y de integración contra un `sshd` real (OpenSSH) en contenedor.
+- [x] Fuzzing (`cargo-fuzz`) de los parsers que escribamos (secuencias de escape, Zmodem, formato de sesiones).
+- [x] Prueba específica de strict KEX y de cambio de clave de host.
+- [x] Pruebas de terminal con *golden files* de secuencias conocidas (vttest).
+
+### 11. Requisitos negativos: lo que el producto de referencia hace peor o no documenta
+
+- [x] Hostname TLS no comprobado con destino vacío: aquí es imposible.
+- [x] Mínimo de versión TLS decidido por flags del llamador: aquí es una constante.
+- [x] Algoritmos débiles registrados en el código (RC4, 3DES, CBC, MD5, SHA-1, DH group1, DSA) sin garantía de que estén desactivados por defecto: aquí **nunca se ofrecen** salvo `legacy_algorithms` con `--features legacy`, y una prueba falla si la lista segura contiene `none`, `-cbc`, `sha1`, `md5`, `group1` o `dss`. Nota: `russh` compila siempre CBC, SHA-1 y DH group1; la feature `legacy` solo añade 3DES y DSA, así que la barrera es la lista ofrecida, no la compilación.
+- [x] Dependencias fuera de soporte empaquetadas (Python 2.7, zlib 1.2.11: `cargo deny` bloquea las vulnerables y sin mantenimiento.
+- [x] Ejecutable sin firma por binario en Linux: firmar releases (cosign) y publicar SHA-256.
+- [x] `Depends:` incompleto en el `.deb`: empaquetado con dependencias completas o estático.
+- [x] Scripts de instalación que no verifican nada: sin scripts de mantenedor ni ejecución como root.
+
+### 14. Criterios de aceptación globales
+
+- [x] `cargo audit` y `cargo deny` limpios en CI.
