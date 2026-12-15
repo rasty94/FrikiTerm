@@ -449,6 +449,115 @@ async fn servidor_heredado_sin_algoritmos_comunes() {
     assert!(matches!(r, Err(Error::Negotiation(_))), "{:?}", r.err());
 }
 
+/// Puerto de la variante débil `n` (0 kex, 1 cifrado, 2 MAC, 3 host key, 4 muy antigua).
+/// Son variantes de la configuración moderna con una sola familia débil (entrypoint.sh).
+fn weak_port(n: u16) -> Option<u16> {
+    let base = std::env::var("FRIKI_TEST_WEAK_BASE")
+        .ok()
+        .and_then(|b| b.parse::<u16>().ok());
+    if base.is_none() {
+        skip("FRIKI_TEST_WEAK_BASE");
+    }
+    base.map(|b| b + n)
+}
+
+/// El cliente seguro (sin `legacy_algorithms`) debe negarse y decir por qué, sin colgarse.
+async fn debe_fallar_al_negociar(n: u16, familia: &str) {
+    let Some(e) = env() else { return };
+    let Some(port) = weak_port(n) else { return };
+    let mut c = cfg(&e, vec![AuthMethod::Password]);
+    c.port = port;
+    let r = tokio::time::timeout(
+        Duration::from_secs(15),
+        Connection::connect(&c, Arc::new(AcceptAll), prompter(&e.password)),
+    )
+    .await
+    .expect("no debe colgarse al negociar");
+    match r {
+        Err(Error::Negotiation(m)) => eprintln!("{familia}: {m}"),
+        Err(o) => panic!("{familia}: se esperaba Error::Negotiation, salió {o:?}"),
+        Ok(_) => panic!("{familia}: conectó con un algoritmo débil sin legacy_algorithms"),
+    }
+}
+
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
+async fn kex_debil_sin_legacy_falla_al_negociar() {
+    debe_fallar_al_negociar(0, "kex group14-sha1").await;
+}
+
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
+async fn cifrado_debil_sin_legacy_falla_al_negociar() {
+    debe_fallar_al_negociar(1, "cifrado aes128-cbc").await;
+}
+
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
+async fn mac_debil_sin_legacy_falla_al_negociar() {
+    debe_fallar_al_negociar(2, "mac hmac-sha1").await;
+}
+
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
+async fn clave_de_host_ssh_rsa_sha1_sin_legacy_falla_al_negociar() {
+    debe_fallar_al_negociar(3, "host key ssh-rsa").await;
+}
+
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
+async fn servidor_muy_antiguo_sin_legacy_falla_al_negociar() {
+    debe_fallar_al_negociar(4, "group1 + 3des + sha1").await;
+}
+
+/// Con la feature `legacy` y `legacy_algorithms = true` se conecta al sshd que solo
+/// ofrece algoritmos heredados (puerto 2223, OpenSSH 9.2 de Debian bookworm) y se ejecuta un comando.
+#[cfg(feature = "legacy")]
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
+async fn legacy_conecta_a_servidor_heredado_y_ejecuta() {
+    let Some(e) = env() else { return };
+    let Some(port) = e.legacy_port else {
+        skip("FRIKI_TEST_LEGACY_PORT");
+        return;
+    };
+    let mut c = cfg(&e, vec![AuthMethod::Password]);
+    c.port = port;
+    c.legacy_algorithms = true;
+    let conn = Connection::connect(&c, Arc::new(AcceptAll), prompter(&e.password))
+        .await
+        .expect("conexión heredada");
+    let out = conn.exec("echo hola-legacy").await.expect("exec");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "hola-legacy");
+    let n = conn.negotiated().expect("negociado");
+    assert_eq!(n.kex, "diffie-hellman-group14-sha1", "{n:?}");
+    assert!(
+        conn.warnings().iter().any(|w| w.contains("heredado")),
+        "{:?}",
+        conn.warnings()
+    );
+}
+
+/// 3DES-CBC y DH group1 son justo lo que añade `legacy` a lo que russh ya compila.
+#[cfg(feature = "legacy")]
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
+async fn legacy_conecta_con_3des_cbc_y_group1() {
+    let Some(e) = env() else { return };
+    let Some(port) = weak_port(4) else { return };
+    let mut c = cfg(&e, vec![AuthMethod::Password]);
+    c.port = port;
+    c.legacy_algorithms = true;
+    let conn = Connection::connect(&c, Arc::new(AcceptAll), prompter(&e.password))
+        .await
+        .expect("conexión 3des/group1");
+    let out = conn.exec("echo hola-3des").await.expect("exec");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "hola-3des");
+    let n = conn.negotiated().expect("negociado");
+    eprintln!("negociado: {n:?}");
+    assert!(n.cipher.contains("3des"), "{n:?}");
+}
+
 /// No necesita servidor: un falso lee el KEXINIT del cliente y comprueba que
 /// anuncia strict KEX (CVE-2023-48795) y ninguna compresión.
 #[tokio::test]

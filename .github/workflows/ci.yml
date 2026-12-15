@@ -91,6 +91,17 @@ jobs:
       - name: Tests (legacy)
         run: cargo test -p friki-ssh --features legacy
 
+      - name: Pruebas de integración (legacy contra OpenSSH heredado)
+        env:
+          FRIKI_TEST_REQUIRED: "1"
+        run: |
+          eval "$(scripts/test-sshd.sh up)"
+          cargo test -p friki-ssh --features legacy --test integration -- --include-ignored
+
+      - name: Bajar servidor de pruebas
+        if: always()
+        run: scripts/test-sshd.sh down
+
       - name: Dependencias de sistema (gssapi, MIT krb5)
         run: sudo apt-get install -y --no-install-recommends libkrb5-dev
 
