@@ -236,6 +236,8 @@ pub enum Emulation {
     Vt220,
     Linux,
     Ansi,
+    /// Consola de SCO Unix/OpenServer (`TERM=scoansi`).
+    ScoAnsi,
     Wyse50,
     Wyse60,
     Tvi910,
@@ -758,6 +760,7 @@ mod tests {
     #[test]
     fn emulaciones_wyse_tvi_en_kebab_case() {
         for (nombre, e) in [
+            ("sco-ansi", Emulation::ScoAnsi),
             ("wyse50", Emulation::Wyse50),
             ("wyse60", Emulation::Wyse60),
             ("tvi910", Emulation::Tvi910),

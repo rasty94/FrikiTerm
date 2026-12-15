@@ -30,7 +30,7 @@ export type Protocol = "ssh" | "telnet" | "telnet-tls" | "raw" | "tn3270" | "ser
 export type Parity = "none" | "odd" | "even";
 export type FlowControl = "none" | "software" | "hardware";
 export type Emulation =
-  | "xterm" | "vt100" | "vt220" | "linux" | "ansi" | "wyse50" | "wyse60" | "tvi910" | "tvi925";
+  | "xterm" | "vt100" | "vt220" | "linux" | "ansi" | "sco-ansi" | "wyse50" | "wyse60" | "tvi910" | "tvi925";
 export type BackspaceMode = "delete" | "ctrl-h";
 
 export interface LogConfig {

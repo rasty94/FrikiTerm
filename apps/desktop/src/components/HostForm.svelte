@@ -51,7 +51,7 @@
     serial: "Puerto serie",
     "local-shell": "Shell local",
   };
-  const EMULATIONS: Emulation[] = ["xterm", "vt100", "vt220", "linux", "ansi", "wyse50", "wyse60", "tvi910", "tvi925"];
+  const EMULATIONS: Emulation[] = ["xterm", "vt100", "vt220", "linux", "ansi", "sco-ansi", "wyse50", "wyse60", "tvi910", "tvi925"];
   const BACKSPACE: BackspaceMode[] = ["delete", "ctrl-h"];
   const PARITY: Parity[] = ["none", "odd", "even"];
   const FLOW: FlowControl[] = ["none", "software", "hardware"];

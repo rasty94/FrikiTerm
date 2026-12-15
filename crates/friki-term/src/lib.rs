@@ -342,7 +342,7 @@ impl Terminal {
             pre: pre::Pre::new(
                 cols.max(1),
                 match profile.emulation {
-                    Emulation::Vt100 | Emulation::Ansi => b"\x1b[?1;2c",
+                    Emulation::Vt100 | Emulation::Ansi | Emulation::ScoAnsi => b"\x1b[?1;2c",
                     Emulation::Linux => b"\x1b[?6c",
                     _ => b"\x1b[?62;22c",
                 },
@@ -374,6 +374,7 @@ impl Terminal {
             Emulation::Vt220 => "vt220",
             Emulation::Linux => "linux",
             Emulation::Ansi => "ansi",
+            Emulation::ScoAnsi => "scoansi",
             Emulation::Wyse50 => "wy50",
             Emulation::Wyse60 => "wy60",
             Emulation::Tvi910 => "tvi910",
@@ -694,6 +695,9 @@ impl Terminal {
             Key::Esc => return alt(vec![0x1b]),
             _ => {}
         }
+        if e == Emulation::ScoAnsi {
+            return sco_key(key);
+        }
         // Secuencias por emulación (fuente: `infocmp -x vt100 vt220 linux ansi` de ncurses):
         // - vt100: sin Home/End/Ins/Del/PgUp/PgDn/BackTab; F1-F4 = PF1-PF4 `ESC O P..S`
         //   (kf1..kf4); F5+ no existen.
@@ -759,6 +763,28 @@ impl Terminal {
         } else {
             clean.into_bytes()
         }
+    }
+}
+
+/// Teclas de SCO ANSI (fuente: `infocmp scoansi` de ncurses). Sin modo de aplicación
+/// ni modificadores: kcuu1..kcub1 `ESC[A..D`, khome `ESC[H`, kend `ESC[F`, kich1 `ESC[L`,
+/// kdch1 `DEL`, kpp `ESC[I`, knp `ESC[G`, kcbt `ESC[Z`, kf1..kf12 `ESC[M`..`ESC[X`.
+/// Shortcut: kf13..kf48 (Mayús+F, Ctrl+F) no se emiten; no hay `Key::F(n > 12)`.
+fn sco_key(key: Key) -> Vec<u8> {
+    match key {
+        Key::Up => b"\x1b[A".to_vec(),
+        Key::Down => b"\x1b[B".to_vec(),
+        Key::Right => b"\x1b[C".to_vec(),
+        Key::Left => b"\x1b[D".to_vec(),
+        Key::Home => b"\x1b[H".to_vec(),
+        Key::End => b"\x1b[F".to_vec(),
+        Key::Insert => b"\x1b[L".to_vec(),
+        Key::Delete => vec![0x7f],
+        Key::PageUp => b"\x1b[I".to_vec(),
+        Key::PageDown => b"\x1b[G".to_vec(),
+        Key::BackTab => b"\x1b[Z".to_vec(),
+        Key::F(n @ 1..=12) => vec![0x1b, b'[', b'M' + n - 1],
+        _ => Vec::new(),
     }
 }
 
@@ -1465,6 +1491,7 @@ mod tests {
         assert_eq!(Terminal::term_name(Emulation::Vt220), "vt220");
         assert_eq!(Terminal::term_name(Emulation::Linux), "linux");
         assert_eq!(Terminal::term_name(Emulation::Ansi), "ansi");
+        assert_eq!(Terminal::term_name(Emulation::ScoAnsi), "scoansi");
         assert_eq!(Terminal::term_name(Emulation::Wyse50), "wy50");
         assert_eq!(Terminal::term_name(Emulation::Wyse60), "wy60");
         assert_eq!(Terminal::term_name(Emulation::Tvi910), "tvi910");
@@ -1569,6 +1596,42 @@ mod tests {
         assert_eq!(enc_e(e, Key::F(5), mods(true, false, false)), b"\x1b[15~");
         // Alt en caracteres sigue siendo prefijo ESC.
         assert_eq!(enc_e(e, Key::Char('x'), mods(false, true, false)), b"\x1bx");
+    }
+
+    #[test]
+    fn sco_ansi_teclas() {
+        let e = Emulation::ScoAnsi;
+        let m = mods(true, false, true);
+        assert_eq!(enc_e(e, Key::Up, m), b"\x1b[A");
+        assert_eq!(enc_e(e, Key::Home, none()), b"\x1b[H");
+        assert_eq!(enc_e(e, Key::End, none()), b"\x1b[F");
+        assert_eq!(enc_e(e, Key::Insert, none()), b"\x1b[L");
+        assert_eq!(enc_e(e, Key::Delete, none()), vec![0x7f]);
+        assert_eq!(enc_e(e, Key::PageUp, none()), b"\x1b[I");
+        assert_eq!(enc_e(e, Key::PageDown, none()), b"\x1b[G");
+        assert_eq!(enc_e(e, Key::F(1), none()), b"\x1b[M");
+        assert_eq!(enc_e(e, Key::F(4), none()), b"\x1b[P");
+        assert_eq!(enc_e(e, Key::F(10), none()), b"\x1b[V");
+        assert_eq!(enc_e(e, Key::F(12), none()), b"\x1b[X");
+        assert_eq!(enc_e(e, Key::Char('x'), none()), b"x");
+    }
+
+    #[test]
+    fn sco_ansi_ignora_colores_y_cursor_propios() {
+        // `ESC[=nF`/`G` (colores), `ESC[=14;12C` (cursor) y SGR 10-12 (juego ACS) no
+        // deben dejar texto en pantalla.
+        let mut t = Terminal::with_profile(
+            3,
+            20,
+            &TerminalProfile {
+                emulation: Emulation::ScoAnsi,
+                ..TerminalProfile::default()
+            },
+        );
+        t.process(b"\x1b[=4F\x1b[=1G\x1b[=14;12C\x1b[12m\x1b[10mhola\x1b[0;10m");
+        let s = t.screen();
+        let fila: String = s.cells[..4].iter().map(|c| c.text.as_str()).collect();
+        assert_eq!(fila, "hola");
     }
 
     #[test]
