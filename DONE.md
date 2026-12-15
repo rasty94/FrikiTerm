@@ -131,6 +131,7 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - [x] Ejecutable sin firma por binario en Linux: firmar releases (cosign) y publicar SHA-256.
 - [x] `Depends:` incompleto en el `.deb`: empaquetado con dependencias completas o estático.
 - [x] Scripts de instalación que no verifican nada: sin scripts de mantenedor ni ejecución como root.
+- [x] Librerías propias con RELRO parcial: compilar con RELRO completo, PIE y `-C control-flow-guard` en Windows. (comprobado el 2026-12-15 con `readelf` en el `friki` v0.1.2 de Linux x86_64: PIE, RELRO completo con `BIND_NOW` y pila no ejecutable; CFG en `.cargo/config.toml` para Windows)
 
 ### 14. Criterios de aceptación globales
 

@@ -64,7 +64,6 @@ Detalle de cada fase en `DONE.md`.
 
 ## 11. Requisitos negativos: lo que el producto de referencia hace peor o no documenta
 
-- [ ] Librerías propias con RELRO parcial: compilar con RELRO completo, PIE y `-C control-flow-guard` en Windows.
 
 ## 12. Dependencias candidatas (a validar con `cargo deny`)
 
