@@ -117,6 +117,8 @@ test("pestañas: renombrar, duplicar, reordenar y cerrar las demás", async ({ p
   await page.getByRole("menuitem", { name: "Cerrar las demás" }).click();
   await page.getByRole("button", { name: "Cerrar" }).last().click(); // confirmación
   await expect(page.getByRole("tab")).toHaveCount(1);
+  // Cerrar la pestaña cierra su sesión en el backend.
+  await expect.poll(async () => (await calls(page, "term_close")).length).toBe(1);
 });
 
 test("barra de botones: un botón envía su snippet al panel activo", async ({ page }) => {

@@ -314,6 +314,8 @@
 
     return () => {
       closed = true;
+      // Antes de endSession, que pone `id` a null: si no, la sesión no se cerraba nunca.
+      const tid = id;
       host.removeEventListener("paste", onPaste, true);
       host.removeEventListener("mouseup", onMouseUp);
       host.removeEventListener("pointerdown", onTouchDown);
@@ -327,10 +329,7 @@
       t.dispose();
       term = undefined;
       fit = search = undefined;
-      if (id !== null) {
-        removeTerm(id);
-        termClose(id).catch(() => {});
-      }
+      if (tid !== null) termClose(tid).catch(() => {});
     };
   });
 </script>
