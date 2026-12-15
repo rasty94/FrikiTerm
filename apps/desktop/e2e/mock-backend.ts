@@ -86,7 +86,8 @@ export function installBackend(): void {
       }, 50);
       return id;
     },
-    term_write: () => null, term_resize: () => null, term_close: () => null,
+    rdp_open: () => 9, rdp_input: () => null, rdp_close: () => null,
+  term_write: () => null, term_resize: () => null, term_close: () => null,
     conn_open: () => 1,
     conn_close: () => null,
     sftp_open: () => 7,

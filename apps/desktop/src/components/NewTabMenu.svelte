@@ -3,6 +3,7 @@
   import { app, loadQuickHistory, openTab, rememberQuick, toast } from "../lib/state.svelte";
   import { hostsList } from "../lib/api";
   import { defaultSession, parseQuickSpec } from "../lib/session";
+  import { isAndroid } from "../lib/shortcuts";
   import { filterHosts } from "../lib/search";
   import Icon from "./Icon.svelte";
 
@@ -17,8 +18,9 @@
 
   function connect(text: string) {
     const p = parseQuickSpec(text);
-    if (!p) return toast("Formato: usuario@host:puerto", "info");
-    openTab({ kind: "quick", spec: defaultSession({ host: p.host, port: p.port, user: p.user }) }, `${p.user ? `${p.user}@` : ""}${p.host}`);
+    if (!p) return toast(isAndroid() ? "Formato: usuario@host:puerto" : "Formato: usuario@host:puerto (o rdp://usuario@host:puerto)", "info");
+    if (p.protocol === "rdp" && isAndroid()) return toast("RDP no está disponible en Android", "info");
+    openTab({ kind: "quick", spec: defaultSession({ host: p.host, port: p.port, user: p.user, protocol: p.protocol }) }, `${p.user ? `${p.user}@` : ""}${p.host}`);
     rememberQuick(text);
     onclose();
   }
@@ -44,7 +46,7 @@
   <div class="sep"></div>
   <form class="quick" onsubmit={(e) => { e.preventDefault(); connect(spec); }}>
     <span class="zap"><Icon name="zap" size={14} /></span>
-    <input bind:value={spec} bind:this={quickInput} placeholder="usuario@host:22" aria-label="Conexión rápida (usuario@host:puerto)" />
+    <input bind:value={spec} bind:this={quickInput} placeholder="usuario@host:22" aria-label="Conexión rápida (usuario@host:puerto)" title={isAndroid() ? undefined : "SSH por defecto; con rdp:// abre Escritorio remoto (3389)"} />
     <button class="primary sm">Conectar</button>
   </form>
   {#if history.length}

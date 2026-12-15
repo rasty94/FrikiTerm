@@ -70,6 +70,13 @@ test("historial de conexiones rápidas: 10 máximo, sin duplicados, reciente pri
   expect(pushHistory(h, "  ")).toEqual(h);
 });
 
+test("una conexión rápida RDP se serializa con rdp y se vuelve a leer", () => {
+  const rdp = { ...quick(5), target: { kind: "quick", spec: { host: "pc", port: 3389, user: "D\\ana", protocol: "rdp" } as never } } as Leaf;
+  const saved = serializeWorkspace([tab(1, rdp)], 1, true);
+  expect(saved?.tabs[0].root).toMatchObject({ target: { kind: "quick", user: "D\\ana", host: "pc", port: 3389, rdp: true } });
+  expect(parseWorkspace(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+});
+
 test("serializar: guardados y local sí; rápidas solo con opt-in y sin secretos", () => {
   const saved = open(1, { target: { kind: "saved", name: "web-01" } });
   const root = split(saved, quick(2));

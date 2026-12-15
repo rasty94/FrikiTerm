@@ -1,6 +1,6 @@
 // Estado global con runes. Las pestañas viven aquí para sobrevivir a cambios de vista.
 import type { ButtonBar, DesktopSettings, Prompt, PromptId, SessionConfig, Snippet, TermTarget, ThemePref } from "./types";
-import { buttonbarsList, buttonbarsSave, settingsGet, settingsSave, snippetsList } from "./api";
+import { hostsList, buttonbarsList, buttonbarsSave, settingsGet, settingsSave, snippetsList } from "./api";
 import { DEFAULT_SETTINGS, normalizeSettings } from "./settings";
 import { parseWorkspace, pushHistory, reorder, serializeNode, serializeWorkspace, type SavedNode, type SavedWorkspace } from "./layout";
 import { defaultSession } from "./session";
@@ -338,7 +338,7 @@ function buildNode(n: SavedNode): PaneNode {
   if (n.k === "leaf") {
     const t = n.target;
     const target: TermTarget =
-      t.kind === "quick" ? { kind: "quick", spec: defaultSession({ host: t.host, port: t.port, user: t.user }) } : t;
+      t.kind === "quick" ? { kind: "quick", spec: defaultSession({ host: t.host, port: t.port, user: t.user, protocol: t.rdp ? "rdp" : "ssh" }) } : t;
     return newLeaf(target, n.title);
   }
   return { kind: "split", id: nextId(), dir: n.dir, children: n.children.map(buildNode) };
@@ -392,10 +392,12 @@ export function persistWorkspace(): void {
   }
 }
 
-export function restoreWorkspace(): void {
+export async function restoreWorkspace(): Promise<void> {
   const ws = app.restore;
   app.restore = null;
   if (!ws) return;
+  // Sin la lista de hosts, un host RDP guardado montaría un TerminalPane (SSH) en vez de RdpPane.
+  if (app.hosts.length === 0) app.hosts = await hostsList().catch(() => app.hosts);
   const ids = ws.tabs.map((t) => addTab(buildNode(t.root), t.title, t.broadcast).id);
   app.activeTab = ids[ws.active] ?? ids[0];
 }

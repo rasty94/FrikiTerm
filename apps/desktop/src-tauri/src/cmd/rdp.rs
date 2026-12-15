@@ -10,12 +10,21 @@ use crate::dto::{RdpEvent, RdpId, RdpInput};
 use crate::error::CmdError;
 use crate::state::AppState;
 
-/// Abre la sesión RDP del host guardado `host` con un escritorio de `width` x `height`. Vuelve
+/// Conexión rápida: destino RDP sin host guardado (`DOMINIO\\usuario` va tal cual en `user`).
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct RdpQuick {
+    pub host: String,
+    pub port: u16,
+    pub user: Option<String>,
+}
+
+/// Abre la sesión RDP del host guardado `host` (o, con `quick`, la del destino rápido; `host` se ignora) con un escritorio de `width` x `height`. Vuelve
 /// antes de conectar; el resultado llega por `events` (`connected`, `failed`...).
 #[tauri::command]
 pub async fn rdp_open(
     state: State<'_, AppState>,
     host: String,
+    quick: Option<RdpQuick>,
     width: u16,
     height: u16,
     frames: Channel<InvokeResponseBody>,
@@ -23,12 +32,12 @@ pub async fn rdp_open(
 ) -> Result<RdpId, CmdError> {
     #[cfg(target_os = "android")]
     {
-        let _ = (&state, &host, width, height, &frames, &events);
+        let _ = (&state, &host, &quick, width, height, &frames, &events);
         crate::error::not_on_android("RDP")
     }
     #[cfg(all(not(target_os = "android"), not(feature = "rdp")))]
     {
-        let _ = (&state, &host, width, height, &frames, &events);
+        let _ = (&state, &host, &quick, width, height, &frames, &events);
         crate::error::unsupported("RDP (esta compilación no incluye la función rdp)")
     }
     #[cfg(all(not(target_os = "android"), feature = "rdp"))]
@@ -37,6 +46,7 @@ pub async fn rdp_open(
             &state,
             &friki_core::paths::sessions_dir(),
             &host,
+            quick,
             (width, height),
             frames,
             events,
@@ -102,11 +112,15 @@ mod real {
         state: &AppState,
         dir: &Path,
         host: &str,
+        quick: Option<super::RdpQuick>,
         size: (u16, u16),
         frames: Channel<InvokeResponseBody>,
         events: Channel<RdpEvent>,
     ) -> Result<RdpId, CmdError> {
-        let cfg = find_in(dir, host)?;
+        let cfg = match quick {
+            Some(q) => quick_config(q)?,
+            None => find_in(dir, host)?,
+        };
         if cfg.protocol != Protocol::Rdp {
             return Err(CmdError::invalid("el host no es de tipo RDP"));
         }
@@ -130,6 +144,25 @@ mod real {
             events,
         ));
         Ok(id)
+    }
+
+    /// Configuración de una conexión rápida: los valores por defecto de un host RDP guardado (calidad
+    /// `auto`, portapapeles compartido). Sin `name`: no existe en disco, así que no se recuerda perfil.
+    pub(super) fn quick_config(q: super::RdpQuick) -> Result<SessionConfig, CmdError> {
+        let host = q.host.trim();
+        if host.is_empty() || host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err(CmdError::invalid("host RDP no válido"));
+        }
+        if q.port == 0 {
+            return Err(CmdError::invalid("puerto RDP no válido"));
+        }
+        Ok(SessionConfig {
+            host: host.into(),
+            port: q.port,
+            user: q.user.filter(|u| !u.trim().is_empty()),
+            protocol: Protocol::Rdp,
+            ..SessionConfig::default()
+        })
     }
 
     pub fn send(state: &AppState, id: RdpId, input: RdpInput) -> Result<(), CmdError> {
@@ -335,6 +368,7 @@ mod real {
         state.rdps.remove(id);
         // En `auto` se recuerda el último perfil para negociar con él la próxima vez.
         if cfg.rdp_quality == RdpQuality::Auto
+            && !cfg.name.is_empty()
             && let Some(level) = *last_level.lock().unwrap_or_else(|e| e.into_inner())
         {
             remember_profile(&dir, &cfg.name, level);
@@ -363,6 +397,26 @@ mod real {
 #[cfg(test)]
 mod tests {
     use crate::dto::RdpInput;
+
+    #[cfg(all(not(target_os = "android"), feature = "rdp"))]
+    #[test]
+    fn la_conexion_rapida_lleva_los_valores_por_defecto_y_valida() {
+        use friki_core::config::{Protocol, RdpQuality};
+        let q = |host: &str, port, user: Option<&str>| super::RdpQuick {
+            host: host.into(),
+            port,
+            user: user.map(Into::into),
+        };
+        let c = super::real::quick_config(q("pc", 3389, Some("DOM\\ana"))).unwrap();
+        assert_eq!(c.protocol, Protocol::Rdp);
+        assert_eq!((c.host.as_str(), c.port), ("pc", 3389));
+        assert_eq!(c.user.as_deref(), Some("DOM\\ana"));
+        assert_eq!(c.rdp_quality, RdpQuality::Auto);
+        assert!(c.rdp_clipboard && c.name.is_empty());
+        assert!(super::real::quick_config(q("", 3389, None)).is_err());
+        assert!(super::real::quick_config(q("a b", 3389, None)).is_err());
+        assert!(super::real::quick_config(q("pc", 0, None)).is_err());
+    }
 
     /// Lo que envía la vista (`api.ts`): campos en camelCase y `type` como etiqueta.
     #[test]

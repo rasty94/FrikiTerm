@@ -36,6 +36,16 @@ test("menú «+»: terminal local, conexión rápida con historial y hosts con b
   expect((await calls(page, "term_open"))[2].args.target).toEqual({ kind: "saved", name: "web-02" });
 });
 
+test("conexión rápida con rdp:// abre RDP sin host guardado y no pasa por term_open", async ({ page }) => {
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: "Terminal" }).click();
+  await plus(page).click();
+  await page.getByLabel("Conexión rápida (usuario@host:puerto)").fill("rdp://CORP\\ana@pc-win");
+  await page.keyboard.press("Enter");
+  const a = (await calls(page, "rdp_open"))[0].args;
+  expect(a.quick).toEqual({ host: "pc-win", port: 3389, user: "CORP\\ana" });
+  expect(await calls(page, "term_open")).toHaveLength(0);
+});
+
 test("enviar a todos: refleja la entrada en los paneles abiertos y se puede apagar", async ({ page }, info) => {
   await openWeb(page);
   await page.getByRole("button", { name: "Dividir a la derecha" }).click();

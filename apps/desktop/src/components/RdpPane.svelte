@@ -159,12 +159,12 @@
     cursor.reset();
     cursorCss = "default";
     patchLeaf(leaf, { status: { state: "connecting" } });
-    if (leaf.target.kind !== "saved") {
-      finish({ state: "failed", text: "RDP solo se abre desde un host guardado" });
+    if (leaf.target.kind === "local") {
+      finish({ state: "failed", text: "RDP solo se abre desde un host guardado o una conexión rápida" });
       return;
     }
     try {
-      const rid = await rdpOpen(leaf.target.name, stage.clientWidth, stage.clientHeight, onFrames, onEvent);
+      const rid = await rdpOpen(leaf.target.kind === "saved" ? leaf.target.name : leaf.target.spec, stage.clientWidth, stage.clientHeight, onFrames, onEvent);
       // La pestaña pudo cerrarse mientras conectaba.
       if (!stage.isConnected) return void rdpClose(rid).catch(() => {});
       id = rid;

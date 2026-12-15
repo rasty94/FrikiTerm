@@ -33,13 +33,19 @@ export function defaultSession(p: Partial<SessionConfig> & { host: string }): Se
   };
 }
 
-/** `usuario@host:puerto`; usuario y puerto son opcionales. null si no encaja. */
-export function parseQuickSpec(spec: string): { user: string | null; host: string; port: number } | null {
-  const m = /^(?:([^@\s]+)@)?([^:@\s]+)(?::(\d{1,5}))?$/.exec(spec.trim());
+/**
+ * `usuario@host:puerto`; usuario y puerto son opcionales. Con el prefijo `rdp://` es RDP (puerto
+ * 3389 por defecto; el usuario puede ser `DOMINIO\\usuario`). null si no encaja.
+ */
+export function parseQuickSpec(
+  spec: string,
+): { user: string | null; host: string; port: number; protocol: "ssh" | "rdp" } | null {
+  const rdp = /^rdp:\/\//i.test(spec.trim());
+  const m = /^(?:([^@\s]+)@)?([^:@\s]+)(?::(\d{1,5}))?$/.exec(spec.trim().replace(/^rdp:\/\//i, ""));
   if (!m) return null;
-  const port = m[3] ? Number(m[3]) : 22;
+  const port = m[3] ? Number(m[3]) : rdp ? 3389 : 22;
   if (port < 1 || port > 65535) return null;
-  return { user: m[1] ?? null, host: m[2], port };
+  return { user: m[1] ?? null, host: m[2], port, protocol: rdp ? "rdp" : "ssh" };
 }
 
 /** Los comandos Tauri rechazan con un CmdError `{ kind, message }`; cualquier otra cosa se convierte a texto. */
