@@ -767,6 +767,16 @@ fn ssh_hostport(host: &str, port: u16) -> String {
     }
 }
 
+/// Lado de escucha de un forward. Vacío en FrikiTerm es `127.0.0.1`; en `ssh_config`
+/// `:puerto` significa todas las interfaces, así que se escribe solo el puerto.
+fn ssh_bind(bind: &str, port: u16) -> String {
+    if bind.is_empty() {
+        port.to_string()
+    } else {
+        ssh_hostport(bind, port)
+    }
+}
+
 /// Genera bloques `Host` de `ssh_config` a partir de las sesiones SSH. Las demás
 /// (telnet, serie…) y los nombres o valores que no caben en una línea se omiten con
 /// un aviso. Nunca se exporta nada secreto: ni contraseñas ni PIN ni OTP (las
@@ -828,7 +838,7 @@ pub fn export_ssh_config(sessions: &[SessionConfig]) -> (String, Vec<String>) {
                     "LocalForward",
                     format!(
                         "{} {}",
-                        ssh_hostport(bind, *port),
+                        ssh_bind(bind, *port),
                         ssh_hostport(host, *host_port)
                     ),
                 ),
@@ -841,11 +851,11 @@ pub fn export_ssh_config(sessions: &[SessionConfig]) -> (String, Vec<String>) {
                     "RemoteForward",
                     format!(
                         "{} {}",
-                        ssh_hostport(bind, *port),
+                        ssh_bind(bind, *port),
                         ssh_hostport(host, *host_port)
                     ),
                 ),
-                Forward::Dynamic { bind, port } => ("DynamicForward", ssh_hostport(bind, *port)),
+                Forward::Dynamic { bind, port } => ("DynamicForward", ssh_bind(bind, *port)),
             };
             // Sin entrecomillar: ssh_config separa origen y destino por espacio.
             if val.chars().any(char::is_control) || val.contains('"') {
@@ -1489,6 +1499,29 @@ Host late
             texto.contains("IdentityFile \"/k/id 1\"") && texto.contains("ServerAliveInterval 30")
         );
         assert!(texto.contains("LocalForward 127.0.0.1:8080 [::1]:80"));
+        // Bind vacío (127.0.0.1 en FrikiTerm) nunca como `:puerto`, que en ssh_config es «todas las interfaces».
+        let local = SessionConfig {
+            name: "local".into(),
+            host: "h".into(),
+            forwards: vec![
+                Forward::Local {
+                    bind: String::new(),
+                    port: 8081,
+                    host: "web".into(),
+                    host_port: 80,
+                },
+                Forward::Dynamic {
+                    bind: String::new(),
+                    port: 1081,
+                },
+            ],
+            ..Default::default()
+        };
+        let (t2, _) = export_ssh_config(&[local]);
+        assert!(
+            t2.contains("LocalForward 8081 web:80") && t2.contains("DynamicForward 1081"),
+            "{t2}"
+        );
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("config");
         std::fs::write(&p, &texto).unwrap();
