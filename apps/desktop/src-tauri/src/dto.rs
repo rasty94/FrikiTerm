@@ -236,6 +236,17 @@ pub enum RdpEvent {
         height: u16,
         /// Perfil negociado (`low`, `medium`, `high`): no cambia hasta reconectar.
         negotiated: String,
+        /// El host comparte el portapapeles de texto (opción `rdp_clipboard`).
+        clipboard: bool,
+    },
+    /// Si el servidor admite cambiar la resolución en caliente (Display Control). Sin él, la
+    /// vista escala el lienzo en el cliente.
+    Display {
+        dynamic: bool,
+    },
+    /// Texto que se ha copiado en el servidor: la vista lo pone en el portapapeles local.
+    Clipboard {
+        text: String,
     },
     /// Medidas por segundo: `level` es el nivel en caliente (fps y agrupado), que en `auto` varía.
     Stats {
@@ -283,6 +294,15 @@ pub enum RdpInput {
     Painted {
         frames: u32,
         avg_ms: f64,
+    },
+    /// La vista ha cambiado de tamaño (píxeles lógicos, ya con antirrebote).
+    Resize {
+        width: u32,
+        height: u32,
+    },
+    /// Texto del portapapeles local para ofrecerlo al servidor.
+    Clipboard {
+        text: String,
     },
 }
 

@@ -10,9 +10,16 @@ use std::time::Duration;
 use friki_core::config::RdpQuality;
 use friki_rdp::trust::CertTrust;
 use friki_rdp::{CertAsker, CertDecision, End, Error, Event, Input, Params};
+use ironrdp::cliprdr::backend::{ClipboardMessage, CliprdrBackend, CliprdrBackendFactory};
+use ironrdp::cliprdr::pdu::{
+    ClipboardFormat, ClipboardFormatId, ClipboardGeneralCapabilityFlags, FileContentsRequest,
+    FileContentsResponse, FormatDataRequest, FormatDataResponse, LockDataId,
+};
+use ironrdp::core::impl_as_any;
 use ironrdp_server::{
-    BitmapUpdate, Credentials, DesktopSize, DisplayUpdate, KeyboardEvent, MouseEvent, PixelFormat,
-    RdpServer, RdpServerDisplay, RdpServerDisplayUpdates, RdpServerInputHandler, TlsIdentityCtx,
+    BitmapUpdate, CliprdrServerFactory, Credentials, DesktopSize, DisplayUpdate, KeyboardEvent,
+    MouseEvent, PixelFormat, RdpServer, RdpServerDisplay, RdpServerDisplayUpdates,
+    RdpServerInputHandler, ServerEvent, ServerEventSender, TlsIdentityCtx,
 };
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
@@ -28,9 +35,17 @@ type Keys = Arc<Mutex<Vec<(u8, bool, bool)>>>;
 /// Dirección, teclas recibidas y aviso para pararlo.
 type Server = (SocketAddr, Keys, tokio::sync::oneshot::Sender<()>);
 
+/// Tamaño actual del escritorio y canal por el que `request_layout` pide cambiarlo.
+#[derive(Default)]
+struct Screen {
+    size: Option<(u16, u16)>,
+    resize: Option<tokio::sync::mpsc::UnboundedSender<(u16, u16)>>,
+}
+
 #[derive(Clone)]
 struct Handler {
     keys: Keys,
+    screen: Arc<Mutex<Screen>>,
 }
 
 impl RdpServerInputHandler for Handler {
@@ -45,6 +60,8 @@ impl RdpServerInputHandler for Handler {
 struct Updates {
     /// 0: falta el fotograma completo; 1: falta el rectángulo rojo; 2: nada más.
     step: u8,
+    size: (u16, u16),
+    resize: tokio::sync::mpsc::UnboundedReceiver<(u16, u16)>,
 }
 
 fn bgra(w: u16, h: u16, px: [u8; 4]) -> bytes::Bytes {
@@ -70,15 +87,29 @@ fn update(x: u16, y: u16, w: u16, h: u16, px: [u8; 4]) -> DisplayUpdate {
 impl RdpServerDisplayUpdates for Updates {
     async fn next_update(&mut self) -> ironrdp_server::ServerResult<Option<DisplayUpdate>> {
         // Como un servidor real: primero la pantalla entera (gris) y luego el cambio parcial (rojo).
-        match self.step {
+        // Si el cliente pide otro tamaño, el servidor reactiva la sesión con él.
+        let Self { step, size, resize } = self;
+        tokio::select! {
+            Some((w, h)) = resize.recv() => Ok(Some(DisplayUpdate::Resize(DesktopSize { width: w, height: h }))),
+            r = advance(step, *size) => r,
+        }
+    }
+}
+
+async fn advance(
+    step: &mut u8,
+    size: (u16, u16),
+) -> ironrdp_server::ServerResult<Option<DisplayUpdate>> {
+    {
+        match *step {
             0 => {
                 tokio::time::sleep(Duration::from_millis(300)).await;
-                self.step = 1;
-                Ok(Some(update(0, 0, W, H, [0x30, 0x30, 0x30, 255])))
+                *step = 1;
+                Ok(Some(update(0, 0, size.0, size.1, [0x30, 0x30, 0x30, 255])))
             }
             1 => {
                 tokio::time::sleep(Duration::from_millis(300)).await;
-                self.step = 2;
+                *step = 2;
                 let (x, y, w, h) = RECT;
                 Ok(Some(update(x, y, w, h, [0, 0, 255, 255]))) // BGRA: rojo
             }
@@ -91,21 +122,47 @@ impl RdpServerDisplayUpdates for Updates {
 #[async_trait::async_trait]
 impl RdpServerDisplay for Handler {
     async fn size(&mut self) -> DesktopSize {
-        DesktopSize {
-            width: W,
-            height: H,
-        }
+        let (width, height) = self.screen.lock().unwrap().size.unwrap_or((W, H));
+        DesktopSize { width, height }
     }
     async fn updates(
         &mut self,
         _: ironrdp_server::DisplayContext,
     ) -> ironrdp_server::ServerResult<Box<dyn RdpServerDisplayUpdates>> {
-        Ok(Box::new(Updates { step: 0 }))
+        let (tx, resize) = tokio::sync::mpsc::unbounded_channel();
+        let size = {
+            let mut s = self.screen.lock().unwrap();
+            s.resize = Some(tx);
+            s.size.unwrap_or((W, H))
+        };
+        Ok(Box::new(Updates {
+            step: 0,
+            size,
+            resize,
+        }))
+    }
+    /// Display Control: el cliente pide un tamaño; la pantalla lo adopta en `next_update`.
+    fn request_layout(
+        &mut self,
+        layout: ironrdp::displaycontrol::pdu::DisplayControlMonitorLayout,
+    ) {
+        let (w, h) = layout.monitors()[0].dimensions();
+        let (w, h) = (w as u16, h as u16);
+        let mut s = self.screen.lock().unwrap();
+        s.size = Some((w, h));
+        if let Some(tx) = &s.resize {
+            let _ = tx.send((w, h));
+        }
     }
 }
 
 /// Servidor con NLA en un puerto libre. Devuelve la dirección, las teclas recibidas y la tarea.
 fn start_server(dir: &std::path::Path) -> Server {
+    start_server_with(dir, None)
+}
+
+/// Como `start_server`, con portapapeles en el servidor si se da su estado.
+fn start_server_with(dir: &std::path::Path, clip: Option<ServerClip>) -> Server {
     friki_rdp::init_crypto();
     let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
     let (cert_path, key_path) = (dir.join("cert.pem"), dir.join("key.pem"));
@@ -117,7 +174,10 @@ fn start_server(dir: &std::path::Path) -> Server {
         .local_addr()
         .unwrap();
     let keys = Arc::new(Mutex::new(Vec::new()));
-    let handler = Handler { keys: keys.clone() };
+    let handler = Handler {
+        keys: keys.clone(),
+        screen: Arc::default(),
+    };
     // El servidor no es `Send`: se construye y corre en su propio hilo (runtime de un solo hilo).
     let (stop, stopped) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {
@@ -128,6 +188,9 @@ fn start_server(dir: &std::path::Path) -> Server {
             .with_hybrid(acceptor, identity.pub_key)
             .with_input_handler(handler.clone())
             .with_display_handler(handler)
+            .with_cliprdr_factory(
+                clip.map(|c| Box::new(ClipFactory(c)) as Box<dyn CliprdrServerFactory>),
+            )
             .build();
         server.set_credentials(Some(Credentials {
             username: USER.into(),
@@ -146,6 +209,91 @@ fn start_server(dir: &std::path::Path) -> Server {
             });
     });
     (addr, keys, stop)
+}
+
+/// Estado del portapapeles del servidor falso.
+#[derive(Clone, Default)]
+struct ServerClip(Arc<Mutex<ServerClipState>>);
+
+#[derive(Default)]
+struct ServerClipState {
+    sender: Option<tokio::sync::mpsc::UnboundedSender<ServerEvent>>,
+    /// Texto que el servidor ofrece al cliente.
+    offer: String,
+    /// Texto que ha recibido del cliente.
+    received: Option<String>,
+    ready: bool,
+}
+
+impl ServerClip {
+    fn send(&self, m: ClipboardMessage) {
+        let s = self.0.lock().unwrap();
+        let _ = s
+            .sender
+            .as_ref()
+            .expect("servidor sin emisor")
+            .send(ServerEvent::Clipboard(m));
+    }
+}
+
+struct ClipFactory(ServerClip);
+
+impl ServerEventSender for ClipFactory {
+    fn set_sender(&mut self, sender: tokio::sync::mpsc::UnboundedSender<ServerEvent>) {
+        self.0.0.lock().unwrap().sender = Some(sender);
+    }
+}
+impl CliprdrBackendFactory for ClipFactory {
+    fn build_cliprdr_backend(&self) -> Box<dyn CliprdrBackend> {
+        Box::new(ServerBackend(self.0.clone()))
+    }
+}
+impl CliprdrServerFactory for ClipFactory {}
+
+#[derive(Debug)]
+struct ServerBackend(ServerClip);
+impl std::fmt::Debug for ServerClip {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ServerClip")
+    }
+}
+impl_as_any!(ServerBackend);
+
+impl CliprdrBackend for ServerBackend {
+    fn temporary_directory(&self) -> &str {
+        "."
+    }
+    fn client_capabilities(&self) -> ClipboardGeneralCapabilityFlags {
+        ClipboardGeneralCapabilityFlags::USE_LONG_FORMAT_NAMES
+    }
+    fn on_ready(&mut self) {
+        self.0.0.lock().unwrap().ready = true;
+    }
+    fn on_request_format_list(&mut self) {}
+    fn on_process_negotiated_capabilities(&mut self, _: ClipboardGeneralCapabilityFlags) {}
+    fn on_remote_copy(&mut self, formats: &[ClipboardFormat]) {
+        if formats
+            .iter()
+            .any(|f| f.id() == ClipboardFormatId::CF_UNICODETEXT)
+        {
+            self.0.send(ClipboardMessage::SendInitiatePaste(
+                ClipboardFormatId::CF_UNICODETEXT,
+            ));
+        }
+    }
+    fn on_format_data_request(&mut self, _: FormatDataRequest) {
+        let text = self.0.0.lock().unwrap().offer.clone();
+        self.0.send(ClipboardMessage::SendFormatData(
+            FormatDataResponse::new_unicode_string(&text),
+        ));
+    }
+    fn on_format_data_response(&mut self, r: FormatDataResponse<'_>) {
+        self.0.0.lock().unwrap().received = r.to_unicode_string().ok();
+    }
+    fn on_file_contents_request(&mut self, _: FileContentsRequest) {}
+    fn on_file_contents_response(&mut self, _: FileContentsResponse<'_>) {}
+    fn on_lock(&mut self, _: LockDataId) {}
+    fn on_unlock(&mut self, _: LockDataId) {}
 }
 
 /// Asker de pruebas: cuenta las preguntas y guarda la última huella que vio.
@@ -179,6 +327,7 @@ fn params(
         last_profile: None,
         known_hosts: known.to_path_buf(),
         connect_timeout: Duration::from_secs(5),
+        clipboard: true,
     }
 }
 
@@ -376,4 +525,192 @@ async fn certificado_rechazado_y_contrasena_incorrecta() {
     .unwrap();
     assert!(matches!(r, Err(Error::Auth(_))), "{r:?}");
     let _ = server.send(());
+}
+
+/// Arranca una sesión contra el servidor falso y devuelve sus canales y la tarea.
+struct Live {
+    input: mpsc::UnboundedSender<Input>,
+    events: mpsc::UnboundedReceiver<Event>,
+    task: tokio::task::JoinHandle<Result<End, Error>>,
+    server: tokio::sync::oneshot::Sender<()>,
+    _dir: tempfile::TempDir,
+}
+
+async fn live(clip: Option<ServerClip>, client_clipboard: bool) -> Live {
+    let dir = tempfile::tempdir().unwrap();
+    let (addr, _keys, server) = start_server_with(dir.path(), clip);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let known = dir.path().join("known_rdp_hosts");
+    let asker = Asker {
+        answer: CertDecision::AcceptAndSave,
+        asked: Arc::default(),
+    };
+    let (input, in_rx) = mpsc::unbounded_channel();
+    let (ev_tx, events) = mpsc::unbounded_channel();
+    let mut p = params(addr, &known, PASS, RdpQuality::Low);
+    p.clipboard = client_clipboard;
+    let task = tokio::spawn(async move {
+        let mut in_rx = in_rx;
+        friki_rdp::run(p, asker, &mut in_rx, move |e| ev_tx.send(e).is_ok()).await
+    });
+    Live {
+        input,
+        events,
+        task,
+        server,
+        _dir: dir,
+    }
+}
+
+impl Live {
+    /// Espera un evento que cumpla `f` (los demás se descartan).
+    async fn wait<T>(&mut self, what: &str, mut f: impl FnMut(&Event) -> Option<T>) -> T {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        loop {
+            let ev = tokio::time::timeout_at(deadline, self.events.recv())
+                .await
+                .unwrap_or_else(|_| panic!("sin {what} a tiempo"))
+                .expect("la sesión terminó");
+            if let Some(v) = f(&ev) {
+                return v;
+            }
+        }
+    }
+
+    async fn close(self) {
+        self.input.send(Input::Close).unwrap();
+        let end = tokio::time::timeout(Duration::from_secs(10), self.task)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(matches!(end, End::Closed));
+        let _ = self.server.send(());
+    }
+}
+
+/// El cliente pide otro tamaño por Display Control; el servidor reactiva la sesión y el cliente
+/// recibe la imagen con el tamaño nuevo sin cortar la conexión (la tecla posterior sigue llegando).
+#[tokio::test(flavor = "multi_thread")]
+async fn display_control_cambia_la_resolucion_en_caliente() {
+    let mut s = live(None, true).await;
+    s.wait("conexión", |e| {
+        matches!(e, Event::Connected { .. }).then_some(())
+    })
+    .await;
+    s.wait("Display Control", |e| {
+        matches!(e, Event::DynamicResize(true)).then_some(())
+    })
+    .await;
+    // 801 es impar: se pide 800 (el protocolo no admite anchos impares).
+    s.input
+        .send(Input::Resize {
+            width: 801,
+            height: 600,
+        })
+        .unwrap();
+    let size = s
+        .wait("cambio de tamaño", |e| match e {
+            Event::Resized { width, height } => Some((*width, *height)),
+            _ => None,
+        })
+        .await;
+    assert_eq!(size, (800, 600));
+    // Tras reactivar llega la pantalla completa con el tamaño nuevo.
+    let full = s
+        .wait("fotograma completo", |e| match e {
+            Event::Frame(b) => parse_batch(b)
+                .into_iter()
+                .find(|r| (r.2, r.3) == (800, 600)),
+            _ => None,
+        })
+        .await;
+    assert_eq!(full.4.len(), 800 * 600 * 4);
+    // Mismo tamaño otra vez: no se pide nada y la sesión sigue viva.
+    s.input
+        .send(Input::Resize {
+            width: 800,
+            height: 600,
+        })
+        .unwrap();
+    s.input
+        .send(Input::Key {
+            code: "KeyA".into(),
+            down: true,
+        })
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!s.task.is_finished());
+    s.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn portapapeles_en_los_dos_sentidos() {
+    let clip = ServerClip::default();
+    clip.0.lock().unwrap().offer = "desde el servidor ñ ¿qué tal?".into();
+    let mut s = live(Some(clip.clone()), true).await;
+    s.wait("conexión", |e| {
+        matches!(e, Event::Connected { .. }).then_some(())
+    })
+    .await;
+    for _ in 0..100 {
+        if clip.0.lock().unwrap().ready {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(
+        clip.0.lock().unwrap().ready,
+        "canal CLIPRDR sin inicializar"
+    );
+
+    // Servidor -> cliente: copia en el servidor y llega el texto al evento.
+    clip.send(ClipboardMessage::SendInitiateCopy(vec![
+        ClipboardFormat::new(ClipboardFormatId::CF_UNICODETEXT),
+    ]));
+    let got = s
+        .wait("texto del servidor", |e| match e {
+            Event::ClipboardText(t) => Some(t.clone()),
+            _ => None,
+        })
+        .await;
+    assert_eq!(got, "desde el servidor ñ ¿qué tal?");
+
+    // Cliente -> servidor: lo que la interfaz copia se ofrece y el servidor lo pide al pegar.
+    s.input
+        .send(Input::Clipboard("desde el cliente".into()))
+        .unwrap();
+    for _ in 0..100 {
+        if clip.0.lock().unwrap().received.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(
+        clip.0.lock().unwrap().received.as_deref(),
+        Some("desde el cliente")
+    );
+    s.close().await;
+}
+
+/// Con `clipboard: false` el canal ni se anuncia: ni lo del servidor llega ni lo local sale.
+#[tokio::test(flavor = "multi_thread")]
+async fn portapapeles_desactivado_no_se_anuncia() {
+    let clip = ServerClip::default();
+    let mut s = live(Some(clip.clone()), false).await;
+    s.wait("conexión", |e| {
+        matches!(e, Event::Connected { .. }).then_some(())
+    })
+    .await;
+    s.input.send(Input::Clipboard("secreto".into())).unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    {
+        let st = clip.0.lock().unwrap();
+        assert!(!st.ready, "el servidor no debería haber visto el canal");
+        assert_eq!(st.received, None);
+    }
+    while let Ok(e) = s.events.try_recv() {
+        assert!(!matches!(e, Event::ClipboardText(_)));
+    }
+    s.close().await;
 }

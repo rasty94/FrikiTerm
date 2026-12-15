@@ -127,9 +127,31 @@ pub fn encode_batch(data: &[u8], stride: usize, rects: &[Rect]) -> Vec<u8> {
     out
 }
 
+/// Marca de "cambio de tamaño" en el campo de número de rectángulos de un lote.
+pub const RESIZE_MARK: u16 = u16::MAX;
+
+/// Mensaje por el mismo canal que los lotes: el escritorio pasa a medir `w` x `h` (los lotes
+/// siguientes ya son de ese tamaño). Va por ahí y no por los eventos para que nunca se adelante
+/// ni se retrase respecto a los fotogramas: son canales distintos y no se ordenan entre sí.
+pub fn encode_resize(w: u16, h: u16) -> Vec<u8> {
+    let mut out = Vec::with_capacity(6);
+    for v in [RESIZE_MARK, w, h] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_mensaje_de_tamano_lleva_la_marca_y_las_medidas() {
+        assert_eq!(
+            encode_resize(1280, 720),
+            [0xFF, 0xFF, 0x00, 0x05, 0xD0, 0x02]
+        );
+    }
 
     fn r(x: u16, y: u16, w: u16, h: u16) -> Rect {
         Rect { x, y, w, h }

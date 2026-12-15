@@ -6,7 +6,16 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use friki_core::config::RdpQuality;
+use ironrdp::cliprdr::backend::ClipboardMessage;
+use ironrdp::cliprdr::pdu::{ClipboardFormat, ClipboardFormatId};
+use ironrdp::cliprdr::{Cliprdr, CliprdrClient};
+use ironrdp::connector::connection_activation::{
+    ConnectionActivationFactory, ConnectionActivationState,
+};
 use ironrdp::connector::{self, ClientConnector, ConnectionResult, Credentials, ServerName};
+use ironrdp::core::WriteBuf;
+use ironrdp::displaycontrol::client::DisplayControlClient;
+use ironrdp::dvc::DrdynvcClient;
 use ironrdp::graphics::image_processing::PixelFormat;
 use ironrdp::input::{Database, MouseButton, MousePosition, Operation, WheelRotations};
 use ironrdp::pdu::gcc::{ConnectionType, KeyboardType};
@@ -22,6 +31,8 @@ use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
+use crate::clip::{self, FromBackend, LocalText};
+use crate::display;
 use crate::keymap;
 use crate::quality::{Governor, Measures, Profile, Tuning, initial_profile};
 use crate::rects::{Rect, coalesce, encode_batch};
@@ -73,6 +84,8 @@ pub struct Params {
     /// Fichero de huellas (`paths::known_rdp_hosts_file()`).
     pub known_hosts: PathBuf,
     pub connect_timeout: Duration,
+    /// Portapapeles de texto compartido con el servidor. Desactivado, el canal ni se anuncia.
+    pub clipboard: bool,
 }
 
 /// Entrada del usuario y avisos de la interfaz.
@@ -104,6 +117,14 @@ pub enum Input {
         frames: u32,
         avg_ms: f64,
     },
+    /// La vista ha cambiado de tamaño (píxeles lógicos, ya sin antirrebote): se pide al servidor
+    /// ese tamaño si anunció Display Control; si no, se ignora y la vista escala el lienzo.
+    Resize {
+        width: u32,
+        height: u32,
+    },
+    /// Texto que el usuario tiene ahora en el portapapeles local (se ofrece al servidor).
+    Clipboard(String),
     Close,
 }
 
@@ -128,6 +149,17 @@ pub enum Event {
     },
     /// Lote binario de rectángulos (ver `rects`).
     Frame(Vec<u8>),
+    /// El servidor ha cambiado la resolución (nueva activación): el lote siguiente ya es de este
+    /// tamaño. La interfaz lo recibe como mensaje de `rects::encode_resize` por el canal de lotes.
+    Resized {
+        width: u16,
+        height: u16,
+    },
+    /// Con `true`, el servidor admite Display Control y `Input::Resize` cambia la resolución;
+    /// con `false` (hasta que se sepa) la vista debe escalar el lienzo.
+    DynamicResize(bool),
+    /// El servidor ha copiado este texto (ya acotado): hay que ponerlo en el portapapeles local.
+    ClipboardText(String),
     Stats(Stats),
     /// Perfil con el que terminó la sesión (para recordarlo en `auto`).
     Ended {
@@ -141,6 +173,26 @@ pub enum End {
     Closed,
     /// Lo terminó el servidor (cierre de sesión, desconexión del administrador…).
     Server(String),
+}
+
+/// Área máxima del escritorio que se acepta del servidor: 8K UHD (7680x4320, unos 130 MiB de
+/// framebuffer RGBA). El tamaño lo decide el servidor, y sin cota un valor de 65535x65535
+/// reservaría ~17 GB.
+const MAX_AREA: u32 = 8192 * 4320;
+
+/// Valida el tamaño que anuncia el servidor ANTES de reservar la imagen: cada dimensión dentro de
+/// los límites de Display Control y el área bajo `MAX_AREA`.
+fn checked_size(w: u16, h: u16) -> Result<(u16, u16), Error> {
+    let dim = display::MIN_DIM..=display::MAX_DIM;
+    if !dim.contains(&u32::from(w))
+        || !dim.contains(&u32::from(h))
+        || u32::from(w) * u32::from(h) > MAX_AREA
+    {
+        return Err(Error::Protocol(format!(
+            "el servidor anunció un tamaño de escritorio no admitido ({w}x{h})"
+        )));
+    }
+    Ok((w, h))
 }
 
 fn proto<E: std::fmt::Display>(e: E) -> Error {
@@ -263,6 +315,8 @@ fn connect_error(e: connector::ConnectorError) -> Error {
 }
 
 type Stream = ironrdp_tls::TlsStream<TcpStream>;
+/// Portapapeles activo: lo que manda el backend y el texto local que ofrece.
+type Clip = (mpsc::UnboundedReceiver<FromBackend>, LocalText);
 
 /// Fija aws-lc-rs como proveedor criptográfico de rustls del proceso. Hace falta porque otros
 /// crates del grafo activan `ring` a la vez y rustls no sabe elegir solo. Idempotente; si otro
@@ -280,7 +334,15 @@ async fn connect<A: CertAsker>(
     p: &Params,
     asker: &A,
     profile: Profile,
-) -> Result<(ConnectionResult, TokioFramed<Stream>, Duration), Error> {
+) -> Result<
+    (
+        ConnectionResult,
+        TokioFramed<Stream>,
+        Duration,
+        Option<Clip>,
+    ),
+    Error,
+> {
     init_crypto();
     let config = connector_config(p, profile)?;
     let t0 = Instant::now();
@@ -298,6 +360,19 @@ async fn connect<A: CertAsker>(
         .map_err(|e| Error::Connect(e.to_string()))?;
     let mut framed = TokioFramed::new(tcp);
     let mut connector = ClientConnector::new(config, client_addr);
+    // Canal dinámico de Display Control (cambiar la resolución sin reconectar).
+    connector.attach_static_channel(
+        DrdynvcClient::new().with_dynamic_channel(DisplayControlClient::new(|_| Ok(Vec::new()))),
+    );
+    let clip = p.clipboard.then(|| {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let local = LocalText::default();
+        connector.attach_static_channel(Cliprdr::new(Box::new(clip::Backend::new(
+            tx,
+            local.clone(),
+        ))));
+        (rx, local)
+    });
     let should_upgrade = tokio::time::timeout(
         p.connect_timeout,
         ironrdp_tokio::connect_begin(&mut framed, &mut connector),
@@ -345,7 +420,7 @@ async fn connect<A: CertAsker>(
     .map_err(|_| {
         Error::Unsupported("el servidor pidió una redirección de sesión (no soportada)".into())
     })?;
-    Ok((outcome, framed, rtt))
+    Ok((outcome, framed, rtt, clip))
 }
 
 async fn check_cert<A: CertAsker>(p: &Params, asker: &A, der: &[u8]) -> Result<(), Error> {
@@ -416,9 +491,94 @@ fn apply_input(
             })]
         }
         Input::ReleaseAll => return db.release_all().into_vec(),
-        Input::Painted { .. } | Input::Close => Vec::new(),
+        Input::Painted { .. } | Input::Resize { .. } | Input::Clipboard(_) | Input::Close => {
+            Vec::new()
+        }
     };
     db.apply(ops).into_vec()
+}
+
+async fn recv_clip(rx: &mut Option<mpsc::UnboundedReceiver<FromBackend>>) -> Option<FromBackend> {
+    match rx {
+        Some(rx) => rx.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Codifica un mensaje del portapapeles. `Ok(None)` si no hay canal o aún no está listo para eso
+/// (solo la primera lista de formatos puede ir antes; `only_ready` la exige también): un mensaje
+/// suelto de una sesión anterior se descarta en vez de cortar la sesión.
+fn clip_frame(
+    stage: &mut ActiveStage,
+    msg: ClipboardMessage,
+    only_ready: bool,
+) -> Result<Option<Vec<u8>>, Error> {
+    let Some(c) = stage.get_svc_processor_mut::<CliprdrClient>() else {
+        return Ok(None);
+    };
+    let ready = c.is_ready();
+    let out = match msg {
+        ClipboardMessage::SendInitiateCopy(f) if ready || !only_ready => c.initiate_copy(&f),
+        ClipboardMessage::SendFormatData(r) if ready => c.submit_format_data(r),
+        ClipboardMessage::SendInitiatePaste(f) if ready => c.initiate_paste(f),
+        _ => return Ok(None),
+    }
+    .map_err(proto)?;
+    stage
+        .process_svc_processor_messages(out)
+        .map(Some)
+        .map_err(proto)
+}
+
+/// Deactivation-Reactivation Sequence (MS-RDPBCGR 1.3.1.3): el servidor renegocia capacidades y
+/// pantalla con la sesión en marcha. Devuelve el tamaño nuevo del escritorio.
+async fn reactivate(
+    stage: &mut ActiveStage,
+    factory: &ConnectionActivationFactory,
+    framed: &mut TokioFramed<Stream>,
+) -> Result<(u16, u16), Error> {
+    let mut seq = factory.create();
+    let mut buf = WriteBuf::new();
+    let steps = async {
+        loop {
+            ironrdp_tokio::single_sequence_step(framed, &mut seq, &mut buf)
+                .await
+                .map_err(proto)?;
+            match seq.connection_activation_state() {
+                ConnectionActivationState::Finalized {
+                    desktop_size,
+                    share_id,
+                    enable_server_pointer,
+                    pointer_software_rendering,
+                    static_channel_chunk_size,
+                    ..
+                } => {
+                    if !stage.reactivate(
+                        seq.io_channel_id(),
+                        seq.user_channel_id(),
+                        share_id,
+                        enable_server_pointer,
+                        pointer_software_rendering,
+                        static_channel_chunk_size,
+                    ) {
+                        return Err(Error::Protocol(
+                            "tamaño de fragmento de canal no válido".into(),
+                        ));
+                    }
+                    return Ok((desktop_size.width, desktop_size.height));
+                }
+                ConnectionActivationState::Redirected { .. } => {
+                    return Err(Error::Unsupported(
+                        "el servidor pidió una redirección de sesión (no soportada)".into(),
+                    ));
+                }
+                _ => {}
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), steps)
+        .await
+        .map_err(|_| Error::Protocol("tiempo de espera agotado al cambiar la resolución".into()))?
 }
 
 /// Medidas acumuladas entre dos muestras.
@@ -444,7 +604,13 @@ pub async fn run<A: CertAsker>(
     // con el perfil que dé lo recordado o, sin eso, el intermedio; la medida solo afina el nivel
     // en caliente. Un perfil fijo o recordado se negocia tal cual.
     let profile = initial_profile(p.quality, p.last_profile, None);
-    let (conn, mut framed, connect_rtt) = connect(&p, &asker, profile).await?;
+    let (conn, mut framed, connect_rtt, clip) = connect(&p, &asker, profile).await?;
+    let factory = conn.activation_factory.clone();
+    let (mut clip_rx, clip_local) = match clip {
+        Some((rx, local)) => (Some(rx), Some(local)),
+        None => (None, None),
+    };
+    let mut dynamic = false;
     let auto = p.quality == RdpQuality::Auto;
     // En `auto` sin historial, la latencia medida corrige el nivel en caliente de partida.
     let start_level = if auto && p.last_profile.is_none() {
@@ -455,7 +621,7 @@ pub async fn run<A: CertAsker>(
     let mut gov = Governor::new(start_level);
     let mut tuning: Tuning = start_level.tuning();
 
-    let (w, h) = (conn.desktop_size.width, conn.desktop_size.height);
+    let (w, h) = checked_size(conn.desktop_size.width, conn.desktop_size.height)?;
     if !emit(Event::Connected {
         width: w,
         height: h,
@@ -498,6 +664,7 @@ pub async fn run<A: CertAsker>(
                 win.bytes += payload.len() as u64;
                 let t = Instant::now();
                 let mut gu: Vec<InclusiveRectangle> = Vec::new();
+                let mut deactivated = false;
                 let outs = stage
                     .process(&mut image, action, &payload, framed.last_read_at())
                     .map_err(proto)?;
@@ -511,12 +678,26 @@ pub async fn run<A: CertAsker>(
                         ActiveStageOutput::GraphicsUpdate(r) => {
                             gu.push(r);
                         }
-                        ActiveStageOutput::DeactivateAll => {
-                            return Err(Error::Unsupported(
-                                "el servidor pidió renegociar la pantalla (cambio de resolución), aún no soportado; reconecta".into(),
-                            ));
-                        }
+                        ActiveStageOutput::DeactivateAll => deactivated = true,
                         _ => {}
+                    }
+                }
+                if deactivated {
+                    // Cambio de resolución del servidor (lo pidió el cliente o no): se renegocia la
+                    // activación sin cortar la sesión y el lienzo pasa al tamaño nuevo.
+                    let (nw, nh) = reactivate(&mut stage, &factory, &mut framed).await?;
+                    let (nw, nh) = checked_size(nw, nh)?;
+                    image = DecodedImage::new(PixelFormat::RgbA32, nw, nh);
+                    pending.clear();
+                    gu.clear();
+                    if !emit(Event::Resized { width: nw, height: nh }) {
+                        break 'main End::Closed;
+                    }
+                }
+                if !dynamic && stage.display_control_ready() == Some(true) {
+                    dynamic = true;
+                    if !emit(Event::DynamicResize(true)) {
+                        break 'main End::Closed;
                     }
                 }
                 for r in &gu {
@@ -537,6 +718,29 @@ pub async fn run<A: CertAsker>(
                 let Some(cmd) = cmd else { break End::Closed };
                 match cmd {
                     Input::Close => break 'main End::Closed,
+                    Input::Resize { width, height } => {
+                        let max_area = stage.display_control_capabilities().map(|c| c.max_monitor_area());
+                        let (w, h) = display::fit_size(width, height, max_area);
+                        if (w, h) != (image.width(), image.height())
+                            && let Some(frame) = stage.encode_resize(u32::from(w), u32::from(h), None, None)
+                        {
+                            framed.write_all(&frame.map_err(proto)?).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                        }
+                    }
+                    Input::Clipboard(text) => {
+                        if let Some(local) = &clip_local
+                            && clip::outgoing_ok(&text)
+                        {
+                            *local.lock().unwrap_or_else(|e| e.into_inner()) = Some(text);
+                            // Si el canal aún no está listo, `on_ready` lo ofrece.
+                            let offer = ClipboardMessage::SendInitiateCopy(vec![ClipboardFormat::new(
+                                ClipboardFormatId::CF_UNICODETEXT,
+                            )]);
+                            if let Some(f) = clip_frame(&mut stage, offer, true)? {
+                                framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                            }
+                        }
+                    }
                     Input::Painted { frames, avg_ms } => {
                         win.painted += frames;
                         win.paint_ms_sum += avg_ms * f64::from(frames);
@@ -563,6 +767,22 @@ pub async fn run<A: CertAsker>(
                             }
                         }
                     }
+                }
+            }
+            msg = recv_clip(&mut clip_rx) => {
+                match msg {
+                    Some(FromBackend::Msg(m)) => {
+                        if let Some(f) = clip_frame(&mut stage, m, false)? {
+                            framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                        }
+                    }
+                    Some(FromBackend::Text(t)) => {
+                        if !emit(Event::ClipboardText(t)) {
+                            break 'main End::Closed;
+                        }
+                    }
+                    // El canal se cierra con el backend (no pasa antes del final de la sesión).
+                    None => clip_rx = None,
                 }
             }
             () = tokio::time::sleep(flush_in.unwrap_or(Duration::from_secs(3600))), if flush_in.is_some() => {
@@ -638,6 +858,34 @@ mod tests {
         }
     }
 
+    #[test]
+    fn el_tamano_del_servidor_se_valida_antes_de_reservar() {
+        // Dentro.
+        assert_eq!(checked_size(1920, 1080).unwrap(), (1920, 1080));
+        assert_eq!(checked_size(200, 200).unwrap(), (200, 200));
+        assert_eq!(checked_size(7680, 4320).unwrap(), (7680, 4320));
+        // Fuera por dimensión.
+        for (w, h) in [
+            (0, 600),
+            (800, 0),
+            (199, 600),
+            (800, 199),
+            (8193, 600),
+            (800, 8193),
+        ] {
+            assert!(
+                matches!(checked_size(w, h), Err(Error::Protocol(_))),
+                "{w}x{h}"
+            );
+        }
+        // Fuera por área, con las dos dimensiones dentro de límites (8192x8192 = 67 Mpx).
+        assert!(matches!(checked_size(8192, 8192), Err(Error::Protocol(_))));
+        assert!(matches!(
+            checked_size(u16::MAX, u16::MAX),
+            Err(Error::Protocol(_))
+        ));
+    }
+
     #[tokio::test]
     async fn certificado_cambiado_aceptado_no_se_guarda() {
         let d = tempfile::tempdir().unwrap();
@@ -652,6 +900,7 @@ mod tests {
             last_profile: None,
             known_hosts: d.path().join("known_rdp_hosts"),
             connect_timeout: Duration::from_secs(1),
+            clipboard: true,
         };
         let guardar = Guardar;
         check_cert(&p, &guardar, b"cert-a").await.unwrap();

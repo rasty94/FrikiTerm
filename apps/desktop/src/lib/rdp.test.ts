@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { paintBatch, parseBatch, statsLabel, toRemote, wheelUnits } from "./rdp";
+import { RDP_CLIP_MAX_BYTES, batchResize, clipboardToSend, paintBatch, parseBatch, resizeDebouncer, statsLabel, toRemote, wheelUnits } from "./rdp";
 
 /** Lote como el que escribe `friki-rdp::rects::encode_batch`. */
 function batch(rects: { x: number; y: number; w: number; h: number; px: number[] }[]): ArrayBuffer {
@@ -73,5 +73,70 @@ describe("statsLabel", () => {
   });
   it("auto: muestra el nivel actual si difiere de lo negociado", () => {
     expect(statsLabel({ negotiated: "medium", level: "low", auto: true, fps: 9, rttMs: null, kbps: 2400 })).toBe("auto · medium (ahora low) · 9 fps · — · 2.4 Mb/s");
+  });
+});
+
+describe("batchResize", () => {
+  it("reconoce el mensaje de tamaño y no confunde un lote", () => {
+    // Lo que escribe `rects::encode_resize(1280, 720)`.
+    expect(batchResize(new Uint8Array([0xff, 0xff, 0x00, 0x05, 0xd0, 0x02]).buffer)).toEqual({ width: 1280, height: 720 });
+    expect(batchResize(batch([{ x: 0, y: 0, w: 1, h: 1, px: [1, 2, 3, 255] }]))).toBeNull();
+    expect(batchResize(new ArrayBuffer(2))).toBeNull();
+  });
+});
+
+describe("resizeDebouncer", () => {
+  function harness() {
+    vi.useFakeTimers();
+    const sent: { width: number; height: number }[] = [];
+    const d = resizeDebouncer((s) => sent.push(s), 400);
+    return { sent, d };
+  }
+  it("solo envía el último tamaño tras el silencio", () => {
+    const { sent, d } = harness();
+    d.request({ width: 900, height: 600 });
+    vi.advanceTimersByTime(300);
+    d.request({ width: 1000.7, height: 650 });
+    vi.advanceTimersByTime(399);
+    expect(sent).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(sent).toEqual([{ width: 1000, height: 650 }]);
+    vi.useRealTimers();
+  });
+  it("no pide lo que ya tiene el escritorio ni lo ya pedido", () => {
+    const { sent, d } = harness();
+    d.setKnown({ width: 800, height: 600 });
+    d.request({ width: 800, height: 600 });
+    vi.advanceTimersByTime(500);
+    expect(sent).toEqual([]);
+    d.request({ width: 1024, height: 768 });
+    vi.advanceTimersByTime(500);
+    d.request({ width: 1024, height: 768 });
+    vi.advanceTimersByTime(500);
+    expect(sent).toEqual([{ width: 1024, height: 768 }]);
+    vi.useRealTimers();
+  });
+  it("cancel descarta el envío pendiente y un tamaño nulo no se envía", () => {
+    const { sent, d } = harness();
+    d.request({ width: 1024, height: 768 });
+    d.cancel();
+    d.request({ width: 0, height: 0 });
+    vi.advanceTimersByTime(1000);
+    expect(sent).toEqual([]);
+    vi.useRealTimers();
+  });
+});
+
+describe("clipboardToSend", () => {
+  it("ofrece el texto nuevo, no el vacío ni el repetido", () => {
+    expect(clipboardToSend("hola", null)).toEqual({ send: true });
+    expect(clipboardToSend("", null)).toEqual({ send: false, tooBig: false });
+    expect(clipboardToSend("hola", "hola")).toEqual({ send: false, tooBig: false });
+  });
+  it("aplica la cota en bytes UTF-8, no en caracteres", () => {
+    expect(clipboardToSend("a".repeat(RDP_CLIP_MAX_BYTES), null)).toEqual({ send: true });
+    expect(clipboardToSend("a".repeat(RDP_CLIP_MAX_BYTES + 1), null)).toEqual({ send: false, tooBig: true });
+    // 'ñ' ocupa 2 bytes: medio millón y un carácter pasan de 1 MiB.
+    expect(clipboardToSend("ñ".repeat(RDP_CLIP_MAX_BYTES / 2 + 1), null)).toEqual({ send: false, tooBig: true });
   });
 });
