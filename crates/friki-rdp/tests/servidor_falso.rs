@@ -106,6 +106,7 @@ impl RdpServerDisplay for Handler {
 
 /// Servidor con NLA en un puerto libre. Devuelve la dirección, las teclas recibidas y la tarea.
 fn start_server(dir: &std::path::Path) -> Server {
+    friki_rdp::init_crypto();
     let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
     let (cert_path, key_path) = (dir.join("cert.pem"), dir.join("key.pem"));
     std::fs::write(&cert_path, cert.cert.pem()).unwrap();

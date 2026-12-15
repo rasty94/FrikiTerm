@@ -1873,6 +1873,7 @@ dependencies = [
  "ironrdp-tls",
  "ironrdp-tokio",
  "rcgen",
+ "rustls",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

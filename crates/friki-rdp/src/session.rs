@@ -264,6 +264,16 @@ fn connect_error(e: connector::ConnectorError) -> Error {
 
 type Stream = ironrdp_tls::TlsStream<TcpStream>;
 
+/// Fija aws-lc-rs como proveedor criptográfico de rustls del proceso. Hace falta porque otros
+/// crates del grafo activan `ring` a la vez y rustls no sabe elegir solo. Idempotente; si otro
+/// código ya fijó uno, se respeta.
+pub fn init_crypto() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    });
+}
+
 /// Conecta, comprueba el certificado y autentica por NLA. Devuelve también la latencia de la
 /// conexión TCP (primera medida de RTT).
 async fn connect<A: CertAsker>(
@@ -271,6 +281,7 @@ async fn connect<A: CertAsker>(
     asker: &A,
     profile: Profile,
 ) -> Result<(ConnectionResult, TokioFramed<Stream>, Duration), Error> {
+    init_crypto();
     let config = connector_config(p, profile)?;
     let t0 = Instant::now();
     let tcp = tokio::time::timeout(

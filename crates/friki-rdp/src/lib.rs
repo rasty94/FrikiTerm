@@ -12,4 +12,6 @@ pub mod rects;
 pub mod session;
 pub mod trust;
 
-pub use session::{CertAsker, CertDecision, End, Error, Event, Input, Params, Stats, run};
+pub use session::{
+    CertAsker, CertDecision, End, Error, Event, Input, Params, Stats, init_crypto, run,
+};
