@@ -65,7 +65,10 @@ fn is_encrypted(private: &Path) -> bool {
 
 /// Datos públicos de un `.pub`; `None` si no es una clave pública OpenSSH.
 fn key_info(pub_path: &Path) -> Option<KeyInfo> {
-    if !fs::metadata(pub_path).is_ok_and(|m| m.len() <= MAX_KEY_FILE) {
+    // `<clave>-cert.pub` es el certificado de una clave, no una clave más.
+    if pub_path.to_str()?.ends_with("-cert.pub")
+        || !fs::metadata(pub_path).is_ok_and(|m| m.len() <= MAX_KEY_FILE)
+    {
         return None;
     }
     let text = fs::read_to_string(pub_path).ok()?;
@@ -688,6 +691,8 @@ mod tests {
         // Un .pub inválido y un fichero sin .pub no aparecen.
         fs::write(dir.join("basura.pub"), "no es una clave\n").unwrap();
         fs::write(dir.join("solo_priv"), "x").unwrap();
+        // Un certificado (`-cert.pub`) tampoco es una clave suelta.
+        fs::copy(dir.join("id_test.pub"), dir.join("id_test-cert.pub")).unwrap();
         let list = scan(std::slice::from_ref(&dir));
         let names: Vec<_> = list
             .iter()

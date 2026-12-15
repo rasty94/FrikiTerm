@@ -83,7 +83,8 @@ enum Prompt {
 
 ### Llavero y snippets
 
-- `keys_list() -> Vec<KeyInfo { path, algorithm, comment, fingerprint, encrypted }>`: recorre los `*.pub` de `~/.ssh` y de `config_dir/keys`, solo datos públicos.
+- `keys_list() -> Vec<KeyInfo { path, algorithm, comment, fingerprint, encrypted }>`: recorre los `*.pub` de `~/.ssh` y de `config_dir/keys`, solo datos públicos. Los `*-cert.pub` (certificados de usuario) no se listan como claves.
+- Certificados de usuario OpenSSH: junto a cada clave de `identity_files` se busca `<clave>-cert.pub` y, si es de esa clave, se ofrece antes que la clave sola (como OpenSSH). `certificate_files` (o `CertificateFile` al importar `ssh_config`) añade otros; se asocian por la clave pública. Los certificados cargados en el agente también se ofrecen. Los de RSA no se han probado.
 - `key_generate(name, comment, passphrase: Option<Zeroizing<String>>) -> KeyInfo` (Ed25519 en `keys_dir`).
 - `key_import() -> Option<KeyInfo>`: diálogo en Rust; copia con permisos 0600.
 - `key_install(conn, key_path) -> bool`: `key_path` tiene que ser uno de los que devuelve `keys_list`.

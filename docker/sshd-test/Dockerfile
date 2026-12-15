@@ -9,8 +9,10 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends openssh-server lrzsz \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --shell /bin/sh friki \
+  && useradd --create-home --shell /bin/sh frikicert \
  && install -d -m 700 -o friki -g friki /home/friki/.ssh \
- && install -d -m 755 /run/sshd /etc/friki-sshd/keys
+ && install -d -m 755 /run/sshd /etc/friki-sshd/keys \
+  && touch /etc/friki-sshd/user_ca.pub
 
 COPY sshd_config.modern /etc/friki-sshd/modern.conf
 COPY sshd_config.legacy /etc/friki-sshd/legacy.conf
