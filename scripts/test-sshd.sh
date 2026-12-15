@@ -80,6 +80,8 @@ up() {
     log "arrancando $NAME y $NAME_NOSTRICT"
     docker run -d --init --name "$NAME" \
         -p 127.0.0.1:2222:2222 -p 127.0.0.1:2223:2223 \
+        -p 127.0.0.1:2230:2230 -p 127.0.0.1:2231:2231 -p 127.0.0.1:2232:2232 \
+        -p 127.0.0.1:2233:2233 -p 127.0.0.1:2234:2234 \
         "$IMAGE" >/dev/null
     docker run -d --init --name "$NAME_NOSTRICT" \
         -p 127.0.0.1:2225:2225 \
@@ -121,6 +123,7 @@ up() {
     printf 'export FRIKI_TEST_HOST=127.0.0.1\n'
     printf 'export FRIKI_TEST_PORT=2222\n'
     printf 'export FRIKI_TEST_LEGACY_PORT=2223\n'
+    printf 'export FRIKI_TEST_WEAK_BASE=2230\n'
     printf 'export FRIKI_TEST_NOSTRICT_PORT=2225\n'
     printf 'export FRIKI_TEST_JUMP_TARGET=127.0.0.1:2224\n'
     printf 'export FRIKI_TEST_USER=friki\n'
