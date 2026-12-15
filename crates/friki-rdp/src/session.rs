@@ -2,6 +2,7 @@
 //! entrada del usuario y envía a la interfaz (por `emit`) solo los rectángulos que cambian.
 
 use std::future::Future;
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -138,6 +139,66 @@ pub struct Stats {
     pub fps: u32,
     pub rtt_ms: Option<u32>,
     pub kbps: u32,
+    /// Fotogramas enviados que la interfaz aún no ha confirmado.
+    pub lag_frames: u32,
+    /// Ocupación del pintado, en %: coste por fotograma × fotogramas por segundo.
+    pub busy_pct: u32,
+}
+
+/// Registro de las medidas del regulador para calibrarlo con redes reales: una línea CSV por
+/// segundo, solo números y el nombre del perfil. Se activa con `FRIKI_RDP_STATS=<fichero>`; sin
+/// la variable no hace nada. No guarda host, usuario, pantalla ni portapapeles.
+struct StatsLog {
+    file: std::fs::File,
+    started: Instant,
+}
+
+impl StatsLog {
+    const ENV: &'static str = "FRIKI_RDP_STATS";
+    const HEADER: &'static str = "t_s,rtt_ms,kbps,fps,lag_frames,busy_pct,negociado,nivel,auto";
+
+    fn from_env() -> Option<Self> {
+        let path = std::env::var_os(Self::ENV).filter(|p| !p.is_empty())?;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .ok()?;
+        let empty = file.metadata().map(|m| m.len() == 0).unwrap_or(false);
+        // Una sesión nueva en un fichero con datos se separa con una línea de comentario.
+        let _ = writeln!(
+            file,
+            "{}",
+            if empty {
+                Self::HEADER
+            } else {
+                "# sesion nueva"
+            }
+        );
+        Some(Self {
+            file,
+            started: Instant::now(),
+        })
+    }
+
+    fn write(&mut self, s: &Stats) {
+        let t = self.started.elapsed().as_secs();
+        let _ = writeln!(self.file, "{}", stats_line(t, s));
+    }
+}
+
+fn stats_line(t_s: u64, s: &Stats) -> String {
+    format!(
+        "{t_s},{},{},{},{},{},{},{},{}",
+        s.rtt_ms.map_or(String::new(), |v| v.to_string()),
+        s.kbps,
+        s.fps,
+        s.lag_frames,
+        s.busy_pct,
+        s.negotiated,
+        s.level,
+        u8::from(s.auto),
+    )
 }
 
 #[derive(Debug)]
@@ -653,6 +714,7 @@ pub async fn run<A: CertAsker>(
     let (mut sent_total, mut painted_total) = (0u64, 0u64);
     let mut rtt_ms: Option<f64> = Some(connect_rtt.as_secs_f64() * 1000.0);
     let mut probe: Option<Instant> = None;
+    let mut stats_log = StatsLog::from_env();
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut tick_at = Instant::now();
@@ -837,7 +899,12 @@ pub async fn run<A: CertAsker>(
                     fps: m.fps_out.round() as u32,
                     rtt_ms: rtt_ms.map(|v| v.round() as u32),
                     kbps: (m.bytes_per_sec * 8.0 / 1000.0).round() as u32,
+                    lag_frames: m.lag_frames,
+                    busy_pct: (m.busy() * 100.0).round() as u32,
                 };
+                if let Some(log) = stats_log.as_mut() {
+                    log.write(&stats);
+                }
                 win = Window::default();
                 if !emit(Event::Stats(stats)) {
                     break 'main End::Closed;
@@ -920,5 +987,24 @@ mod tests {
         check_cert(&p, &guardar, b"cert-b").await.unwrap();
         let estado = trust::check(&p.known_hosts, "win", 3389, b"cert-b").unwrap();
         assert!(matches!(estado, CertTrust::Changed { .. }), "{estado:?}");
+    }
+
+    #[test]
+    fn la_linea_del_registro_de_medidas_solo_lleva_numeros_y_perfiles() {
+        let s = Stats {
+            negotiated: "medium",
+            level: "low",
+            auto: true,
+            fps: 9,
+            rtt_ms: Some(83),
+            kbps: 300,
+            lag_frames: 1,
+            busy_pct: 2,
+        };
+        assert_eq!(stats_line(12, &s), "12,83,300,9,1,2,medium,low,1");
+        assert_eq!(
+            stats_line(0, &Stats { rtt_ms: None, ..s }),
+            "0,,300,9,1,2,medium,low,1"
+        );
     }
 }
