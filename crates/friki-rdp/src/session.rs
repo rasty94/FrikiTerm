@@ -175,6 +175,26 @@ pub enum End {
     Server(String),
 }
 
+/// Área máxima del escritorio que se acepta del servidor: 8K UHD (7680x4320, unos 130 MiB de
+/// framebuffer RGBA). El tamaño lo decide el servidor, y sin cota un valor de 65535x65535
+/// reservaría ~17 GB.
+const MAX_AREA: u32 = 8192 * 4320;
+
+/// Valida el tamaño que anuncia el servidor ANTES de reservar la imagen: cada dimensión dentro de
+/// los límites de Display Control y el área bajo `MAX_AREA`.
+fn checked_size(w: u16, h: u16) -> Result<(u16, u16), Error> {
+    let dim = display::MIN_DIM..=display::MAX_DIM;
+    if !dim.contains(&u32::from(w))
+        || !dim.contains(&u32::from(h))
+        || u32::from(w) * u32::from(h) > MAX_AREA
+    {
+        return Err(Error::Protocol(format!(
+            "el servidor anunció un tamaño de escritorio no admitido ({w}x{h})"
+        )));
+    }
+    Ok((w, h))
+}
+
 fn proto<E: std::fmt::Display>(e: E) -> Error {
     Error::Protocol(e.to_string())
 }
@@ -601,7 +621,7 @@ pub async fn run<A: CertAsker>(
     let mut gov = Governor::new(start_level);
     let mut tuning: Tuning = start_level.tuning();
 
-    let (w, h) = (conn.desktop_size.width, conn.desktop_size.height);
+    let (w, h) = checked_size(conn.desktop_size.width, conn.desktop_size.height)?;
     if !emit(Event::Connected {
         width: w,
         height: h,
@@ -666,6 +686,7 @@ pub async fn run<A: CertAsker>(
                     // Cambio de resolución del servidor (lo pidió el cliente o no): se renegocia la
                     // activación sin cortar la sesión y el lienzo pasa al tamaño nuevo.
                     let (nw, nh) = reactivate(&mut stage, &factory, &mut framed).await?;
+                    let (nw, nh) = checked_size(nw, nh)?;
                     image = DecodedImage::new(PixelFormat::RgbA32, nw, nh);
                     pending.clear();
                     gu.clear();
@@ -835,6 +856,34 @@ mod tests {
         async fn ask(&self, _: CertTrust, _: &str, _: u16) -> CertDecision {
             CertDecision::AcceptAndSave
         }
+    }
+
+    #[test]
+    fn el_tamano_del_servidor_se_valida_antes_de_reservar() {
+        // Dentro.
+        assert_eq!(checked_size(1920, 1080).unwrap(), (1920, 1080));
+        assert_eq!(checked_size(200, 200).unwrap(), (200, 200));
+        assert_eq!(checked_size(7680, 4320).unwrap(), (7680, 4320));
+        // Fuera por dimensión.
+        for (w, h) in [
+            (0, 600),
+            (800, 0),
+            (199, 600),
+            (800, 199),
+            (8193, 600),
+            (800, 8193),
+        ] {
+            assert!(
+                matches!(checked_size(w, h), Err(Error::Protocol(_))),
+                "{w}x{h}"
+            );
+        }
+        // Fuera por área, con las dos dimensiones dentro de límites (8192x8192 = 67 Mpx).
+        assert!(matches!(checked_size(8192, 8192), Err(Error::Protocol(_))));
+        assert!(matches!(
+            checked_size(u16::MAX, u16::MAX),
+            Err(Error::Protocol(_))
+        ));
     }
 
     #[tokio::test]
