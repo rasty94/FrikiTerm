@@ -7,10 +7,12 @@
 //! - `clip`: portapapeles de texto (CLIPRDR).
 //! - `rects`: agrupado y codificado binario de lo que cambia.
 //! - `keymap`: `KeyboardEvent.code` -> scancode.
+//! - `pointer`: cursor del servidor (imagen con identificador, por defecto, oculto).
 
 pub mod clip;
 pub mod display;
 pub mod keymap;
+pub mod pointer;
 pub mod quality;
 pub mod rects;
 pub mod session;

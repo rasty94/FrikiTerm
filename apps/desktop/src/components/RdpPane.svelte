@@ -5,6 +5,7 @@
   import { app, patchLeaf, setActiveLeaf, toast, type Leaf } from "../lib/state.svelte";
   import { NEGOTIATED_NOTE, RDP_CLIP_MAX_BYTES, batchResize, clipboardToSend, paintBatch, resizeDebouncer, statsLabel, toRemote, wheelUnits, type RdpStatsView } from "../lib/rdp";
   import { errMsg } from "../lib/session";
+  import { RemoteCursor } from "../lib/rdpCursor";
 
   let { leaf, tabId }: { leaf: Leaf; tabId: number } = $props();
 
@@ -15,6 +16,10 @@
   let remote = $state({ width: 0, height: 0 });
   let shown = $state({ width: 0, height: 0 });
   let stats = $state<RdpStatsView | null>(null);
+  const cursor = new RemoteCursor();
+  /** Cursor del servidor aplicado al canvas (se recalcula al cambiar la escala del ajuste a la ventana). */
+  let cursorCss = $state("default");
+  const applyCursor = () => (cursorCss = cursor.css(remote.width ? shown.width / remote.width : 1));
   let id: RdpId | null = null;
   let ended = $state(false);
   /** El servidor admite cambiar la resolución en caliente; si no, el lienzo se escala en el cliente. */
@@ -108,6 +113,18 @@
       case "stats":
         stats = ev;
         break;
+      case "pointerDefault":
+        cursor.setDefault();
+        applyCursor();
+        break;
+      case "pointerHidden":
+        cursor.setHidden();
+        applyCursor();
+        break;
+      case "pointerImage":
+        cursor.setImage(ev.id, ev.width, ev.height, ev.hotX, ev.hotY, ev.rgba);
+        applyCursor();
+        break;
       case "failed":
         finish({ state: "failed", text: ev.error.message });
         toast(ev.error.message);
@@ -132,12 +149,15 @@
     if (!remote.width || !stage.clientWidth || !stage.clientHeight) return;
     const k = Math.min(stage.clientWidth / remote.width, stage.clientHeight / remote.height);
     shown = { width: Math.floor(remote.width * k), height: Math.floor(remote.height * k) };
+    applyCursor();
   }
 
   async function start() {
     ended = false;
     dynamic = false;
     remote = { width: 0, height: 0 };
+    cursor.reset();
+    cursorCss = "default";
     patchLeaf(leaf, { status: { state: "connecting" } });
     if (leaf.target.kind !== "saved") {
       finish({ state: "failed", text: "RDP solo se abre desde un host guardado" });
@@ -226,7 +246,7 @@
     <canvas
       bind:this={canvas}
       class:hidden={!remote.width}
-      style="width:{shown.width}px;height:{shown.height}px"
+      style="width:{shown.width}px;height:{shown.height}px;cursor:{cursorCss}"
       tabindex="0"
       role="application"
       aria-label="Escritorio remoto de {leaf.title}"
@@ -262,7 +282,7 @@
 <style>
   .pane { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--term-bg); }
   .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  canvas { display: block; background: #000; outline: none; touch-action: none; cursor: default; }
+  canvas { display: block; background: #000; outline: none; touch-action: none; }
   canvas.hidden { display: none; }
   canvas:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
   .msg { color: var(--fg-dim); font-size: 13px; }

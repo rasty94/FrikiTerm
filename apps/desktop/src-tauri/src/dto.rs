@@ -257,6 +257,18 @@ pub enum RdpEvent {
         rtt_ms: Option<u32>,
         kbps: u32,
     },
+    /// Cursor del servidor: sin imagen (`default`, `hidden`) o con ella (`image`).
+    PointerDefault,
+    PointerHidden,
+    /// `rgba` (RGBA sin premultiplicar, base64) va solo la primera vez que se ve el `id`.
+    PointerImage {
+        id: u32,
+        width: u16,
+        height: u16,
+        hot_x: u16,
+        hot_y: u16,
+        rgba: Option<String>,
+    },
     Failed {
         error: CmdError,
     },

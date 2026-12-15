@@ -190,6 +190,29 @@ mod real {
         }
     }
 
+    fn pointer_event(p: friki_rdp::pointer::Pointer) -> RdpEvent {
+        use friki_rdp::pointer::Pointer;
+        match p {
+            Pointer::Default => RdpEvent::PointerDefault,
+            Pointer::Hidden => RdpEvent::PointerHidden,
+            Pointer::Image {
+                id,
+                width,
+                height,
+                hot_x,
+                hot_y,
+                rgba,
+            } => RdpEvent::PointerImage {
+                id,
+                width,
+                height,
+                hot_x,
+                hot_y,
+                rgba,
+            },
+        }
+    }
+
     fn failed(e: RdpError) -> RdpEvent {
         let kind = match &e {
             RdpError::Auth(_) => ErrorKind::Auth,
@@ -296,6 +319,7 @@ mod real {
                             kbps: s.kbps,
                         })
                         .is_ok(),
+                    Event::Pointer(p) => events_tx.send(pointer_event(p)).is_ok(),
                     Event::Ended { level } => {
                         *last.lock().unwrap_or_else(|e| e.into_inner()) = Some(level.as_quality());
                         true
