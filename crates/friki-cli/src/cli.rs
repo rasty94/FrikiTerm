@@ -24,6 +24,11 @@ pub enum Command {
         #[command(subcommand)]
         action: SessionsAction,
     },
+    /// Gestiona el fichero known_hosts propio.
+    KnownHosts {
+        #[command(subcommand)]
+        action: KnownHostsAction,
+    },
     /// Genera un par de claves Ed25519.
     Keygen(KeygenArgs),
     /// Mantiene redirecciones de puertos (-L/-R/-D) sin TUI hasta Ctrl+C.
@@ -253,6 +258,24 @@ pub enum SessionsAction {
         /// Sobrescribe sesiones con el mismo nombre.
         #[arg(long)]
         force: bool,
+    },
+    /// Escribe las sesiones SSH como bloques `Host` de `ssh_config` (sin secretos).
+    ExportSshConfig {
+        /// Fichero de salida; por defecto, la salida estándar.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Permite sobrescribir el fichero de salida si ya existe (p. ej. `~/.ssh/config`).
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum KnownHostsAction {
+    /// Añade las entradas de un known_hosts de OpenSSH sin duplicar las existentes.
+    Import {
+        /// Por defecto `~/.ssh/known_hosts`.
+        path: Option<PathBuf>,
     },
 }
 

@@ -251,6 +251,80 @@ impl KnownHosts {
     }
 }
 
+/// Resultado de [`import_file`].
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ImportReport {
+    pub added: usize,
+    pub duplicates: usize,
+    /// Líneas rechazadas (`@cert-authority`, ilegibles) con su número de línea.
+    pub warnings: Vec<String>,
+}
+
+/// Línea en forma canónica (`[marcador] hosts alg base64`, sin comentario final) si
+/// es una entrada legible; sirve para detectar duplicados sin tocar los hosts
+/// (los hasheados `|1|…` se conservan tal cual).
+fn canonical(line: &str) -> Option<String> {
+    Entry::parse(line)?;
+    Some(
+        line.split_whitespace()
+            .take(if line.trim_start().starts_with('@') {
+                4
+            } else {
+                3
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
+/// Añade a `dst` (el known_hosts propio) las entradas de `src` (p. ej. el de OpenSSH)
+/// que aún no estén, conservando hosts hasheados y `@revoked`. `@cert-authority` y
+/// las líneas ilegibles no se importan y se avisan. Con bloqueo y escritura atómica.
+pub fn import_file(dst: &Path, src: &Path) -> Result<ImportReport> {
+    let incoming = std::fs::read(src)?;
+    let incoming = String::from_utf8_lossy(&incoming);
+    let mut report = ImportReport::default();
+    crate::fsutil::with_lock(dst, || {
+        let mut text = read_lossy(dst)?;
+        let mut known: std::collections::HashSet<String> =
+            text.lines().filter_map(canonical).collect();
+        let mut nuevo = String::new();
+        for (n, line) in incoming.lines().enumerate() {
+            let l = line.trim();
+            if l.is_empty() || l.starts_with('#') {
+                continue;
+            }
+            if l.starts_with("@cert-authority") {
+                report.warnings.push(format!(
+                    "línea {}: @cert-authority no se importa (no soportado)",
+                    n + 1
+                ));
+            } else if let Some(c) = canonical(l) {
+                if known.insert(c.clone()) {
+                    nuevo.push_str(&c);
+                    nuevo.push('\n');
+                    report.added += 1;
+                } else {
+                    report.duplicates += 1;
+                }
+            } else {
+                report
+                    .warnings
+                    .push(format!("línea {}: ilegible, omitida", n + 1));
+            }
+        }
+        if report.added > 0 {
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push('\n');
+            }
+            text.push_str(&nuevo);
+            crate::fsutil::write_atomic(dst, text.as_bytes())?;
+        }
+        Ok(())
+    })?;
+    Ok(report)
+}
+
 /// Rechaza lo que rompería la línea o se interpretaría como patrón/marcador.
 fn valid_host(host: &str) -> bool {
     !host.is_empty()
@@ -473,5 +547,34 @@ mod tests {
         kh.add("b", 22, &key(K2)).unwrap();
         let text = std::fs::read_to_string(d.path().join("known_hosts")).unwrap();
         assert_eq!(text, format!("a ssh-ed25519 {K1}\nb ssh-ed25519 {K2}\n"));
+    }
+
+    #[test]
+    fn import_file_sin_duplicados_y_conserva_hasheados() {
+        let d = tempfile::tempdir().unwrap();
+        let (src, dst) = (d.path().join("ssh_kh"), d.path().join("kh"));
+        std::fs::write(
+            &src,
+            format!(
+                "# nota\nexample.com ssh-ed25519 {K1} comentario\n{HASHED} ssh-ed25519 {K1}\n@revoked bad.test ssh-ed25519 {K2}\n@cert-authority *.x ssh-ed25519 {K2}\nmal formada\n"
+            ),
+        )
+        .unwrap();
+        std::fs::write(&dst, format!("example.com ssh-ed25519 {K1}")).unwrap();
+        let r = import_file(&dst, &src).unwrap();
+        assert_eq!(
+            (r.added, r.duplicates, r.warnings.len()),
+            (2, 1, 2),
+            "{r:?}"
+        );
+        let text = std::fs::read_to_string(&dst).unwrap();
+        assert!(text.contains(&format!("{HASHED} ssh-ed25519 {K1}\n")));
+        assert!(!text.contains("cert-authority") && !text.contains("comentario"));
+        // Segunda pasada: nada nuevo, y el resultado sigue siendo legible.
+        let r2 = import_file(&dst, &src).unwrap();
+        assert_eq!((r2.added, r2.duplicates), (0, 3));
+        let kh = KnownHosts::load(&dst).unwrap();
+        assert_eq!(kh.check("example.com", 22, &key(K1)), HostKeyStatus::Known);
+        assert_eq!(kh.check("bad.test", 22, &key(K2)), HostKeyStatus::Revoked);
     }
 }
