@@ -300,7 +300,9 @@ pub mod android {
         // Cuenta y llamada bajo el mismo cerrojo: el último en llamar deja el estado real.
         let _g = KEEP_ALIVE.lock().unwrap_or_else(|e| e.into_inner());
         let count = count();
-        if let Err(e) = h.0.run_mobile_plugin::<serde_json::Value>("keepAlive", KeepAliveArgs { count }) {
+        if let Err(e) =
+            h.0.run_mobile_plugin::<serde_json::Value>("keepAlive", KeepAliveArgs { count })
+        {
             eprintln!("servicio en primer plano ({count} sesiones): {e}");
         }
     }
