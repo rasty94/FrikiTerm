@@ -25,6 +25,20 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "sin mantenimiento; zbus de tauri-plugin-opener solo en Linux, y el plugin solo se compila para Android (revisión 2027-05-25)" },
     { id = "RUSTSEC-2026-0371", reason = "sin mantenimiento; zbus de tauri-plugin-opener solo en Linux, y el plugin solo se compila para Android (revisión 2027-05-25)" },
     { id = "RUSTSEC-2026-0372", reason = "sin mantenimiento; zbus de tauri-plugin-opener solo en Linux, y el plugin solo se compila para Android (revisión 2027-05-25)" },
+    # friki-rdp (ironrdp -> sspi): pin-utils y atomic-polyfill sin mantenimiento, no son vulnerabilidades.
+    { id = "RUSTSEC-2026-0441", reason = "sin mantenimiento; transitiva de sspi (ironrdp, friki-rdp); revisar al subir ironrdp (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2023-0089", reason = "sin mantenimiento; transitiva de sspi (ironrdp, friki-rdp); revisar al subir ironrdp (revisión 2027-05-25)" },
+    # heapless 0.7 (RUSTSEC-2026-0574..0582, estructuras que no usamos) vía sspi -> winscard -> iso7816
+    # (tarjetas inteligentes, sin uso: friki-rdp solo autentica con NTLM). Sin parche en 0.7.
+    { id = "RUSTSEC-2026-0574", reason = "heapless 0.7 vía sspi/winscard/iso7816 (smartcard, sin uso); revisar al subir ironrdp (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0575", reason = "heapless 0.7 vía sspi/winscard/iso7816 (smartcard, sin uso); revisar al subir ironrdp (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0576", reason = "heapless 0.7 vía sspi/winscard/iso7816 (smartcard, sin uso); revisar al subir ironrdp (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0577", reason = "heapless 0.7 vía sspi/winscard/iso7816 (smartcard, sin uso); revisar al subir ironrdp (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0578", reason = "heapless 0.7 vía sspi/winscard/iso7816 (smartcard, sin uso); revisar al subir ironrdp (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0579", reason = "heapless 0.7 vía sspi/winscard/iso7816 (smartcard, sin uso); revisar al subir ironrdp (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0580", reason = "heapless 0.7 vía sspi/winscard/iso7816 (smartcard, sin uso); revisar al subir ironrdp (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0581", reason = "heapless 0.7 vía sspi/winscard/iso7816 (smartcard, sin uso); revisar al subir ironrdp (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0582", reason = "heapless 0.7 vía sspi/winscard/iso7816 (smartcard, sin uso); revisar al subir ironrdp (revisión 2027-05-25)" },
 ]
 
 [licenses]

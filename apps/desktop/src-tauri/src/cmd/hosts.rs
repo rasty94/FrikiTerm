@@ -94,7 +94,7 @@ pub fn validate(h: &SessionConfig) -> Result<(), CmdError> {
     }
     let red = matches!(
         h.protocol,
-        Protocol::Ssh | Protocol::Telnet | Protocol::TelnetTls | Protocol::Raw
+        Protocol::Ssh | Protocol::Telnet | Protocol::TelnetTls | Protocol::Raw | Protocol::Rdp
     );
     if red && h.host.trim().is_empty() {
         return Err(CmdError::invalid("falta el host"));

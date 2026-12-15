@@ -94,6 +94,27 @@ pub struct SessionConfig {
     /// Barra de botones que muestra Desktop al abrir esta sesión (por nombre; la TUI la ignora).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub button_bar: Option<String>,
+    /// Solo con `Protocol::Rdp`: perfil de rendimiento (`auto` por defecto).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub rdp_quality: RdpQuality,
+    /// Último perfil negociado en `auto` para este host (lo recuerda la app; no se edita a mano).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rdp_last_profile: Option<RdpQuality>,
+}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+/// Perfil de rendimiento de una sesión RDP. `Auto` mide en vivo y ajusta; el resto son fijos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RdpQuality {
+    #[default]
+    Auto,
+    Low,
+    Medium,
+    High,
 }
 
 /// Vincula una sesión con una entrada de `otp.toml`.
@@ -124,6 +145,8 @@ pub enum Protocol {
     Tn3270,
     Serial,
     LocalShell,
+    /// Escritorio remoto de Windows (RDP con NLA); lo conduce `friki-rdp`.
+    Rdp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -231,6 +254,8 @@ impl Default for SessionConfig {
             gssapi_delegate: false,
             otp: None,
             button_bar: None,
+            rdp_quality: RdpQuality::Auto,
+            rdp_last_profile: None,
         }
     }
 }
@@ -1075,6 +1100,21 @@ mod tests {
         )
         .unwrap();
         assert!(load_sessions(d.path()).is_err());
+    }
+
+    #[test]
+    fn rdp_fields_are_optional_and_roundtrip() {
+        let old: SessionConfig = toml::from_str("name = \"a\"\nhost = \"h\"\n").unwrap();
+        assert_eq!(old.rdp_quality, RdpQuality::Auto);
+        assert!(!toml::to_string_pretty(&old).unwrap().contains("rdp"));
+        let s: SessionConfig =
+            toml::from_str("name = \"a\"\nprotocol = \"rdp\"\nrdp_quality = \"low\"\n").unwrap();
+        assert_eq!(
+            (s.protocol, s.rdp_quality),
+            (Protocol::Rdp, RdpQuality::Low)
+        );
+        let back: SessionConfig = toml::from_str(&toml::to_string_pretty(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
     }
 
     #[test]

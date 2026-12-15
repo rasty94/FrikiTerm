@@ -48,6 +48,9 @@ const COMMANDS: &[&str] = &[
     "term_log_start",
     "term_log_stop",
     "reveal_path",
+    "rdp_open",
+    "rdp_input",
+    "rdp_close",
 ];
 
 fn main() {

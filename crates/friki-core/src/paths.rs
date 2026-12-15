@@ -40,6 +40,11 @@ pub fn known_hosts_file() -> PathBuf {
     config_dir().join("known_hosts")
 }
 
+/// Huellas de los certificados TLS de servidores RDP (mismo formato que `known_hosts`).
+pub fn known_rdp_hosts_file() -> PathBuf {
+    config_dir().join("known_rdp_hosts")
+}
+
 pub fn logs_dir() -> PathBuf {
     config_dir().join("logs")
 }

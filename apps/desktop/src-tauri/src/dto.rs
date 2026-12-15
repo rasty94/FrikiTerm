@@ -9,6 +9,7 @@ use crate::error::{CmdError, ErrorKind};
 
 pub type TermId = u64;
 pub type ConnId = u64;
+pub type RdpId = u64;
 pub type SftpId = u64;
 pub type PromptId = u64;
 pub type JobId = u64;
@@ -217,6 +218,71 @@ pub enum TermEvent {
     Closed,
     Lost {
         reason: Option<String>,
+    },
+}
+
+// ---- RDP ----
+
+/// Eventos de una sesión RDP (los rectángulos van aparte, por el canal binario).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum RdpEvent {
+    Connected {
+        width: u16,
+        height: u16,
+        /// Perfil negociado (`low`, `medium`, `high`): no cambia hasta reconectar.
+        negotiated: String,
+    },
+    /// Medidas por segundo: `level` es el nivel en caliente (fps y agrupado), que en `auto` varía.
+    Stats {
+        negotiated: String,
+        level: String,
+        auto: bool,
+        fps: u32,
+        rtt_ms: Option<u32>,
+        kbps: u32,
+    },
+    Failed {
+        error: CmdError,
+    },
+    Closed {
+        reason: Option<String>,
+    },
+}
+
+/// Entrada de la vista RDP hacia el backend.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum RdpInput {
+    Key {
+        code: String,
+        down: bool,
+    },
+    MouseMove {
+        x: u16,
+        y: u16,
+    },
+    Button {
+        button: u8,
+        down: bool,
+    },
+    Wheel {
+        vertical: bool,
+        delta: i16,
+    },
+    ReleaseAll,
+    /// La vista ha pintado `frames` fotogramas más, con `avg_ms` de media por fotograma.
+    Painted {
+        frames: u32,
+        avg_ms: f64,
     },
 }
 

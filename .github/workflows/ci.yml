@@ -173,5 +173,6 @@ jobs:
       - name: Instalar toolchain 1.89.0
         run: rustup toolchain install 1.89.0 --profile minimal
 
+      # friki-rdp declara rust-version 1.94 (lo exige ironrdp): queda fuera de la MSRV del resto.
       - name: Compilar con la MSRV (rust-version del Cargo.toml raíz)
-        run: cargo +1.89.0 build --workspace
+        run: cargo +1.89.0 build --workspace --exclude friki-rdp

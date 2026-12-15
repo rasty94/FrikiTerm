@@ -17,6 +17,7 @@ pub fn tag(p: Protocol) -> &'static str {
         Protocol::Tn3270 => "tn3270",
         Protocol::Serial => "serie",
         Protocol::LocalShell => "local",
+        Protocol::Rdp => "rdp",
     }
 }
 
@@ -24,6 +25,7 @@ pub fn tag(p: Protocol) -> &'static str {
 pub fn label(s: &SessionConfig) -> String {
     match s.protocol {
         Protocol::Ssh => format!("{}:{}", s.host, s.port),
+        Protocol::Rdp => format!("rdp {}:{}", s.host, s.port),
         Protocol::Telnet | Protocol::TelnetTls | Protocol::Raw | Protocol::Tn3270 => {
             format!("{} {}:{}", tag(s.protocol), s.host, s.port)
         }

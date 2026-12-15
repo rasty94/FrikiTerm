@@ -14,6 +14,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # Espacio de trabajo propio: el CI raíz (--workspace) no necesita webkit2gtk.
 [workspace]
 
+# `rdp`: Escritorio remoto de Windows (friki-rdp). En Android no se compila (`unsupported`).
+[features]
+default = ["rdp"]
+rdp = ["dep:friki-rdp"]
+
 [dependencies]
 friki-core = { path = "../../../crates/friki-core" }
 friki-ssh = { path = "../../../crates/friki-ssh" }
@@ -46,6 +51,9 @@ tauri-build = { version = "2", features = [] }
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+friki-rdp = { path = "../../../crates/friki-rdp", optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 tauri-plugin-fs = "2.5.2"

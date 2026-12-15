@@ -43,6 +43,12 @@ pub struct TermHandle {
     pub host: String,
 }
 
+/// Sesión RDP: el backend posee la conexión y la tarea; esto solo envía la entrada.
+pub struct RdpHandle {
+    #[cfg(all(feature = "rdp", not(target_os = "android")))]
+    pub tx: mpsc::UnboundedSender<friki_rdp::Input>,
+}
+
 /// Conexión SSH compartida por terminal, SFTP y redirecciones.
 pub struct ConnHandle {
     pub conn: Arc<Connection>,
@@ -201,6 +207,7 @@ impl Drop for PromptSlot<'_> {
 pub struct AppState {
     pub terms: Arc<Registry<TermHandle>>,
     pub conns: Arc<Registry<ConnHandle>>,
+    pub rdps: Arc<Registry<RdpHandle>>,
     pub sftps: Arc<Registry<SftpHandle>>,
     /// Una cola por (sftp, raíz local).
     pub queues: Arc<Mutex<HashMap<(SftpId, String), QueueHandle>>>,

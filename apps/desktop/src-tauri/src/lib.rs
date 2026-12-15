@@ -8,7 +8,7 @@ mod error;
 mod integration;
 mod state;
 
-use cmd::{fwd, hosts, keys, meta, otp, serial, settings, sftp, term};
+use cmd::{fwd, hosts, keys, meta, otp, rdp, serial, settings, sftp, term};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -81,6 +81,9 @@ pub fn run() {
             term::term_log_start,
             term::term_log_stop,
             term::reveal_path,
+            rdp::rdp_open,
+            rdp::rdp_input,
+            rdp::rdp_close,
         ])
         .run(tauri::generate_context!())
         .expect("error al arrancar FrikiTerm");

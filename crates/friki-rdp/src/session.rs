@@ -1,0 +1,623 @@
+//! Conexión y bucle de una sesión RDP. Una sola tarea posee el flujo: lee del servidor, atiende la
+//! entrada del usuario y envía a la interfaz (por `emit`) solo los rectángulos que cambian.
+
+use std::future::Future;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use friki_core::config::RdpQuality;
+use ironrdp::connector::{self, ClientConnector, ConnectionResult, Credentials, ServerName};
+use ironrdp::graphics::image_processing::PixelFormat;
+use ironrdp::input::{Database, MouseButton, MousePosition, Operation, WheelRotations};
+use ironrdp::pdu::gcc::{ConnectionType, KeyboardType};
+use ironrdp::pdu::geometry::InclusiveRectangle;
+use ironrdp::pdu::rdp::capability_sets::{
+    CodecProperty, MajorPlatformType, client_codecs_capabilities,
+};
+use ironrdp::pdu::rdp::client_info::{CompressionType, PerformanceFlags, TimezoneInfo};
+use ironrdp::session::image::DecodedImage;
+use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
+use ironrdp_tokio::{FramedWrite as _, NetworkClient, TokioFramed};
+use tokio::net::TcpStream;
+use tokio::sync::mpsc;
+use zeroize::Zeroizing;
+
+use crate::keymap;
+use crate::quality::{Governor, Measures, Profile, Tuning, initial_profile};
+use crate::rects::{Rect, coalesce, encode_batch};
+use crate::trust::{self, CertTrust};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("no se pudo conectar: {0}")]
+    Connect(String),
+    /// Usuario o contraseña rechazados (fallo de CredSSP/NLA): la app puede volver a pedirla.
+    #[error("autenticación rechazada: {0}")]
+    Auth(String),
+    #[error("certificado del servidor rechazado")]
+    CertRejected,
+    #[error("error del protocolo RDP: {0}")]
+    Protocol(String),
+    #[error("{0}")]
+    Unsupported(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CertDecision {
+    Reject,
+    AcceptOnce,
+    AcceptAndSave,
+}
+
+/// Quien decide qué hacer con un certificado desconocido o cambiado (la app lo pregunta al usuario).
+pub trait CertAsker: Send + Sync {
+    fn ask(
+        &self,
+        trust: CertTrust,
+        host: &str,
+        port: u16,
+    ) -> impl Future<Output = CertDecision> + Send;
+}
+
+pub struct Params {
+    pub host: String,
+    pub port: u16,
+    /// `usuario`, `DOMINIO\usuario` o `usuario@dominio`.
+    pub user: String,
+    pub password: Zeroizing<String>,
+    pub width: u16,
+    pub height: u16,
+    pub quality: RdpQuality,
+    /// Perfil negociado la última vez con este host (solo cuenta en `auto`).
+    pub last_profile: Option<RdpQuality>,
+    /// Fichero de huellas (`paths::known_rdp_hosts_file()`).
+    pub known_hosts: PathBuf,
+    pub connect_timeout: Duration,
+}
+
+/// Entrada del usuario y avisos de la interfaz.
+#[derive(Debug, Clone)]
+pub enum Input {
+    /// `KeyboardEvent.code`.
+    Key {
+        code: String,
+        down: bool,
+    },
+    MouseMove {
+        x: u16,
+        y: u16,
+    },
+    /// `MouseEvent.button` de la web (0 izquierdo, 1 central, 2 derecho, 3 y 4 laterales).
+    Button {
+        button: u8,
+        down: bool,
+    },
+    /// Positivo = hacia arriba/izquierda; 120 por muesca, como Windows.
+    Wheel {
+        vertical: bool,
+        delta: i16,
+    },
+    /// Soltar todas las teclas y botones (la ventana pierde el foco).
+    ReleaseAll,
+    /// La interfaz ha pintado `frames` fotogramas más, con `avg_ms` de media por fotograma.
+    Painted {
+        frames: u32,
+        avg_ms: f64,
+    },
+    Close,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stats {
+    /// Perfil con el que se negoció (no cambia hasta reconectar).
+    pub negotiated: &'static str,
+    /// Nivel en caliente (fps y agrupado); en `auto` varía.
+    pub level: &'static str,
+    pub auto: bool,
+    pub fps: u32,
+    pub rtt_ms: Option<u32>,
+    pub kbps: u32,
+}
+
+#[derive(Debug)]
+pub enum Event {
+    Connected {
+        width: u16,
+        height: u16,
+        negotiated: Profile,
+    },
+    /// Lote binario de rectángulos (ver `rects`).
+    Frame(Vec<u8>),
+    Stats(Stats),
+    /// Perfil con el que terminó la sesión (para recordarlo en `auto`).
+    Ended {
+        level: Profile,
+    },
+}
+
+#[derive(Debug)]
+pub enum End {
+    /// Lo pidió el usuario.
+    Closed,
+    /// Lo terminó el servidor (cierre de sesión, desconexión del administrador…).
+    Server(String),
+}
+
+fn proto<E: std::fmt::Display>(e: E) -> Error {
+    Error::Protocol(e.to_string())
+}
+
+fn split_user(user: &str) -> (String, Option<String>) {
+    match user.split_once('\\') {
+        Some((d, u)) if !d.is_empty() && !u.is_empty() => (u.to_string(), Some(d.to_string())),
+        _ => (user.to_string(), None),
+    }
+}
+
+#[allow(deprecated)] // un literal de `Config` debe nombrar todos los campos, también el obsoleto
+fn connector_config(p: &Params, profile: Profile) -> Result<connector::Config, Error> {
+    let neg = profile.negotiation();
+    let (username, domain) = split_user(&p.user);
+    let mut codecs = client_codecs_capabilities(&[if neg.remotefx {
+        "remotefx:on"
+    } else {
+        "remotefx:off"
+    }])
+    .map_err(Error::Unsupported)?;
+    // Otras funciones de Cargo del grafo (QOI, QOIZ) pueden añadir códecs que el `ironrdp-session`
+    // de este crate no descodifica: se anuncia solo RemoteFX.
+    codecs
+        .0
+        .retain(|c| matches!(c.property, CodecProperty::RemoteFx(_)));
+    Ok(connector::Config {
+        credentials: Credentials::UsernamePassword {
+            username,
+            password: p.password.to_string(),
+        },
+        domain,
+        // NLA (CredSSP) obligatoria; ni TLS suelto ni la seguridad RDP antigua (RC4).
+        enable_tls: false,
+        enable_credssp: true,
+        enable_standard_rdp_security: false,
+        keyboard_type: KeyboardType::IBM_ENHANCED,
+        keyboard_subtype: 0,
+        keyboard_layout: 0,
+        keyboard_functional_keys_count: 12,
+        connection_type: ConnectionType::Lan,
+        ime_file_name: String::new(),
+        dig_product_id: String::new(),
+        desktop_size: connector::DesktopSize {
+            width: p.width,
+            height: p.height,
+        },
+        monitor_layout: None,
+        bitmap: Some(connector::BitmapConfig {
+            lossy_compression: true,
+            color_depth: neg.color_depth,
+            codecs,
+            drawing_orders: false,
+        }),
+        client_build: 0,
+        client_name: "FrikiTerm".to_owned(),
+        client_dir: "C:\\Windows\\System32\\mstscax.dll".to_owned(),
+        platform: platform(),
+        enable_server_pointer: false,
+        request_data: None,
+        autologon: false,
+        enable_audio_playback: false,
+        enable_audio_capture: false,
+        audio_playback_mode: None,
+        compression_type: Some(CompressionType::Rdp61),
+        pointer_software_rendering: true,
+        multitransport_flags: None,
+        support_dyn_vc_gfx_protocol: false,
+        rdp_version: ironrdp::pdu::gcc::RdpVersion::V5_PLUS,
+        performance_flags: PerformanceFlags::from_bits_truncate(neg.perf_flags),
+        desktop_scale_factor: 0,
+        desktop_physical_size: None,
+        desktop_orientation: None,
+        device_scale_factor: None,
+        monitor_extended_layout: None,
+        relative_mouse_input: false,
+        hardware_id: None,
+        license_cache: None,
+        timezone_info: TimezoneInfo::default(),
+        alternate_shell: String::new(),
+        work_dir: String::new(),
+        remote_application_mode: false,
+        rail_support_level: ironrdp::pdu::rdp::capability_sets::RailSupportLevel::empty(),
+    })
+}
+
+fn platform() -> MajorPlatformType {
+    if cfg!(windows) {
+        MajorPlatformType::WINDOWS
+    } else if cfg!(target_os = "macos") {
+        MajorPlatformType::MACINTOSH
+    } else {
+        MajorPlatformType::UNIX
+    }
+}
+
+/// CredSSP con NTLM no necesita red (solo Kerberos habla con un KDC, y no se admite).
+struct NoNetwork;
+
+impl NetworkClient for NoNetwork {
+    async fn send(
+        &mut self,
+        _: &ironrdp::connector::sspi::generator::NetworkRequest,
+    ) -> connector::ConnectorResult<Vec<u8>> {
+        Err(connector::general_err!(
+            "Kerberos no está soportado: solo NTLM"
+        ))
+    }
+}
+
+fn connect_error(e: connector::ConnectorError) -> Error {
+    match e.kind() {
+        connector::ConnectorErrorKind::Credssp(_) | connector::ConnectorErrorKind::AccessDenied => {
+            Error::Auth(e.to_string())
+        }
+        _ => Error::Connect(e.to_string()),
+    }
+}
+
+type Stream = ironrdp_tls::TlsStream<TcpStream>;
+
+/// Fija aws-lc-rs como proveedor criptográfico de rustls del proceso. Hace falta porque otros
+/// crates del grafo activan `ring` a la vez y rustls no sabe elegir solo. Idempotente; si otro
+/// código ya fijó uno, se respeta.
+pub fn init_crypto() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    });
+}
+
+/// Conecta, comprueba el certificado y autentica por NLA. Devuelve también la latencia de la
+/// conexión TCP (primera medida de RTT).
+async fn connect<A: CertAsker>(
+    p: &Params,
+    asker: &A,
+    profile: Profile,
+) -> Result<(ConnectionResult, TokioFramed<Stream>, Duration), Error> {
+    init_crypto();
+    let config = connector_config(p, profile)?;
+    let t0 = Instant::now();
+    let tcp = tokio::time::timeout(
+        p.connect_timeout,
+        TcpStream::connect((p.host.as_str(), p.port)),
+    )
+    .await
+    .map_err(|_| Error::Connect("tiempo de espera agotado".into()))?
+    .map_err(|e| Error::Connect(e.to_string()))?;
+    let rtt = t0.elapsed();
+    tcp.set_nodelay(true).ok();
+    let client_addr = tcp
+        .local_addr()
+        .map_err(|e| Error::Connect(e.to_string()))?;
+    let mut framed = TokioFramed::new(tcp);
+    let mut connector = ClientConnector::new(config, client_addr);
+    let should_upgrade = tokio::time::timeout(
+        p.connect_timeout,
+        ironrdp_tokio::connect_begin(&mut framed, &mut connector),
+    )
+    .await
+    .map_err(|_| Error::Connect("tiempo de espera agotado en la negociación".into()))?
+    .map_err(connect_error)?;
+
+    // La validación de la cadena TLS se sustituye por la huella (TOFU), y se hace antes de
+    // enviar nada sensible: las credenciales viajan en CredSSP, dentro de `connect_finalize`.
+    let (tls, cert) = ironrdp_tls::upgrade_with_certificate_validation(
+        framed.into_inner_no_leftover(),
+        &p.host,
+        ironrdp_tls::CertificateValidation::DangerouslyAcceptInvalidCertificate,
+    )
+    .await
+    .map_err(|e| Error::Connect(format!("TLS: {e}")))?;
+    let der = {
+        use x509_cert::der::Encode as _;
+        cert.to_der().map_err(proto)?
+    };
+    check_cert(p, asker, &der).await?;
+    let server_public_key = ironrdp_tls::extract_tls_server_public_key(&cert)
+        .ok_or_else(|| Error::Protocol("el certificado no trae clave pública".into()))?
+        .to_owned();
+
+    let upgraded = ironrdp_tokio::mark_as_upgraded(should_upgrade, &mut connector);
+    let mut framed = TokioFramed::new(tls);
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(30),
+        ironrdp_tokio::connect_finalize(
+            upgraded,
+            connector,
+            &mut framed,
+            &mut NoNetwork,
+            ServerName::new(p.host.clone()),
+            server_public_key,
+            None,
+        ),
+    )
+    .await
+    .map_err(|_| Error::Connect("tiempo de espera agotado autenticando".into()))?
+    .map_err(connect_error)?
+    .into_connected()
+    .map_err(|_| {
+        Error::Unsupported("el servidor pidió una redirección de sesión (no soportada)".into())
+    })?;
+    Ok((outcome, framed, rtt))
+}
+
+async fn check_cert<A: CertAsker>(p: &Params, asker: &A, der: &[u8]) -> Result<(), Error> {
+    let trust = trust::check(&p.known_hosts, &p.host, p.port, der).map_err(proto)?;
+    if trust == CertTrust::Known {
+        return Ok(());
+    }
+    if trust == CertTrust::Revoked {
+        return Err(Error::CertRejected);
+    }
+    match asker.ask(trust, &p.host, p.port).await {
+        CertDecision::Reject => Err(Error::CertRejected),
+        CertDecision::AcceptOnce => Ok(()),
+        CertDecision::AcceptAndSave => {
+            trust::remember(&p.known_hosts, &p.host, p.port, der).map_err(proto)
+        }
+    }
+}
+
+fn to_rect(r: &InclusiveRectangle) -> Rect {
+    Rect {
+        x: r.left,
+        y: r.top,
+        w: r.right.saturating_sub(r.left).saturating_add(1),
+        h: r.bottom.saturating_sub(r.top).saturating_add(1),
+    }
+}
+
+/// Traduce una orden de la interfaz a eventos de entrada rápida de RDP. Vacío si no aplica
+/// (tecla sin equivalente, botón desconocido).
+fn apply_input(
+    db: &mut Database,
+    input: Input,
+    width: u16,
+    height: u16,
+) -> Vec<ironrdp::pdu::input::fast_path::FastPathInputEvent> {
+    let ops: Vec<Operation> = match input {
+        Input::Key { code, down } => keymap::scancode(&code)
+            .map(|s| {
+                vec![if down {
+                    Operation::KeyPressed(s)
+                } else {
+                    Operation::KeyReleased(s)
+                }]
+            })
+            .unwrap_or_default(),
+        Input::MouseMove { x, y } => vec![Operation::MouseMove(MousePosition {
+            x: x.min(width.saturating_sub(1)),
+            y: y.min(height.saturating_sub(1)),
+        })],
+        Input::Button { button, down } => MouseButton::from_web_button(button)
+            .map(|b| {
+                vec![if down {
+                    Operation::MouseButtonPressed(b)
+                } else {
+                    Operation::MouseButtonReleased(b)
+                }]
+            })
+            .unwrap_or_default(),
+        Input::Wheel { vertical, delta } => {
+            vec![Operation::WheelRotations(WheelRotations {
+                is_vertical: vertical,
+                rotation_units: delta,
+            })]
+        }
+        Input::ReleaseAll => return db.release_all().into_vec(),
+        Input::Painted { .. } | Input::Close => Vec::new(),
+    };
+    db.apply(ops).into_vec()
+}
+
+/// Medidas acumuladas entre dos muestras.
+#[derive(Default)]
+struct Window {
+    bytes: u64,
+    frames: u32,
+    decode: Duration,
+    paint_ms_sum: f64,
+    painted: u32,
+}
+
+/// Sesión completa: conecta y bombea hasta que se cierra. `emit` devuelve `false` si la interfaz
+/// ya no escucha (se cierra la sesión). `input` se presta para que la app pueda reintentar la
+/// conexión (p. ej. con otra contraseña) sin perder la cola de entrada.
+pub async fn run<A: CertAsker>(
+    p: Params,
+    asker: A,
+    input: &mut mpsc::UnboundedReceiver<Input>,
+    mut emit: impl FnMut(Event) -> bool + Send,
+) -> Result<End, Error> {
+    // El perfil de la medida inicial necesita la latencia, que sale de conectar: se conecta primero
+    // con el perfil que dé lo recordado o, sin eso, el intermedio; la medida solo afina el nivel
+    // en caliente. Un perfil fijo o recordado se negocia tal cual.
+    let profile = initial_profile(p.quality, p.last_profile, None);
+    let (conn, mut framed, connect_rtt) = connect(&p, &asker, profile).await?;
+    let auto = p.quality == RdpQuality::Auto;
+    // En `auto` sin historial, la latencia medida corrige el nivel en caliente de partida.
+    let start_level = if auto && p.last_profile.is_none() {
+        initial_profile(RdpQuality::Auto, None, Some(connect_rtt))
+    } else {
+        profile
+    };
+    let mut gov = Governor::new(start_level);
+    let mut tuning: Tuning = start_level.tuning();
+
+    let (w, h) = (conn.desktop_size.width, conn.desktop_size.height);
+    if !emit(Event::Connected {
+        width: w,
+        height: h,
+        negotiated: profile,
+    }) {
+        return Ok(End::Closed);
+    }
+    let mut image = DecodedImage::new(PixelFormat::RgbA32, w, h);
+    let mut stage: ActiveStage = ActiveStageBuilder {
+        static_channels: conn.static_channels,
+        user_channel_id: conn.user_channel_id,
+        io_channel_id: conn.io_channel_id,
+        message_channel_id: conn.message_channel_id,
+        share_id: conn.share_id,
+        compression_type: conn.compression_type,
+        enable_server_pointer: conn.enable_server_pointer,
+        pointer_software_rendering: conn.pointer_software_rendering,
+    }
+    .build();
+
+    let mut db = Database::new();
+    let mut pending: Vec<Rect> = Vec::new();
+    let mut last_flush = Instant::now();
+    let mut win = Window::default();
+    let (mut sent_total, mut painted_total) = (0u64, 0u64);
+    let mut rtt_ms: Option<f64> = Some(connect_rtt.as_secs_f64() * 1000.0);
+    let mut probe: Option<Instant> = None;
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut tick_at = Instant::now();
+
+    let end = 'main: loop {
+        let flush_in = (!pending.is_empty()).then(|| {
+            (last_flush + Duration::from_secs_f64(1.0 / f64::from(tuning.fps.max(1))))
+                .saturating_duration_since(Instant::now())
+        });
+        tokio::select! {
+            pdu = framed.read_pdu() => {
+                let (action, payload) = pdu.map_err(|e| Error::Protocol(format!("lectura: {e}")))?;
+                win.bytes += payload.len() as u64;
+                let t = Instant::now();
+                let mut gu: Vec<InclusiveRectangle> = Vec::new();
+                let outs = stage
+                    .process(&mut image, action, &payload, framed.last_read_at())
+                    .map_err(proto)?;
+                win.decode += t.elapsed();
+                for out in outs {
+                    match out {
+                        ActiveStageOutput::ResponseFrame(f) if !f.is_empty() => {
+                            framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                        }
+                        ActiveStageOutput::Terminate(reason) => break 'main End::Server(format!("{reason:?}")),
+                        ActiveStageOutput::GraphicsUpdate(r) => {
+                            gu.push(r);
+                        }
+                        ActiveStageOutput::DeactivateAll => {
+                            return Err(Error::Unsupported(
+                                "el servidor pidió renegociar la pantalla (cambio de resolución), aún no soportado; reconecta".into(),
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+                for r in &gu {
+                    if let Some(r) = to_rect(r).clip(image.width(), image.height()) {
+                        pending.push(r);
+                    }
+                }
+                if !pending.is_empty()
+                    && let Some(t0) = probe.take()
+                {
+                    let ms = t0.elapsed().as_secs_f64() * 1000.0;
+                    if ms < 3000.0 {
+                        rtt_ms = Some(rtt_ms.map_or(ms, |old| old * 0.7 + ms * 0.3));
+                    }
+                }
+            }
+            cmd = input.recv() => {
+                let Some(cmd) = cmd else { break End::Closed };
+                match cmd {
+                    Input::Close => break 'main End::Closed,
+                    Input::Painted { frames, avg_ms } => {
+                        win.painted += frames;
+                        win.paint_ms_sum += avg_ms * f64::from(frames);
+                        painted_total += u64::from(frames);
+                    }
+                    other => {
+                        let is_press = matches!(other, Input::Key { down: true, .. } | Input::Button { down: true, .. });
+                        let events = apply_input(&mut db, other, image.width(), image.height());
+                        if !events.is_empty() {
+                            if is_press && probe.is_none() {
+                                probe = Some(Instant::now());
+                            }
+                            let outs = stage.process_fastpath_input(&mut image, &events).map_err(proto)?;
+                            for out in outs {
+                                if let ActiveStageOutput::ResponseFrame(f) = out {
+                                    framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                                }
+                            }
+                            // Con el puntero por software, moverlo puede cambiar píxeles.
+                            for r in stage.take_damage_regions() {
+                                if let Some(r) = to_rect(&r).clip(image.width(), image.height()) {
+                                    pending.push(r);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            () = tokio::time::sleep(flush_in.unwrap_or(Duration::from_secs(3600))), if flush_in.is_some() => {
+                let rects = coalesce(std::mem::take(&mut pending), tuning.merge);
+                let t = Instant::now();
+                let batch = encode_batch(image.data(), image.stride(), &rects);
+                win.decode += t.elapsed();
+                win.frames += 1;
+                sent_total += 1;
+                last_flush = Instant::now();
+                if !emit(Event::Frame(batch)) {
+                    break 'main End::Closed;
+                }
+            }
+            _ = tick.tick() => {
+                let secs = tick_at.elapsed().as_secs_f64().max(0.001);
+                tick_at = Instant::now();
+                let frames = f64::from(win.frames);
+                let per_frame_ms = if win.frames > 0 {
+                    win.decode.as_secs_f64() * 1000.0 / frames
+                        + if win.painted > 0 { win.paint_ms_sum / f64::from(win.painted) } else { 0.0 }
+                } else {
+                    0.0
+                };
+                let m = Measures {
+                    rtt_ms,
+                    bytes_per_sec: win.bytes as f64 / secs,
+                    frame_cost_ms: per_frame_ms,
+                    fps_out: frames / secs,
+                    lag_frames: u32::try_from(sent_total.saturating_sub(painted_total)).unwrap_or(u32::MAX),
+                };
+                if auto {
+                    tuning = gov.step(&m);
+                }
+                let stats = Stats {
+                    negotiated: profile.label(),
+                    level: gov.level().label(),
+                    auto,
+                    fps: m.fps_out.round() as u32,
+                    rtt_ms: rtt_ms.map(|v| v.round() as u32),
+                    kbps: (m.bytes_per_sec * 8.0 / 1000.0).round() as u32,
+                };
+                win = Window::default();
+                if !emit(Event::Stats(stats)) {
+                    break 'main End::Closed;
+                }
+            }
+        }
+    };
+    if matches!(end, End::Closed) {
+        // Cierre ordenado; si el servidor ya no escucha, da igual.
+        if let Ok(outs) = stage.graceful_shutdown() {
+            for out in outs {
+                if let ActiveStageOutput::ResponseFrame(f) = out {
+                    let _ = framed.write_all(&f).await;
+                }
+            }
+        }
+    }
+    let _ = emit(Event::Ended { level: gov.level() });
+    Ok(end)
+}
