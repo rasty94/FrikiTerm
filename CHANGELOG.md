@@ -1,6 +1,6 @@
 # Cambios
 
-## v0.1.2 (sin publicar)
+## v0.1.2 (2026-12-15)
 
 - **Android (beta)**: APK firmado para aarch64 (Android 7.0+) en GitHub Releases, solo SSH (sin SFTP ni puerto serie), con firma cosign y checksum como el resto.
 - **Interfaz móvil**: navegación inferior, vistas en una columna y fila de teclas extra (Ctrl fijado, Esc, Tab, flechas, símbolos) sobre el teclado en pantalla.
