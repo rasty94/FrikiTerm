@@ -105,6 +105,9 @@ export type RdpId = number;
 export type RdpEvent =
   | { type: "connected"; width: number; height: number; negotiated: RdpProfile }
   | { type: "stats"; negotiated: RdpProfile; level: RdpProfile; auto: boolean; fps: number; rttMs: number | null; kbps: number }
+  | { type: "pointerDefault" }
+  | { type: "pointerHidden" }
+  | { type: "pointerImage"; id: number; width: number; height: number; hotX: number; hotY: number; rgba: string | null }
   | { type: "failed"; error: CmdError }
   | { type: "closed"; reason: string | null };
 

@@ -5,8 +5,10 @@
 //! - `quality`: perfiles de rendimiento y modo automático (lógica pura).
 //! - `rects`: agrupado y codificado binario de lo que cambia.
 //! - `keymap`: `KeyboardEvent.code` -> scancode.
+//! - `pointer`: cursor del servidor (imagen con identificador, por defecto, oculto).
 
 pub mod keymap;
+pub mod pointer;
 pub mod quality;
 pub mod rects;
 pub mod session;

@@ -129,6 +129,8 @@ pub enum Event {
     /// Lote binario de rectángulos (ver `rects`).
     Frame(Vec<u8>),
     Stats(Stats),
+    /// Cambio del cursor del servidor (ver `pointer`).
+    Pointer(crate::pointer::Pointer),
     /// Perfil con el que terminó la sesión (para recordarlo en `auto`).
     Ended {
         level: Profile,
@@ -201,14 +203,15 @@ fn connector_config(p: &Params, profile: Profile) -> Result<connector::Config, E
         client_name: "FrikiTerm".to_owned(),
         client_dir: "C:\\Windows\\System32\\mstscax.dll".to_owned(),
         platform: platform(),
-        enable_server_pointer: false,
+        // El cursor llega como evento aparte (`Event::Pointer`), no dibujado en el fotograma.
+        enable_server_pointer: true,
         request_data: None,
         autologon: false,
         enable_audio_playback: false,
         enable_audio_capture: false,
         audio_playback_mode: None,
         compression_type: Some(CompressionType::Rdp61),
-        pointer_software_rendering: true,
+        pointer_software_rendering: false,
         multitransport_flags: None,
         support_dyn_vc_gfx_protocol: false,
         rdp_version: ironrdp::pdu::gcc::RdpVersion::V5_PLUS,
@@ -476,6 +479,7 @@ pub async fn run<A: CertAsker>(
     }
     .build();
 
+    let mut cursor = crate::pointer::Tracker::default();
     let mut db = Database::new();
     let mut pending: Vec<Rect> = Vec::new();
     let mut last_flush = Instant::now();
@@ -498,6 +502,7 @@ pub async fn run<A: CertAsker>(
                 win.bytes += payload.len() as u64;
                 let t = Instant::now();
                 let mut gu: Vec<InclusiveRectangle> = Vec::new();
+                let mut ptr = Vec::new();
                 let outs = stage
                     .process(&mut image, action, &payload, framed.last_read_at())
                     .map_err(proto)?;
@@ -516,7 +521,15 @@ pub async fn run<A: CertAsker>(
                                 "el servidor pidió renegociar la pantalla (cambio de resolución), aún no soportado; reconecta".into(),
                             ));
                         }
+                        ActiveStageOutput::PointerBitmap(p) => ptr.push(cursor.image(p)),
+                        ActiveStageOutput::PointerDefault => ptr.push(crate::pointer::Pointer::Default),
+                        ActiveStageOutput::PointerHidden => ptr.push(crate::pointer::Pointer::Hidden),
                         _ => {}
+                    }
+                }
+                for p in crate::pointer::coalesce(ptr) {
+                    if !emit(Event::Pointer(p)) {
+                        break 'main End::Closed;
                     }
                 }
                 for r in &gu {
