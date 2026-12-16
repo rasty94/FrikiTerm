@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **Paquetes RPM**: `friki` para Rocky Linux/RHEL 9 y 10 (x86_64 y aarch64) y la app de escritorio para Rocky Linux/RHEL 10 x86_64 (con EPEL). En EL9 no hay paquete de la app: Tauri 2 necesita WebKitGTK 4.1, que EL9 no trae.
 - **Scripts**: `friki script` responde a las consultas de la terminal del remoto (posición del cursor y tipo de terminal); antes se descartaban y algunos programas se quedaban esperando.
 - **Terminal**: emulación SCO ANSI (`TERM=scoansi`) con sus teclas de función y de edición. Los colores y el cursor propios de SCO se ignoran sin dejar basura en pantalla.
 - **Sesiones**: `friki sessions export-ssh-config` escribe las sesiones SSH como bloques `Host` de `~/.ssh/config` (sin secretos; no sobrescribe un fichero sin `--force`).

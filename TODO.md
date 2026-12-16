@@ -109,10 +109,3 @@ Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Deskto
 
 - [ ] Hoy `release.yml` crea la release con `--title "friki ${TAG}" --generate-notes`: como no hay PR (commits directos a `main`), el cuerpo de v0.1.2 quedó en una sola línea («Full Changelog: v0.1.0...v0.1.2») y el título no dice qué trae. Revisarlo al preparar v0.1.3.
 
-## 19. Paquetes RPM para Rocky Linux 9 y 10 (añadido 2026-12-15)
-
-- [ ] Publicar en cada release `.rpm` de `friki` (CLI) y de la app de escritorio para Rocky Linux 9 y 10 como mínimo (x86_64; aarch64 si sale barato), firmados con cosign y en `SHA256SUMS` como el resto.
-  - Hoy Linux solo tiene `.tar.gz` y `.deb` del CLI (`cargo deb`) y `.deb`/AppImage de la app (`bundles: deb,appimage` en `ubuntu-latest`).
-  - Compilar dentro de un contenedor de cada versión (o de la 9 para ambas): lo hecho en `ubuntu-latest` enlaza contra una glibc más nueva que la de EL9 y no arrancaría allí. Comprobar con `objdump -T` la glibc máxima que pide el binario.
-  - App: Tauri tiene bundle `rpm`; comprobar qué paquete da `webkit2gtk-4.1` en EL9/EL10 (¿EPEL?) y declararlo en las dependencias del RPM. CLI: `cargo generate-rpm` u otra herramienta, a decidir.
-  - Probar la instalación con `dnf install ./paquete.rpm` en contenedores limpios de Rocky 9 y 10 y arrancar `friki --version`; la app, al menos que resuelva sus bibliotecas (`ldd`).

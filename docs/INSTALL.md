@@ -12,12 +12,15 @@ Cada release de GitHub (`https://github.com/rasty94/FrikiTerm/releases`) incluye
 | `friki-vX.Y.Z-aarch64-unknown-linux-gnu.tar.gz` | Linux aarch64 |
 | `friki_X.Y.Z_amd64.deb` | Debian/Ubuntu x86_64 |
 | `friki_X.Y.Z_arm64.deb` | Debian/Ubuntu aarch64 |
+| `friki-X.Y.Z-1.el9.x86_64.rpm` | Rocky Linux/RHEL 9 y 10 x86_64 |
+| `friki-X.Y.Z-1.el9.aarch64.rpm` | Rocky Linux/RHEL 9 y 10 aarch64 |
 | `friki-vX.Y.Z-x86_64-apple-darwin.tar.gz` | macOS Intel |
 | `friki-vX.Y.Z-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon |
 | `friki-vX.Y.Z-x86_64-pc-windows-msvc.zip` | Windows x86_64 |
 | `FrikiTerm_X.Y.Z_aarch64.dmg` | App de escritorio, macOS Apple Silicon |
 | `FrikiTerm_X.Y.Z_x86_64.dmg` | App de escritorio, macOS Intel |
 | `FrikiTerm_X.Y.Z_x86_64.deb` | App de escritorio, Debian/Ubuntu x86_64 |
+| `FrikiTerm_X.Y.Z_x86_64.rpm` | App de escritorio, Rocky Linux/RHEL 10 x86_64 (necesita EPEL) |
 | `FrikiTerm_X.Y.Z_x86_64.AppImage` | App de escritorio, Linux x86_64 (portable) |
 | `FrikiTerm_X.Y.Z_x64.msi` | App de escritorio, Windows x64 (instalador MSI) |
 | `FrikiTerm_X.Y.Z_x64.exe` | App de escritorio, Windows x64 (instalador NSIS) |
@@ -27,7 +30,7 @@ Cada release de GitHub (`https://github.com/rasty94/FrikiTerm/releases`) incluye
 
 Cada fichero lleva además una atestación de procedencia de GitHub (SLSA) generada por el workflow `.github/workflows/release.yml`.
 
-Los paquetes `.deb` no ejecutan scripts de mantenedor (ni al instalar ni al eliminar) y no se instalan como root más allá de lo que haga `dpkg`/`apt`.
+Los paquetes `.deb` y `.rpm` no ejecutan scripts de mantenedor (ni al instalar ni al eliminar) y no se instalan como root más allá de lo que haga `dpkg`/`apt`.
 
 ## 2. Verificar antes de instalar
 
@@ -93,6 +96,14 @@ Usa `apt` con la ruta local (`./`) para que resuelva las dependencias declaradas
 
 La página man y las completions de bash, zsh y fish quedan instaladas en `/usr/share/man/man1/friki.1.gz` y en las rutas de completions habituales del sistema.
 
+### Linux: paquete .rpm (Rocky Linux/RHEL 9 y 10)
+
+```sh
+sudo dnf install ./friki-X.Y.Z-1.el9.x86_64.rpm
+```
+
+Se compila en Rocky Linux 9 (glibc 2.34), así que el mismo paquete sirve en 9 y 10; el sufijo `el9` indica dónde se construyó. Las dependencias (glibc, `dbus-libs`) las calcula `rpmbuild` a partir de las librerías enlazadas. Página man y completions, en las mismas rutas que el `.deb`.
+
 ### Linux o macOS: tar.gz
 
 ```sh
@@ -123,6 +134,8 @@ Después ábrela normalmente. Alternativa desde la interfaz: Ajustes del Sistema
 **Windows (`.msi` o `.exe`)**: SmartScreen mostrará "Windows protegió su PC". Pulsa **Más información > Ejecutar de todas formas**.
 
 **Linux**: `.deb` con `sudo apt install ./FrikiTerm_X.Y.Z_x86_64.deb`, o el AppImage: `chmod +x FrikiTerm_X.Y.Z_x86_64.AppImage && ./FrikiTerm_X.Y.Z_x86_64.AppImage`. No requiere firma adicional.
+
+**Rocky Linux/RHEL 10**: `sudo dnf install epel-release && sudo dnf install ./FrikiTerm_X.Y.Z_x86_64.rpm`. `webkit2gtk4.1` viene de EPEL. En Rocky/RHEL 9 no hay paquete de la app: Tauri 2 necesita WebKitGTK 4.1 (libsoup 3) y EL9 solo trae la 4.0; allí queda el CLI (`.rpm` de arriba).
 
 Sin notarización ni firma de Windows, las actualizaciones son manuales: descarga la nueva versión desde la release.
 

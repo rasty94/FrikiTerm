@@ -165,3 +165,10 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 ### 14. Criterios de aceptación globales
 
 - [x] Se conecta a un OpenSSH reciente y a uno antiguo (con `--features legacy`) con los algoritmos documentados. (2026-12-15: OpenSSH 9.2 ofreciendo solo algoritmos heredados, incluidos group1, 3DES-CBC y ssh-rsa; DSA sin probar porque OpenSSH ya no lo compila)
+
+### 19. Paquetes RPM para Rocky Linux 9 y 10
+
+- [x] `.rpm` del CLI y de la app en cada release, firmados y en `SHA256SUMS` como el resto. (2026-12-16, comprobado en local con contenedores aarch64; los jobs de CI son x86_64 y aarch64 y no se han ejecutado aún en GitHub)
+  - CLI: `packaging/rpm/friki.spec`, compilado en un contenedor de Rocky 9 (glibc 2.34) para que el mismo paquete valga en 9 y 10. Instalado con `dnf` en Rocky 9 y 10 limpios: arranca, y página man y completions quedan en su sitio. El job `build-rpm` repite la instalación en CI.
+  - App: bundle `rpm` de Tauri en `ubuntu-24.04` (glibc 2.39, la de EL10), con `webkit2gtk4.1` (EPEL) y `dbus-libs` como dependencias. Instalado con `dnf` en Rocky 10 limpio con EPEL; `ldd` resuelve sus 130 bibliotecas. No se ha visto arrancar: Rocky 10 no trae Xvfb (ni AppStream, ni CRB, ni EPEL).
+  - Sin app para Rocky 9: Tauri 2 necesita WebKitGTK 4.1 (libsoup 3) y EL9 solo trae la 4.0, ni en EPEL.

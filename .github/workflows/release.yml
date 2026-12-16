@@ -156,6 +156,74 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-rpm:
+    name: rpm (${{ matrix.arch }}, Rocky Linux 9)
+    needs: verify
+    runs-on: ${{ matrix.runner }}
+    # Compilado contra la glibc 2.34 de Rocky 9: el mismo RPM vale para Rocky/RHEL 9 y 10.
+    container: rockylinux/rockylinux:9
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    # En contenedor el shell por defecto es sh; los pasos usan pipefail y ${var//}.
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    steps:
+      - name: Dependencias de compilación
+        run: dnf -y install gcc gcc-c++ make perl cmake dbus-devel pkgconf-pkg-config rpm-build git
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust (versión de rust-toolchain.toml)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
+
+      - name: Compilar friki (release)
+        run: cargo build --release --locked -p friki-cli --features http,s3
+
+      - name: Generar página man y completions
+        run: cargo run --locked -p xtask -- assets
+
+      - name: Empaquetar .rpm
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${VERSION#v}"
+          # rpm no admite «-» en Version: v1.0.0-rc1 -> 1.0.0~rc1 (ordena antes que 1.0.0).
+          rpmbuild -bb --define "_version ${version//-/\~}" --define "_srcroot ${GITHUB_WORKSPACE}" \
+            --define "_rpmdir ${RUNNER_TEMP}/rpm" packaging/rpm/friki.spec
+          mkdir -p dist
+          cp "${RUNNER_TEMP}"/rpm/*/*.rpm dist/
+          ls -l dist
+
+      - name: Probar la instalación
+        run: |
+          set -euo pipefail
+          dnf -y install dist/*.rpm
+          friki --version
+
+      - name: Subir artefactos
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-rpm-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
   build-desktop:
     name: desktop (${{ matrix.target }})
     needs: verify
@@ -175,10 +243,11 @@ jobs:
             target: x86_64-apple-darwin
             arch: x86_64
             bundles: dmg
-          - runner: ubuntu-latest
+          # 24.04 fijo: su glibc (2.39) es la de Rocky/RHEL 10, que instala el .rpm.
+          - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             arch: x86_64
-            bundles: deb,appimage
+            bundles: deb,appimage,rpm
           - runner: windows-latest
             target: x86_64-pc-windows-msvc
             arch: x64
@@ -235,7 +304,7 @@ jobs:
           out="${GITHUB_WORKSPACE}/desktop-dist"
           bundle="${GITHUB_WORKSPACE}/apps/desktop/src-tauri/target/release/bundle"
           mkdir -p "${out}"
-          find "${bundle}" -type f \( -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' \) -print0 |
+          find "${bundle}" -type f \( -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.rpm' -o -name '*.msi' -o -name '*-setup.exe' \) -print0 |
             while IFS= read -r -d '' f; do
               ext="${f##*.}"
               cp "${f}" "${out}/FrikiTerm_${version}_${ARCH}.${ext}"
@@ -354,7 +423,7 @@ jobs:
 
   release:
     name: Firmar, atestar y publicar
-    needs: [verify, build, build-desktop, build-android]
+    needs: [verify, build, build-rpm, build-desktop, build-android]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Entorno con revisores obligatorios: nadie firma ni publica sin aprobación (docs/INSTALL.md).
@@ -382,14 +451,14 @@ jobs:
         working-directory: dist
         run: |
           set -euo pipefail
-          sha256sum -- *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage *.apk > SHA256SUMS
+          sha256sum -- *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage *.rpm *.apk > SHA256SUMS
           cat SHA256SUMS
 
       - name: Firmar con cosign (keyless)
         working-directory: dist
         run: |
           set -euo pipefail
-          for f in *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage *.apk SHA256SUMS; do
+          for f in *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage *.rpm *.apk SHA256SUMS; do
             cosign sign-blob --yes --bundle "${f}.sigstore.json" "${f}"
           done
 
@@ -397,7 +466,7 @@ jobs:
         working-directory: dist
         run: |
           set -euo pipefail
-          for f in *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage *.apk SHA256SUMS; do
+          for f in *.tar.gz *.zip *.deb *.dmg *.msi *.exe *.AppImage *.rpm *.apk SHA256SUMS; do
             cosign verify-blob \
               --bundle "${f}.sigstore.json" \
               --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
@@ -416,6 +485,7 @@ jobs:
             dist/*.msi
             dist/*.exe
             dist/*.AppImage
+            dist/*.rpm
             dist/*.apk
 
       - name: Crear release de GitHub
