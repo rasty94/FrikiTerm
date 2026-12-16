@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  # Ensayo a mano: compila y empaqueta todo, sin APK firmado ni publicación.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión con la que empaquetar (vX.Y.Z)"
+        required: true
 
 permissions: {}
 
@@ -19,6 +25,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Versión del ensayo
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Versión no válida: ${VERSION} (vX.Y.Z)"; exit 1; }
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,7 +115,7 @@ jobs:
         if: matrix.kind == 'unix'
         shell: bash
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ inputs.version || github.ref_name }}
           TARGET: ${{ matrix.target }}
           COPYFILE_DISABLE: "1"
         run: |
@@ -119,7 +132,7 @@ jobs:
         if: matrix.kind == 'windows'
         shell: pwsh
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ inputs.version || github.ref_name }}
           TARGET: ${{ matrix.target }}
         run: |
           $ErrorActionPreference = "Stop"
@@ -139,7 +152,7 @@ jobs:
       - name: Empaquetar .deb
         if: matrix.deb_arch != ''
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ inputs.version || github.ref_name }}
           DEB_ARCH: ${{ matrix.deb_arch }}
         run: |
           set -euo pipefail
@@ -199,7 +212,7 @@ jobs:
 
       - name: Empaquetar .rpm
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ inputs.version || github.ref_name }}
         run: |
           set -euo pipefail
           version="${VERSION#v}"
@@ -284,7 +297,7 @@ jobs:
         working-directory: apps/desktop
         shell: bash
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ inputs.version || github.ref_name }}
           BUNDLES: ${{ matrix.bundles }}
           # Sin FUSE en el runner: linuxdeploy (AppImage) se ejecuta extrayéndose.
           APPIMAGE_EXTRACT_AND_RUN: "1"
@@ -296,7 +309,7 @@ jobs:
       - name: Renombrar y reunir artefactos
         shell: bash
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ inputs.version || github.ref_name }}
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
@@ -322,6 +335,8 @@ jobs:
   build-android:
     name: android (APK aarch64, beta)
     needs: verify
+    # Firma con el keystore del entorno `release`: solo con tag, no en el ensayo.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Los secretos del keystore viven en el entorno `release` (docs/INSTALL.md, «Android»).
@@ -424,6 +439,7 @@ jobs:
   release:
     name: Firmar, atestar y publicar
     needs: [verify, build, build-rpm, build-desktop, build-android]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Entorno con revisores obligatorios: nadie firma ni publica sin aprobación (docs/INSTALL.md).
