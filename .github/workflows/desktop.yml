@@ -2,17 +2,20 @@ name: Desktop
 
 on:
   push:
-    paths:
+    branches: ["**"] # sin etiquetas: la release ya tiene su propio flujo
+    paths: &paths
       - "apps/desktop/**"
       - "crates/**"
       - "Cargo.lock"
       - ".github/workflows/desktop.yml"
+      # Los negados van después de los positivos (con paths no se puede usar paths-ignore a la vez).
+      - "!**/*.md"
   pull_request:
-    paths:
-      - "apps/desktop/**"
-      - "crates/**"
-      - "Cargo.lock"
-      - ".github/workflows/desktop.yml"
+    paths: *paths
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -37,6 +40,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev pkg-config
+
+      - name: Caché de Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "apps/desktop/src-tauri -> target"
+          shared-key: desktop-${{ matrix.os }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Node 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -138,6 +148,13 @@ jobs:
             echo "AR_aarch64_linux_android=$bin/llvm-ar"
             echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android24-clang"
           } >> "$GITHUB_ENV"
+
+      - name: Caché de Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "apps/desktop/src-tauri -> target"
+          shared-key: android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy (Android)
         working-directory: apps/desktop/src-tauri
