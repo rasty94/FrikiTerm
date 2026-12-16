@@ -224,3 +224,9 @@ El job `build-android` usa `environment: release` (así que la release pide apro
 | `ANDROID_KEY_PASSWORD` | Contraseña de la clave (la misma que la del keystore si `keytool` no preguntó otra) |
 
 Sin ellos, el job falla al principio con un mensaje que nombra el secreto que falta, y la release no se publica.
+
+### Publicar una versión
+
+1. Sube la versión en `Cargo.toml` y en `apps/desktop/src-tauri/Cargo.toml` y `apps/desktop/package.json` (con `cargo update -w` en cada workspace y `npm install --package-lock-only` para los ficheros de bloqueo) y convierte «## Sin publicar» del `CHANGELOG.md` en `## vX.Y.Z (AAAA-MM-DD) — lema`. El lema es opcional y va al título de la release («FrikiTerm vX.Y.Z — lema»).
+2. Ensayo: Actions > Release > Run workflow con `vX.Y.Z`. Compila y empaqueta todo salvo el APK firmado, no publica nada y muestra en el resumen del job la descripción que tendrá la release (`scripts/release-notes.sh`: la sección del CHANGELOG, la tabla de descargas y cómo verificar).
+3. Si el ensayo pasa, crea y sube la etiqueta `vX.Y.Z`. El workflow falla antes de compilar si el CHANGELOG no tiene la sección de esa versión.

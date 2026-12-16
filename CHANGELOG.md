@@ -16,7 +16,7 @@
 - **RDP**: con `FRIKI_RDP_STATS=<fichero>` la app registra una línea por segundo con las medidas del modo automático (latencia, ancho de banda, fotogramas, perfil), sin datos de pantalla ni del portapapeles, para afinarlo con conexiones reales (`docs/RDP-CALIDAD.md`).
 - **RDP**: se ve el cursor del servidor (con su forma y su punto activo, oculto o el normal); los de más de 128×128 se reducen.
 
-## v0.1.2 (2026-12-15)
+## v0.1.2 (2026-12-15) — App de Android (beta)
 
 - **Android (beta)**: APK firmado para aarch64 (Android 7.0+) en GitHub Releases, solo SSH (sin SFTP ni puerto serie), con firma cosign y checksum como el resto.
 - **Interfaz móvil**: navegación inferior, vistas en una columna y fila de teclas extra (Ctrl fijado, Esc, Tab, flechas, símbolos) sobre el teclado en pantalla.

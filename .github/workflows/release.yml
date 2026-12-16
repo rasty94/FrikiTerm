@@ -25,17 +25,19 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Versión del ensayo
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          [[ "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Versión no válida: ${VERSION} (vX.Y.Z)"; exit 1; }
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Notas de la release (CHANGELOG)
+        # Valida la versión y que el CHANGELOG tenga su sección; en el ensayo, se revisan en el resumen.
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          title="$(scripts/release-notes.sh "${VERSION}" "${RUNNER_TEMP}/notes.md")"
+          { echo "# ${title}"; echo; cat "${RUNNER_TEMP}/notes.md"; } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Dependencias de sistema (Linux, keyring/dbus)
         run: |
@@ -454,6 +456,15 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
     steps:
+      - name: Checkout (CHANGELOG y script de notas)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts/release-notes.sh
+          sparse-checkout-cone-mode: false
+
       - name: Descargar artefactos
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -509,6 +520,7 @@ jobs:
         working-directory: dist
         run: |
           set -euo pipefail
+          title="$("${GITHUB_WORKSPACE}/scripts/release-notes.sh" "${TAG}" "${RUNNER_TEMP}/notes.md")"
           gh release create "${TAG}" --repo "${GITHUB_REPOSITORY}" --verify-tag \
-            --title "friki ${TAG}" --generate-notes \
+            --title "${title}" --notes-file "${RUNNER_TEMP}/notes.md" \
             ./*
