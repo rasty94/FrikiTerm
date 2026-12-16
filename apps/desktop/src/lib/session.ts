@@ -23,6 +23,7 @@ export function defaultSession(p: Partial<SessionConfig> & { host: string }): Se
     local_command: null,
     forwards: [],
     forward_agent: false,
+    forward_x11: false,
     require_strict_kex: false,
     pkcs11_provider: null,
     gssapi: false,

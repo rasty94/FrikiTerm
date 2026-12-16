@@ -367,6 +367,9 @@
         <fieldset class="opts">
           <legend>Opciones SSH</legend>
           <label class="check"><input type="checkbox" bind:checked={draft.forward_agent} /> Reenviar agente SSH</label>
+          {#if !android}
+            <label class="check" title="No confiable (como ssh -X): el servidor remoto podrá ver tu pantalla y teclado mientras dure la sesión. Requiere un servidor X local (XQuartz, XWayland...)."><input type="checkbox" bind:checked={draft.forward_x11} /> Reenviar X11 (no confiable)</label>
+          {/if}
           <label class="check"><input type="checkbox" bind:checked={draft.require_strict_kex} /> Exigir strict KEX</label>
           <label class="check"><input type="checkbox" bind:checked={draft.gssapi} /> GSSAPI</label>
           <label class="check"><input type="checkbox" bind:checked={draft.gssapi_delegate} /> Delegar credenciales GSSAPI</label>

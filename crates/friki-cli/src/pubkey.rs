@@ -37,6 +37,7 @@ pub async fn install(args: PubkeyArgs) -> anyhow::Result<i32> {
         fwd_remote: Vec::new(),
         fwd_dynamic: Vec::new(),
         forward_agent: false,
+        forward_x11: false,
         require_strict_kex: args.require_strict_kex,
         pkcs11: None,
         gssapi: false,

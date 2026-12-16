@@ -90,6 +90,9 @@ pub struct SessionConfig {
     pub forwards: Vec<Forward>,
     /// Reenvío del agente SSH al remoto (opt-in, TODO.md §2).
     pub forward_agent: bool,
+    /// Reenvío de X11 no confiable, como `ssh -X` (opt-in): el remoto accede a tu pantalla y
+    /// teclado mientras dure la sesión. Solo en escritorio.
+    pub forward_x11: bool,
     /// Exigir strict KEX: si el servidor no lo anuncia, se aborta (mitigación Terrapin).
     pub require_strict_kex: bool,
     /// Módulo PKCS#11 (smartcard/HSM). Solo con la feature `pkcs11` de friki-ssh.
@@ -309,6 +312,7 @@ impl Default for SessionConfig {
             local_command: None,
             forwards: Vec::new(),
             forward_agent: false,
+            forward_x11: false,
             require_strict_kex: false,
             pkcs11_provider: None,
             gssapi: false,
@@ -1006,6 +1010,9 @@ pub fn export_ssh_config(sessions: &[SessionConfig]) -> (String, Vec<String>) {
         }
         if s.forward_agent {
             put("ForwardAgent", Some("yes".into()), "");
+        }
+        if s.forward_x11 {
+            put("ForwardX11", Some("yes".into()), "");
         }
         for f in &s.forwards {
             let (key, val) = match f {

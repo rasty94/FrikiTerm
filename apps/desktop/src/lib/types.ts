@@ -83,6 +83,7 @@ export interface SessionConfig {
   local_command: string | null;
   forwards: Forward[];
   forward_agent: boolean;
+  forward_x11: boolean;
   require_strict_kex: boolean;
   pkcs11_provider: string | null;
   gssapi: boolean;
