@@ -172,3 +172,7 @@ Lo hecho, sacado de `TODO.md` con su texto original.
   - CLI: `packaging/rpm/friki.spec`, compilado en un contenedor de Rocky 9 (glibc 2.34) para que el mismo paquete valga en 9 y 10. Instalado con `dnf` en Rocky 9 y 10 limpios: arranca, y página man y completions quedan en su sitio. El job `build-rpm` repite la instalación en CI.
   - App: bundle `rpm` de Tauri en `ubuntu-24.04` (glibc 2.39, la de EL10), con `webkit2gtk4.1` (EPEL) y `dbus-libs` como dependencias. Instalado con `dnf` en Rocky 10 limpio con EPEL; `ldd` resuelve sus 130 bibliotecas. No se ha visto arrancar: Rocky 10 no trae Xvfb (ni AppStream, ni CRB, ni EPEL).
   - Sin app para Rocky 9: Tauri 2 necesita WebKitGTK 4.1 (libsoup 3) y EL9 solo trae la 4.0, ni en EPEL.
+
+### 18. Descripción de las releases
+
+- [x] Título y descripción identificativos. (2026-12-16: `scripts/release-notes.sh` saca la sección de la versión del CHANGELOG, con lema opcional para el título, y añade tabla de descargas y cómo verificar; `release.yml` lo usa en lugar de `--generate-notes` y lo muestra en el resumen del ensayo. Probado en local con v0.1.1 y v0.1.2, con y sin lema, y fallando sin sección o con versión inválida; aún no ejecutado en GitHub. La release v0.1.2 reescrita a mano con él, sin las filas de RPM que no tenía, y cotejados sus 14 ficheros con los publicados. La v0.1.0 sigue con el formato antiguo.)
