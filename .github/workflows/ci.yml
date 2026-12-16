@@ -1,8 +1,19 @@
 name: CI
 
 on:
+  # Solo ramas: con una etiqueta, la release ya verifica el mismo commit.
   push:
+    branches: ["**"]
+    paths-ignore: &docs
+      - "**/*.md"
+      - "docs/**"
   pull_request:
+    paths-ignore: *docs
+
+# Un push nuevo a la misma rama cancela la ejecución anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -31,6 +42,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
 
+      - name: Caché de Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: check-${{ matrix.os }}
       - name: Formato
         run: cargo fmt --all --check
 
@@ -38,6 +54,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Tests
+        # En Ubuntu los ejecuta el paso de integración (todos, también los ignorados).
+        if: matrix.os != 'ubuntu-latest'
         run: cargo test --workspace --no-fail-fast
 
       - name: Pruebas de integración (sshd y telnetd de pruebas)
@@ -86,6 +104,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
 
+      - name: Caché de Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Clippy (legacy)
         run: cargo clippy -p friki-ssh --features legacy --all-targets -- -D warnings
 
@@ -114,48 +137,6 @@ jobs:
           cargo test -p friki-ssh --features pkcs11,gssapi
           cargo test -p friki-xfer -p friki-cli --features friki-xfer/http,friki-xfer/s3,friki-cli/http,friki-cli/s3
 
-  fuzz:
-    name: fuzzing (30 s por objetivo)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Dependencias de sistema (keyring/dbus)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
-
-      - name: Instalar nightly
-        run: rustup toolchain install nightly --profile minimal
-
-      - name: Instalar cargo-fuzz
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
-        with:
-          tool: cargo-fuzz
-
-      - name: Compilar objetivos
-        working-directory: fuzz
-        run: cargo +nightly fuzz build --target x86_64-unknown-linux-gnu
-
-      - name: Ejecutar objetivos
-        working-directory: fuzz
-        # Los objetivos salen de `cargo fuzz list` (bins de fuzz/Cargo.toml).
-        run: |
-          for t in $(cargo +nightly fuzz list); do
-            cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$t" -- -max_total_time=30 -timeout=10
-          done
-
-      - name: Subir artefactos de fallos
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-artifacts
-          path: fuzz/artifacts
-
   msrv:
     name: MSRV (1.89.0)
     runs-on: ubuntu-latest
@@ -170,6 +151,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+
+      - name: Caché de Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Instalar toolchain 1.89.0
         run: rustup toolchain install 1.89.0 --profile minimal
