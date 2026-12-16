@@ -10,10 +10,11 @@ on:
   pull_request:
     paths-ignore: *docs
 
-# Un push nuevo a la misma rama cancela la ejecución anterior.
+# Un push nuevo a la misma rama cancela la ejecución anterior (salvo en main).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # En main no: cada commit conserva su resultado y la caché se guarda.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -156,6 +157,8 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Compila con `cargo +1.89.0`: la clave automática usaría el rustc por defecto.
+          shared-key: msrv-1.89.0
 
       - name: Instalar toolchain 1.89.0
         run: rustup toolchain install 1.89.0 --profile minimal

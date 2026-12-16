@@ -192,7 +192,7 @@ App.svelte
   2. `npm ci && npm run check && npm run build && npm audit --omit=dev --audit-level=high`.
   3. En `src-tauri`: fmt, clippy `-D warnings`, test y `cargo deny check`.
   4. La UI se compila antes que cargo, porque `generate_context!` necesita `frontendDist`.
-  5. Solo corre si cambian `apps/desktop/**`, `crates/**` o `Cargo.lock` (no los `*.md`), no con etiquetas, cancela la ejecución anterior de la misma rama y usa caché de Rust (se guarda solo en `main`).
+  5. Solo corre si cambian `apps/desktop/**`, `crates/**` o `Cargo.lock` (no los `*.md`), no con etiquetas, cancela la ejecución anterior de la misma rama (salvo en `main`) y usa caché de Rust (se guarda solo en `main`).
 
 ## Reparto
 
