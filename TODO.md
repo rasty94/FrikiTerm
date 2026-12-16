@@ -27,8 +27,6 @@ Detalle de cada fase en `DONE.md`.
 ## 2. Núcleo SSH-2
 
 - [ ] Compresión `zlib@openssh.com` opcional, desactivada por defecto.
-- [ ] Reenvío de puertos local/remoto/dinámico (SOCKS), X11 y agente (opt-in).
-- [ ] Keepalive, reconexión y timeouts configurables.
 
 ## 3. Terminal
 
@@ -49,8 +47,7 @@ Detalle de cada fase en `DONE.md`.
 
 ## 9. TLS
 
-- [ ] SNI y ALPN activados.
-- [ ] Revocación (OCSP/CRL) opcional y configurable.
+- [ ] Revocación por OCSP (la de CRL está hecha, 2026-12-16): rustls/webpki no valida la respuesta grapada y consultarla en línea exige un cliente HTTP y un parser OCSP. Falta también un campo en la interfaz de Desktop para `tls_revocation` (hoy solo en el TOML y la CLI).
 
 ## 10. Pruebas
 

@@ -176,3 +176,11 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 ### 18. Descripción de las releases
 
 - [x] Título y descripción identificativos. (2026-12-16: `scripts/release-notes.sh` saca la sección de la versión del CHANGELOG, con lema opcional para el título, y añade tabla de descargas y cómo verificar; `release.yml` lo usa en lugar de `--generate-notes` y lo muestra en el resumen del ensayo. Probado en local con v0.1.1 y v0.1.2, con y sin lema, y fallando sin sección o con versión inválida; aún no ejecutado en GitHub. La release v0.1.2 reescrita a mano con él, sin las filas de RPM que no tenía, y cotejados sus 14 ficheros con los publicados. La v0.1.0 sigue con el formato antiguo.)
+
+### Trabajo del 2026-12-16 (agentes, revisado e integrado)
+
+- [x] Reenvío de puertos local/remoto/dinámico (SOCKS), X11 y agente (opt-in). (Local, remoto, dinámico y agente ya estaban. X11 nuevo: opt-in y no confiable como `ssh -X`, cookie falsa al servidor y sustitución por la real de `xauth`, rechazo de canales no pedidos, tope de 64 canales; `-X` en la CLI y casilla en Desktop, oculta en Android. Probado con un servidor X falso contra el sshd de pruebas; sin probar con un servidor X real ni en Windows.)
+- [x] Keepalive, reconexión y timeouts configurables. (Timeout e intervalo ya estaban. Nuevos `keepalive_max` y `reconnect_attempts` con espera de 1 a 30 s, en la TUI y en Desktop, y opciones `--connect-timeout`, `--keepalive`, `--keepalive-max`, `--reconnect` en la CLI. Probado que un servidor mudo se detecta por keepalive en ~3 s; la reconexión de punta a punta no tiene prueba.)
+- [x] SNI y ALPN activados. (SNI ya lo enviaba rustls; ahora probado con servidor local. ALPN `ftp` en FTPS; Telnet sin ALPN por no haber identificador registrado.)
+- [x] Revocación por CRL opcional (`tls_revocation`, modos `soft`/`strict`, PEM o DER) en Telnet/TLS y FTPS. Probada con CRL generadas en la prueba; OCSP sigue pendiente en TODO.md §9.
+- Verificación de `main` tras integrar: fmt, clippy (también `legacy` y Android), deny, audit, 606 pruebas del workspace con integración SSH/Telnet (0 fallos), integración legacy, 56 de `src-tauri` con sshd, svelte-check, vitest, build web y e2e.
