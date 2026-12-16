@@ -1,7 +1,7 @@
 # OpenSSH 9.5p1 compilado de fuente: SIN strict KEX (llegó en 9.6). Las distros ya lo retrotraen
 # en sus paquetes (Debian, Ubuntu, Alpine), así que no sirve ningún paquete. Solo para pruebas.
 # Puerto 2225: destino del caso negativo de require_strict_kex (Terrapin).
-FROM alpine:3.17@sha256:8fc3dacfb6d69da8d44e42390de777e48577085db99aa4e4af35f483eb08b989
+FROM mirror.gcr.io/library/alpine:3.17@sha256:8fc3dacfb6d69da8d44e42390de777e48577085db99aa4e4af35f483eb08b989
 ARG SSH_VER=9.5p1
 ARG SSH_SHA256=f026e7b79ba7fb540f75182af96dc8a8f1db395f922bbc9f6ca603672686086b
 RUN apk add --no-cache build-base openssl-dev zlib-dev linux-headers curl \
