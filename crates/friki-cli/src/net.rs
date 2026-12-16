@@ -164,6 +164,7 @@ pub async fn telnet(args: TelnetArgs) -> anyhow::Result<i32> {
         } else {
             Protocol::Telnet
         },
+        tls_revocation: args.revocation.config(),
         ..Default::default()
     };
     friki_tui::run(cfg).await

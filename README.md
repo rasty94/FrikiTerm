@@ -21,7 +21,7 @@ cargo run -p friki-cli -- sessions import-ssh-config
 | `get destino:ruta [local]` · `put local… destino:ruta` | Descarga / sube por SFTP (`-r`) |
 | `cp [-r] [--scp] origen… destino` | Estilo scp; SFTP por defecto, `--scp` fuerza SCP |
 | `sync local destino:ruta [--down\|--both] [--delete] [--include g] [--exclude g] [--dry-run]` | Sincroniza; `--dry-run` imprime el plan |
-| `ftp ls\|get\|put host[:puerto] … [--tls] [-u usuario]` | FTP/FTPS; contraseña en `FRIKI_FTP_PASSWORD` o por prompt |
+| `ftp ls\|get\|put host[:puerto] … [--tls] [-u usuario]` | FTP/FTPS (con `--tls`, revocación opcional: `--revocation soft\|strict --crl fichero`); contraseña en `FRIKI_FTP_PASSWORD` o por prompt |
 | `pubkey-install destino [-i clave.pub]` | Como `ssh-copy-id`, idempotente (`-I` = clave para autenticarse) |
 | `script f.rhai [--target destino] [--allow-read d] [--allow-write d] [--allow-connect] [-- args]` | Script Rhai sin TUI; `crt.Quit(n)` fija el código de salida |
 | `telnet host[:puerto] [--tls]` · `serial dispositivo [--baud N …]` · `serial list` · `shell [orden]` | Otros protocolos en la TUI |

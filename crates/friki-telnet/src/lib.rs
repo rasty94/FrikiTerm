@@ -8,6 +8,8 @@ use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
+use friki_core::config::TlsRevocation;
+use friki_core::tls::{SOFT_NOTICE, revocation_verifier};
 use friki_core::transport::{Stream, StreamEvent, StreamReader, StreamWriter};
 use proto::{Parser, Session};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -26,6 +28,8 @@ pub struct TelnetOptions {
     /// Tipo de terminal anunciado por TTYPE.
     pub term: String,
     pub connect_timeout_secs: u64,
+    /// Revocación por CRL (desactivada por defecto).
+    pub tls_revocation: TlsRevocation,
 }
 
 /// Conecta y devuelve el flujo. `resize` envía NAWS si el servidor lo aceptó.
@@ -69,16 +73,33 @@ async fn connect_with(
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "tiempo de conexión agotado"))??;
     let _ = tcp.set_nodelay(true);
     match roots {
-        None => Ok(start(tcp, opts, cols, rows)),
+        None => Ok(start(tcp, opts, cols, rows, None)),
         Some(roots) => {
             // rustls >= 0.23.47 marca `ring::default_provider` como obsoleto (sin criptografía
             // post-cuántica); sspi (friki-rdp) obliga a esa versión. Se sigue usando ring a propósito.
             #[allow(deprecated)]
-            let cfg = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+            let provider = Arc::new(ring::default_provider());
+            let builder = ClientConfig::builder_with_provider(provider.clone())
                 .with_safe_default_protocol_versions()
-                .map_err(io::Error::other)?
-                .with_root_certificates(roots)
-                .with_no_client_auth();
+                .map_err(io::Error::other)?;
+            // SNI: lo envía rustls con `ServerName::DnsName` (con IP no hay SNI, RFC 6066).
+            // ALPN: Telnet no tiene identificador registrado en IANA; no se anuncia ninguno.
+            let (cfg, degraded) =
+                match revocation_verifier(roots.clone(), provider, &opts.tls_revocation)
+                    .map_err(io::Error::other)?
+                {
+                    Some((v, d)) => (
+                        builder
+                            .dangerous()
+                            .with_custom_certificate_verifier(v)
+                            .with_no_client_auth(),
+                        Some(d),
+                    ),
+                    None => (
+                        builder.with_root_certificates(roots).with_no_client_auth(),
+                        None,
+                    ),
+                };
             let name = ServerName::try_from(host.to_owned())
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
             let tls =
@@ -87,7 +108,11 @@ async fn connect_with(
                     .map_err(|_| {
                         io::Error::new(io::ErrorKind::TimedOut, "handshake TLS agotado")
                     })??;
-            Ok(start(tls, opts, cols, rows))
+            // Nada se degrada en silencio: el modo suave deja constancia en la propia sesión.
+            let notice = degraded
+                .is_some_and(|d| d.load(std::sync::atomic::Ordering::Relaxed))
+                .then_some(SOFT_NOTICE);
+            Ok(start(tls, opts, cols, rows, notice))
         }
     }
 }
@@ -148,7 +173,7 @@ impl StreamReader for Reader {
     }
 }
 
-fn start<S>(sock: S, opts: &TelnetOptions, cols: u16, rows: u16) -> Stream
+fn start<S>(sock: S, opts: &TelnetOptions, cols: u16, rows: u16, notice: Option<&str>) -> Stream
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
@@ -169,6 +194,9 @@ where
         let _ = w.shutdown().await;
     });
     let (tx, rx) = mpsc::channel(64);
+    if let Some(n) = notice {
+        let _ = tx.try_send(StreamEvent::Data(format!("[friki] {n}\r\n").into_bytes()));
+    }
     let shared = session.clone();
     tokio::spawn(async move {
         let mut parser = Parser::default();

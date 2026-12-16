@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **TLS**: SNI en Telnet/TLS y FTPS (rustls lo envía con nombres DNS, no con IP; probado con un servidor local) y ALPN `ftp` en FTPS (Telnet no tiene identificador ALPN). Revocación por CRL opcional y desactivada por defecto: campo `tls_revocation` (`mode = "soft" | "strict"`, `crl_files`) en la sesión Telnet/TLS y `--revocation soft|strict --crl <fichero>` en `friki telnet` y `friki ftp`. Un certificado revocado se rechaza siempre; lo que ninguna CRL cubre se rechaza en `strict` y en `soft` se acepta dejando un aviso. No hay OCSP: rustls no valida la respuesta grapada y consultar al respondedor exigiría un cliente HTTP propio. Probado en local con CRL generadas en la prueba.
 - **Paquetes RPM**: `friki` para Rocky Linux/RHEL 9 y 10 (x86_64 y aarch64) y la app de escritorio para Rocky Linux/RHEL 10 x86_64 (con EPEL). En EL9 no hay paquete de la app: Tauri 2 necesita WebKitGTK 4.1, que EL9 no trae.
 - **Scripts**: `friki script` responde a las consultas de la terminal del remoto (posición del cursor y tipo de terminal); antes se descartaban y algunos programas se quedaban esperando.
 - **Terminal**: emulación SCO ANSI (`TERM=scoansi`) con sus teclas de función y de edición. Los colores y el cursor propios de SCO se ignoran sin dejar basura en pantalla.

@@ -436,6 +436,34 @@ pub enum FtpAction {
     },
 }
 
+/// Revocación de certificados TLS por CRL (opt-in; sin OCSP).
+#[derive(Debug, Default, clap::Args)]
+pub struct RevocationArgs {
+    /// `soft`: rechaza lo revocado y avisa de lo que ninguna CRL cubre; `strict`: rechaza también eso.
+    #[arg(long, value_parser = parse_revocation, requires = "crl")]
+    pub revocation: Option<config::RevocationMode>,
+    /// Fichero CRL (PEM o DER); repetible. Exige `--revocation`.
+    #[arg(long, requires = "revocation")]
+    pub crl: Vec<PathBuf>,
+}
+
+impl RevocationArgs {
+    pub fn config(&self) -> config::TlsRevocation {
+        config::TlsRevocation {
+            mode: self.revocation.unwrap_or_default(),
+            crl_files: self.crl.clone(),
+        }
+    }
+}
+
+fn parse_revocation(s: &str) -> Result<config::RevocationMode, String> {
+    match s {
+        "soft" => Ok(config::RevocationMode::Soft),
+        "strict" => Ok(config::RevocationMode::Strict),
+        _ => Err("usa soft o strict".into()),
+    }
+}
+
 /// Conexión FTP. La contraseña va en `FRIKI_FTP_PASSWORD` o se pide por terminal.
 #[derive(Debug, clap::Args)]
 pub struct FtpConn {
@@ -449,6 +477,8 @@ pub struct FtpConn {
     /// Permite usuario y contraseña en claro (sin `--tls`) para un usuario no anónimo.
     #[arg(long)]
     pub insecure_plaintext: bool,
+    #[command(flatten)]
+    pub revocation: RevocationArgs,
 }
 
 #[derive(Debug, clap::Args)]
@@ -538,6 +568,8 @@ pub struct TelnetArgs {
     /// Telnet sobre TLS con verificación de certificado.
     #[arg(long)]
     pub tls: bool,
+    #[command(flatten)]
+    pub revocation: RevocationArgs,
 }
 
 #[derive(Debug, clap::Args)]
