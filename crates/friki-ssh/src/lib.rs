@@ -11,6 +11,7 @@ mod policy;
 mod proxy;
 mod session;
 mod verifier;
+mod x11;
 
 use std::path::Path;
 use std::sync::Arc;

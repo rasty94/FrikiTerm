@@ -183,6 +183,9 @@ pub struct ConnArgs {
     /// Reenvía el agente SSH al remoto.
     #[arg(short = 'A', long = "forward-agent")]
     pub forward_agent: bool,
+    /// Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado.
+    #[arg(short = 'X', long = "forward-x11")]
+    pub forward_x11: bool,
     /// Aborta si el servidor no anuncia strict KEX (Terrapin).
     #[arg(long)]
     pub require_strict_kex: bool,
@@ -219,6 +222,7 @@ impl ConnArgs {
         cfg.forwards.extend(self.fwd_remote);
         cfg.forwards.extend(self.fwd_dynamic);
         cfg.forward_agent |= self.forward_agent;
+        cfg.forward_x11 |= self.forward_x11;
         cfg.require_strict_kex |= self.require_strict_kex;
         if self.pkcs11.is_some() {
             cfg.pkcs11_provider = self.pkcs11;

@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **SSH**: reenvío de X11 opt-in y no confiable, como `ssh -X` (`friki ssh -X`, casilla en el formulario del host, `forward_x11` en la sesión). Usa una cookie falsa hacia el servidor y la real de `xauth` hacia el X local (sin `xauth`, conecta sin autenticación); rechaza canales X11 no pedidos. Riesgo: el remoto puede ver tu pantalla y teclado mientras dure la sesión. Solo en escritorio (en Android se avisa y no se reenvía).
 - **Paquetes RPM**: `friki` para Rocky Linux/RHEL 9 y 10 (x86_64 y aarch64) y la app de escritorio para Rocky Linux/RHEL 10 x86_64 (con EPEL). En EL9 no hay paquete de la app: Tauri 2 necesita WebKitGTK 4.1, que EL9 no trae.
 - **Scripts**: `friki script` responde a las consultas de la terminal del remoto (posición del cursor y tipo de terminal); antes se descartaban y algunos programas se quedaban esperando.
 - **Terminal**: emulación SCO ANSI (`TERM=scoansi`) con sus teclas de función y de edición. Los colores y el cursor propios de SCO se ignoran sin dejar basura en pantalla.

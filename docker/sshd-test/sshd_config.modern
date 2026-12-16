@@ -22,6 +22,9 @@ KbdInteractiveAuthentication yes
 UsePAM yes
 PermitEmptyPasswords no
 
+# Prueba de forward_x11: sshd anota la cookie falsa con xauth y escucha en 127.0.0.1:6010.
+X11Forwarding yes
+
 Subsystem sftp internal-sftp
 
 # Las pruebas abren muchas conexiones a la vez; con el valor por defecto

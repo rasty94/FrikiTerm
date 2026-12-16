@@ -28,9 +28,19 @@ const MAX_REMOTE_CONNS: usize = 256;
 /// Canales de agente simultáneos.
 #[cfg_attr(not(any(unix, windows)), allow(dead_code))]
 const MAX_AGENT_CHANNELS: usize = 8;
+/// X11 solo en escritorio (Android no tiene servidor X; el socket Unix y `xauth` son de Unix/Windows).
+const X11_SUPPORTED: bool = cfg!(all(any(unix, windows), not(target_os = "android")));
 /// Salida del servidor pendiente de leer por la TUI antes de dar el canal por perdido.
 /// La tarea lectora debe drenar siempre a russh (si no, la conexión entera se detiene).
 pub(crate) const MAX_QUEUED_BYTES: usize = 32 * 1024 * 1024;
+
+/// Reenvío X11 concedido: lo que hace falta para atender los canales entrantes.
+#[derive(Clone, Debug)]
+pub(crate) struct X11Grant {
+    pub(crate) fake: Vec<u8>,
+    pub(crate) real: Option<Vec<u8>>,
+    pub(crate) target: crate::x11::Target,
+}
 
 /// Estado compartido entre el `Handler` de russh y la `Connection`.
 #[derive(Default)]
@@ -50,6 +60,12 @@ pub(crate) struct Info {
     /// Canales de agente abiertos ahora mismo.
     #[cfg_attr(not(unix), allow(dead_code))]
     agent_open: AtomicUsize,
+    /// `forward_x11` pedido y soportado en esta plataforma.
+    pub(crate) x11_wanted: AtomicBool,
+    /// Reenvío X11 concedido por el servidor en el shell: sin esto, todo canal `x11` se rechaza.
+    x11: Mutex<Option<X11Grant>>,
+    /// Canales X11 abiertos ahora mismo.
+    x11_open: AtomicUsize,
     /// Conexiones `-R` en curso (tope por conexión SSH).
     remote_open: AtomicUsize,
     /// Avisos surgidos tras conectar (errores de `accept` de las redirecciones).
@@ -95,6 +111,25 @@ impl Info {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .extend(w);
+    }
+
+    /// Reserva un hueco para un canal X11 entrante; `None` si no se pidió/concedió o hay tope.
+    /// Quien reciba `Some` debe llamar a `x11_release` al terminar.
+    pub(crate) fn x11_acquire(&self) -> Option<X11Grant> {
+        let g = self
+            .x11
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()?;
+        if self.x11_open.fetch_add(1, Ordering::SeqCst) >= crate::x11::MAX_X11_CHANNELS {
+            self.x11_open.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
+        Some(g)
+    }
+
+    pub(crate) fn x11_release(&self) {
+        self.x11_open.fetch_sub(1, Ordering::SeqCst);
     }
 
     pub(crate) fn runtime_warning(&self, w: String) {
@@ -314,6 +349,47 @@ impl client::Handler for Handler {
         Ok(())
     }
 
+    async fn server_channel_open_x11(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> std::result::Result<(), Self::Error> {
+        // Por defecto russh acepta todo canal x11: aquí solo tras un `x11-req` concedido.
+        let Some(grant) = self.info.x11_acquire() else {
+            reply
+                .reject(russh::ChannelOpenFailure::AdministrativelyProhibited)
+                .await;
+            return Ok(());
+        };
+        let info = self.info.clone();
+        // Fuera del handler: un servidor X que no responde no puede congelar la conexión SSH.
+        tokio::spawn(async move {
+            let local = tokio::time::timeout(
+                REMOTE_CONNECT_TIMEOUT,
+                crate::x11::connect_local(&grant.target),
+            )
+            .await;
+            match local {
+                Ok(Ok(local)) => {
+                    reply.accept().await;
+                    let _ = crate::x11::proxy(
+                        channel.into_stream(),
+                        local,
+                        &grant.fake,
+                        grant.real.as_deref(),
+                    )
+                    .await;
+                }
+                _ => reply.reject(russh::ChannelOpenFailure::ConnectFailed).await,
+            }
+            info.x11_release();
+        });
+        Ok(())
+    }
+
     async fn disconnected(
         &mut self,
         reason: DisconnectReason<Self::Error>,
@@ -427,6 +503,17 @@ pub(crate) async fn connect(
         );
     }
 
+    if cfg.forward_x11 {
+        warnings.push(
+            if X11_SUPPORTED {
+                "reenvío de X11 activo (no confiable, como ssh -X): el servidor podría leer tu pantalla y teclado mientras dure la sesión"
+            } else {
+                "forward_x11 no está soportado en esta plataforma: no se reenvía X11"
+            }
+            .to_string(),
+        );
+    }
+
     // Cada salto se conecta con los datos de la sesión (mismo verificador y prompter,
     // mismas credenciales salvo el usuario si el salto trae uno); sin sesiones guardadas.
     let mut jumps: Vec<Handle<Handler>> = Vec::new();
@@ -438,6 +525,7 @@ pub(crate) async fn connect(
             proxy_jump: None,
             forwards: Vec::new(),
             forward_agent: false,
+            forward_x11: false,
             ..cfg.clone()
         };
         let (handle, _) = match jumps.last() {
@@ -557,6 +645,8 @@ where
         cfg.forward_agent && cfg!(any(unix, windows)),
         Ordering::SeqCst,
     );
+    info.x11_wanted
+        .store(cfg.forward_x11 && X11_SUPPORTED, Ordering::SeqCst);
     let handler = Handler {
         verifier: verifier.clone(),
         host: cfg.host.clone(),
@@ -643,6 +733,60 @@ fn signal_name(s: &russh::Sig) -> String {
     }
 }
 
+/// Espera el `Success`/`Failure` de la última petición del canal (10 s).
+async fn wait_reply(channel: &mut russh::Channel<client::Msg>) -> bool {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match channel.wait().await {
+                Some(ChannelMsg::Success) => return true,
+                Some(ChannelMsg::Failure) | None => return false,
+                Some(_) => {}
+            }
+        }
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Pide `x11-req` con una cookie falsa; si el servidor acepta, queda anotado para atender los canales.
+async fn request_x11(channel: &mut russh::Channel<client::Msg>, info: &Arc<Info>) -> Result<()> {
+    let display = std::env::var("DISPLAY").unwrap_or_default();
+    let Some(d) = crate::x11::parse_display(&display) else {
+        info.runtime_warning(format!(
+            "forward_x11: DISPLAY no definido o no válido ({display:?}): no se reenvía X11"
+        ));
+        return Ok(());
+    };
+    let fake = crate::x11::fake_cookie();
+    let real = crate::x11::local_cookie(&display).await;
+    if real.is_none() {
+        info.runtime_warning(
+            "forward_x11: sin cookie de xauth para el display local: se conecta sin autenticación"
+                .into(),
+        );
+    }
+    channel
+        .request_x11(
+            true,
+            false,
+            crate::x11::PROTO,
+            crate::x11::hex(&fake),
+            d.screen,
+        )
+        .await
+        .map_err(net)?;
+    if wait_reply(channel).await {
+        *info.x11.lock().unwrap_or_else(PoisonError::into_inner) = Some(X11Grant {
+            fake,
+            real,
+            target: d.target,
+        });
+    } else {
+        info.runtime_warning("el servidor rechazó el reenvío de X11".into());
+    }
+    Ok(())
+}
+
 pub(crate) async fn open_shell(
     handle: &Handle<Handler>,
     info: &Arc<Info>,
@@ -655,18 +799,11 @@ pub(crate) async fn open_shell(
         channel.agent_forward(true).await.map_err(net)?;
         // La respuesta llega antes que cualquier otro mensaje del canal: así el flag
         // queda fijado antes de que el servidor pueda abrir canales de agente.
-        let granted = tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                match channel.wait().await {
-                    Some(ChannelMsg::Success) => return true,
-                    Some(ChannelMsg::Failure) | None => return false,
-                    Some(_) => {}
-                }
-            }
-        })
-        .await
-        .unwrap_or(false);
+        let granted = wait_reply(&mut channel).await;
         info.agent_granted.store(granted, Ordering::SeqCst);
+    }
+    if info.x11_wanted.load(Ordering::SeqCst) {
+        request_x11(&mut channel, info).await?;
     }
     channel
         .request_pty(true, term, cols.into(), rows.into(), 0, 0, &[])
@@ -915,5 +1052,22 @@ mod jump_tests {
         for bad in ["", "@host", "host:xx", "host:99999", "[::1", ",a", "a,,b"] {
             assert!(parse_jumps(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn canal_x11_no_pedido_se_rechaza_y_el_tope_se_respeta() {
+        let info = super::Info::default();
+        assert!(info.x11_acquire().is_none(), "sin x11-req concedido");
+        *info.x11.lock().unwrap() = Some(super::X11Grant {
+            fake: vec![1; 16],
+            real: None,
+            target: crate::x11::Target::Tcp("localhost".into(), 6000),
+        });
+        for _ in 0..crate::x11::MAX_X11_CHANNELS {
+            assert!(info.x11_acquire().is_some());
+        }
+        assert!(info.x11_acquire().is_none(), "tope de canales");
+        info.x11_release();
+        assert!(info.x11_acquire().is_some());
     }
 }
