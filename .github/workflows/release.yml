@@ -44,6 +44,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
 
+      - name: Caché de Rust (solo lectura)
+        # Restaura la que guarda CI en main (job check, Ubuntu); la release no guarda nada.
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: check-ubuntu-latest
+          save-if: false
+
       - name: Formato
         run: cargo fmt --all --check
 
