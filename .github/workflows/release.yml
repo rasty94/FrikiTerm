@@ -176,7 +176,8 @@ jobs:
     needs: verify
     runs-on: ${{ matrix.runner }}
     # Compilado contra la glibc 2.34 de Rocky 9: el mismo RPM vale para Rocky/RHEL 9 y 10.
-    container: rockylinux/rockylinux:9
+    # De quay.io (registro oficial de Rocky): Docker Hub rechaza descargas desde los runners.
+    container: quay.io/rockylinux/rockylinux:9
     timeout-minutes: 60
     permissions:
       contents: read
