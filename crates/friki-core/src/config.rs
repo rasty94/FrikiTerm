@@ -63,6 +63,17 @@ pub struct SessionConfig {
     pub max_auth_attempts: u32,
     pub connect_timeout_secs: u64,
     pub keepalive_secs: Option<u64>,
+    /// Keepalives seguidos sin respuesta tras los que se da la conexión por perdida
+    /// (`ServerAliveCountMax`). Con `keepalive_secs` ausente o 0 no tiene efecto.
+    #[serde(
+        default = "default_keepalive_max",
+        skip_serializing_if = "is_keepalive_max"
+    )]
+    pub keepalive_max: u32,
+    /// Reconexión automática de SSH al perderse la conexión: intentos máximos con espera
+    /// creciente (1 s, 2 s, 4 s... hasta 30 s). 0 = desactivada (por defecto).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub reconnect_attempts: u32,
     pub log: Option<LogConfig>,
     /// Perfil de terminal de la sesión (fase 2). Ausente en el TOML = valores por defecto.
     pub terminal: TerminalProfile,
@@ -104,6 +115,16 @@ pub struct SessionConfig {
     /// defecto). Es un canal por el que pueden salir datos: se puede desactivar por host.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub rdp_clipboard: bool,
+}
+
+pub const DEFAULT_KEEPALIVE_MAX: u32 = 3;
+
+fn default_keepalive_max() -> u32 {
+    DEFAULT_KEEPALIVE_MAX
+}
+
+fn is_keepalive_max(v: &u32) -> bool {
+    *v == DEFAULT_KEEPALIVE_MAX
 }
 
 fn default_true() -> bool {
@@ -252,6 +273,8 @@ impl Default for SessionConfig {
             max_auth_attempts: 3,
             connect_timeout_secs: 15,
             keepalive_secs: Some(30),
+            keepalive_max: DEFAULT_KEEPALIVE_MAX,
+            reconnect_attempts: 0,
             log: None,
             terminal: TerminalProfile::default(),
             folder: String::new(),
@@ -996,6 +1019,9 @@ pub fn export_ssh_config(sessions: &[SessionConfig]) -> (String, Vec<String>) {
         }
         if let Some(k) = s.keepalive_secs {
             put("ServerAliveInterval", Some(k.to_string()), "");
+            if s.keepalive_max != DEFAULT_KEEPALIVE_MAX {
+                put("ServerAliveCountMax", Some(s.keepalive_max.to_string()), "");
+            }
         }
         put(
             "ConnectTimeout",
@@ -1574,6 +1600,26 @@ Host late
         assert_eq!(got[0].terminal, TerminalProfile::default());
         assert_eq!(got[0].folder, "");
         assert_eq!(got[0].user.as_deref(), Some("ana"));
+    }
+
+    #[test]
+    fn keepalive_y_reconexion_con_defaults_y_roundtrip() {
+        // Un fichero anterior a estos campos carga con los valores por defecto.
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("v.toml"), "host = \"h\"\n").unwrap();
+        let s = &load_sessions(d.path()).unwrap()[0];
+        assert_eq!(s.keepalive_max, 3);
+        assert_eq!(s.reconnect_attempts, 0);
+        // Con los valores por defecto no se serializan; con otros, sí y vuelven iguales.
+        let txt = toml::to_string(s).unwrap();
+        assert!(!txt.contains("keepalive_max") && !txt.contains("reconnect_attempts"));
+        let c = SessionConfig {
+            keepalive_max: 5,
+            reconnect_attempts: 4,
+            ..s.clone()
+        };
+        let back: SessionConfig = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back, c);
     }
 
     #[test]

@@ -248,6 +248,7 @@ async fn pump(
     rx: &mut mpsc::UnboundedReceiver<TermCmd>,
     output: &Channel<InvokeResponseBody>,
     logger: &mut Option<Box<SessionLogger>>,
+    size: &mut (u16, u16),
 ) -> TermEvent {
     let mut buf = Vec::new();
     let mut due: Option<Instant> = None;
@@ -265,6 +266,7 @@ async fn pump(
                     }
                 }
                 Some(TermCmd::Resize(c, r)) => {
+                    *size = (c, r);
                     let _ = writer.resize(c, r).await;
                 }
                 Some(TermCmd::Log(l)) => *logger = l,
@@ -303,6 +305,8 @@ async fn pump(
     end
 }
 
+type OpenedStream = (friki_session::Opened, Box<dyn StreamReader>);
+
 /// Tarea de una terminal: conecta, avisa y bombea E/S. Al acabar se da de baja del registro.
 async fn run_term(
     state: AppState,
@@ -334,7 +338,7 @@ async fn run_term(
             },
         }
     };
-    let (opened, mut reader) = match res {
+    let (mut opened, mut reader) = match res {
         Ok(v) => v,
         Err(e) => {
             unregister(&state, id);
@@ -342,50 +346,127 @@ async fn run_term(
             return;
         }
     };
-    // Conectado y autenticado: solo ahora se guardan los secretos marcados para recordar.
-    asker.commit();
-    let friki_session::Opened {
-        conn,
-        writer,
-        warnings,
-        negotiated,
-        forwards,
-        ..
-    } = opened;
-    let conn_id = conn
-        .as_ref()
-        .map(|c| state.conns.insert(ConnHandle { conn: c.clone() }));
-    super::meta::on_connected(&cfg, conn.as_ref());
-    let _ = events.send(TermEvent::Opened {
-        conn: conn_id,
-        warnings,
-        negotiated: negotiated.map(|n| format!("{} {} {} {}", n.kex, n.cipher, n.mac, n.host_key)),
-        forwards: forwards
-            .into_iter()
-            .map(|(spec, r)| fwd_status(&state, conn_id, spec, r))
-            .collect(),
-    });
-    if let Some((c, r)) = latest {
-        let _ = writer.resize(c, r).await;
+    let mut size = latest.unwrap_or(size);
+    loop {
+        // Conectado y autenticado: solo ahora se guardan los secretos marcados para recordar.
+        asker.commit();
+        let friki_session::Opened {
+            conn,
+            writer,
+            warnings,
+            negotiated,
+            forwards,
+            ..
+        } = opened;
+        let conn_id = conn
+            .as_ref()
+            .map(|c| state.conns.insert(ConnHandle { conn: c.clone() }));
+        super::meta::on_connected(&cfg, conn.as_ref());
+        let _ = events.send(TermEvent::Opened {
+            conn: conn_id,
+            warnings,
+            negotiated: negotiated
+                .map(|n| format!("{} {} {} {}", n.kex, n.cipher, n.mac, n.host_key)),
+            forwards: forwards
+                .into_iter()
+                .map(|(spec, r)| fwd_status(&state, conn_id, spec, r))
+                .collect(),
+        });
+        if let Some((c, r)) = latest.take() {
+            let _ = writer.resize(c, r).await;
+        }
+        for d in std::mem::take(&mut early) {
+            let _ = writer.write(&d).await;
+        }
+        let mut end = pump(
+            &*writer,
+            &mut *reader,
+            &mut rx,
+            &output,
+            &mut logger,
+            &mut size,
+        )
+        .await;
+        let retry = matches!(end, TermEvent::Lost { .. })
+            && cfg.protocol == Protocol::Ssh
+            && cfg.reconnect_attempts > 0;
+        if !retry {
+            unregister(&state, id);
+        }
+        drop((writer, reader));
+        if let Some(c) = conn_id {
+            // La terminal posee su conexión: al terminar se cierra con sus redirecciones. Si el
+            // transporte murió, también; si no, SFTP abierto sobre ella la mantiene viva hasta `conn_close`.
+            let (lost, reason) = match &end {
+                TermEvent::Lost { reason } => (true, reason.clone()),
+                _ => (false, None),
+            };
+            if lost || !state.sftps.any(|s| s.conn == Some(c)) {
+                close_conn(&state, c, reason).await;
+            }
+        }
+        if retry {
+            match reconnect(&asker, &cfg, &mut size, &mut rx, &output, &mut logger).await {
+                Some(Ok(next)) => {
+                    (opened, reader) = next;
+                    continue;
+                }
+                Some(Err(reason)) => {
+                    end = TermEvent::Lost {
+                        reason: Some(reason),
+                    }
+                }
+                None => end = TermEvent::Closed,
+            }
+            unregister(&state, id);
+        }
+        let _ = events.send(end);
+        return;
     }
-    for d in early {
-        let _ = writer.write(&d).await;
-    }
-    let end = pump(&*writer, &mut *reader, &mut rx, &output, &mut logger).await;
-    unregister(&state, id);
-    drop((writer, reader));
-    if let Some(c) = conn_id {
-        // La terminal posee su conexión: al terminar se cierra con sus redirecciones. Si el
-        // transporte murió, también; si no, SFTP abierto sobre ella la mantiene viva hasta `conn_close`.
-        let (lost, reason) = match &end {
-            TermEvent::Lost { reason } => (true, reason.clone()),
-            _ => (false, None),
+}
+
+/// Tras una caída de SSH, reintenta hasta `reconnect_attempts` veces con espera creciente y
+/// avisa en la terminal. Lo que se teclea mientras tanto se descarta (no se reenvía al shell
+/// nuevo). `None` = el usuario cerró la terminal; `Err` = se agotaron los intentos.
+async fn reconnect(
+    asker: &DeskAsker,
+    cfg: &SessionConfig,
+    size: &mut (u16, u16),
+    rx: &mut mpsc::UnboundedReceiver<TermCmd>,
+    output: &Channel<InvokeResponseBody>,
+    logger: &mut Option<Box<SessionLogger>>,
+) -> Option<Result<OpenedStream, String>> {
+    let max = cfg.reconnect_attempts;
+    let mut last = String::new();
+    for n in 1..=max {
+        let aviso = format!("\r\n[reconectando... intento {n} de {max}]\r\n");
+        flush(output, &mut aviso.into_bytes());
+        // Espera y apertura cancelables por el usuario; las órdenes de la terminal se atienden.
+        let tam = *size; // un Resize durante la espera aplica al siguiente intento
+        let intento = async {
+            tokio::time::sleep(friki_session::reconnect_delay(n)).await;
+            friki_session::open_stream(asker.clone(), cfg, paths::known_hosts_file(), tam).await
         };
-        if lost || !state.sftps.any(|s| s.conn == Some(c)) {
-            close_conn(&state, c, reason).await;
+        tokio::pin!(intento);
+        let r = loop {
+            tokio::select! {
+                r = &mut intento => break r,
+                cmd = rx.recv() => match cmd {
+                    Some(TermCmd::Resize(c, r)) => *size = (c, r),
+                    Some(TermCmd::Log(l)) => *logger = l,
+                    Some(TermCmd::Write(_)) => {}
+                    Some(TermCmd::Close) | None => return None,
+                },
+            }
+        };
+        match r {
+            Ok(x) => return Some(Ok(x)),
+            Err(e) => last = e.to_string(),
         }
     }
-    let _ = events.send(end);
+    Some(Err(format!(
+        "reconexión fallida tras {max} intentos: {last}"
+    )))
 }
 
 #[tauri::command]

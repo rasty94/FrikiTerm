@@ -1103,3 +1103,77 @@ async fn sin_require_strict_kex_conecta_y_avisa() {
     );
     conn.exec("true").await.expect("exec");
 }
+
+/// Un servidor que deja de responder (la ruta se queda muda, sin cerrar el socket) se
+/// detecta por keepalive: con intervalo 1 s y 2 sin respuesta, en unos 3 s, no antes ni
+/// indefinidamente después.
+#[tokio::test]
+#[ignore = "requiere OpenSSH de pruebas"]
+async fn keepalive_detecta_un_servidor_mudo() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tokio::io::AsyncWriteExt;
+    let Some(e) = env() else { return };
+    // Proxy TCP que reenvía hasta `mudo` y desde entonces descarta todo sin cerrar.
+    let escucha = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let puerto = escucha.local_addr().expect("addr").port();
+    let mudo = Arc::new(AtomicBool::new(false));
+    let destino = format!("{}:{}", e.host, e.port);
+    let m = mudo.clone();
+    tokio::spawn(async move {
+        let (cli, _) = escucha.accept().await.expect("accept");
+        let srv = tokio::net::TcpStream::connect(destino).await.expect("sshd");
+        let (mut cr, mut cw) = cli.into_split();
+        let (mut sr, mut sw) = srv.into_split();
+        let (m2, m1) = (m.clone(), m);
+        let ida = tokio::spawn(async move {
+            let mut b = [0u8; 4096];
+            while let Ok(n) = cr.read(&mut b).await {
+                if n == 0 {
+                    break;
+                }
+                if !m1.load(Ordering::SeqCst) {
+                    let _ = sw.write_all(&b[..n]).await;
+                }
+            }
+        });
+        let mut b = [0u8; 4096];
+        while let Ok(n) = sr.read(&mut b).await {
+            if n == 0 {
+                break;
+            }
+            if !m2.load(Ordering::SeqCst) {
+                let _ = cw.write_all(&b[..n]).await;
+            }
+        }
+        ida.abort();
+    });
+    let mut c = cfg(&e, vec![AuthMethod::PublicKey]);
+    c.host = "127.0.0.1".into();
+    c.port = puerto;
+    c.keepalive_secs = Some(1);
+    c.keepalive_max = 2;
+    let conn = Connection::connect(&c, Arc::new(AcceptAll), prompter(""))
+        .await
+        .expect("connect");
+    let (_w, mut r) = conn
+        .open_shell("xterm-256color", 80, 24)
+        .await
+        .expect("shell");
+    mudo.store(true, Ordering::SeqCst);
+    let t0 = std::time::Instant::now();
+    let perdida = tokio::time::timeout(Duration::from_secs(15), async {
+        while let Some(ev) = r.next_event().await {
+            if let ShellEvent::Lost(m) = ev {
+                return Some(m);
+            }
+        }
+        None
+    })
+    .await
+    .expect("el keepalive no detectó la caída en 15 s");
+    let dt = t0.elapsed();
+    assert!(perdida.is_some(), "esperaba Lost");
+    assert!(dt >= Duration::from_secs(2), "demasiado pronto: {dt:?}");
+}

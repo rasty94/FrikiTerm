@@ -97,6 +97,10 @@ export interface SessionConfig {
   rdp_last_profile?: RdpQuality | null;
   /** Solo con RDP: portapapeles de texto compartido con el servidor (ausente = activado). */
   rdp_clipboard?: boolean;
+  /** Keepalives sin respuesta tras los que se da la conexión por perdida (ausente = 3). */
+  keepalive_max?: number;
+  /** Intentos de reconexión automática de SSH (ausente o 0 = desactivada). */
+  reconnect_attempts?: number;
 }
 
 export type RdpQuality = "auto" | "low" | "medium" | "high";

@@ -545,6 +545,7 @@ where
             .keepalive_secs
             .filter(|s| *s > 0)
             .map(Duration::from_secs),
+        keepalive_max: cfg.keepalive_max as usize,
         ..Default::default()
     });
 

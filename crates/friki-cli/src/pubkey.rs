@@ -41,6 +41,10 @@ pub async fn install(args: PubkeyArgs) -> anyhow::Result<i32> {
         pkcs11: None,
         gssapi: false,
         gssapi_delegate: false,
+        connect_timeout: None,
+        keepalive: None,
+        keepalive_max: None,
+        reconnect: None,
     };
     let conn = connect_target(&args.target, conn_args).await?;
     let res = pubkey::install(&conn, &key).await;
