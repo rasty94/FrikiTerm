@@ -202,7 +202,8 @@ jobs:
       - name: Rust (versión de rust-toolchain.toml)
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-          echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
+          # Con GITHUB_PATH el runner deja en el contenedor un PATH solo con esa ruta (sin /usr/bin).
+          echo "PATH=${HOME}/.cargo/bin:${PATH}" >> "${GITHUB_ENV}"
 
       - name: Compilar friki (release)
         run: cargo build --release --locked -p friki-cli --features http,s3
