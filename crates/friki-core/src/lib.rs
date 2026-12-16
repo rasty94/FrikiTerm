@@ -7,6 +7,7 @@ pub mod known_hosts;
 pub mod otp;
 pub mod paths;
 pub mod secrets;
+pub mod tls;
 pub mod transport;
 
 #[derive(Debug, thiserror::Error)]

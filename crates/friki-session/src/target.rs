@@ -56,6 +56,7 @@ pub fn telnet_options(s: &SessionConfig, term: &str) -> TelnetOptions {
         raw: matches!(s.protocol, Protocol::Raw | Protocol::Tn3270),
         term: term.to_string(),
         connect_timeout_secs: s.connect_timeout_secs,
+        tls_revocation: s.tls_revocation.clone(),
     }
 }
 

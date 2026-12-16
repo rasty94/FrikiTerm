@@ -10,6 +10,8 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::{Duration, UNIX_EPOCH};
 
+use friki_core::config::TlsRevocation;
+use friki_core::tls::{Degraded, SOFT_NOTICE, revocation_verifier};
 use suppaftp::list::{File, ListParser, PosixPexQuery};
 use suppaftp::tokio::{AsyncRustlsConnector, ImplAsyncFtpStream, TransferStream};
 use suppaftp::types::FileType as TransferType;
@@ -34,6 +36,8 @@ pub struct FtpOptions {
     pub tls: bool,
     /// Modo pasivo (por defecto).
     pub passive: bool,
+    /// Revocación por CRL (desactivada por defecto).
+    pub tls_revocation: TlsRevocation,
 }
 
 pub async fn open(opts: &FtpOptions, password: &str) -> Result<Box<dyn RemoteFs>> {
@@ -52,8 +56,8 @@ pub async fn open(opts: &FtpOptions, password: &str) -> Result<Box<dyn RemoteFs>
     }))
 }
 
-/// TLS con raíces del sistema; rustls verifica cadena y nombre de host (sin excepciones).
-fn tls_connector() -> Result<TlsConnector> {
+/// Raíces de confianza del sistema; error si no hay ninguna.
+fn native_roots() -> Result<RootCertStore> {
     let mut roots = RootCertStore::empty();
     let native = rustls_native_certs::load_native_certs();
     let (added, _) = roots.add_parsable_certificates(native.certs);
@@ -62,13 +66,36 @@ fn tls_connector() -> Result<TlsConnector> {
             "no hay certificados raíz del sistema para verificar FTPS".into(),
         ));
     }
+    Ok(roots)
+}
+
+/// rustls verifica cadena y nombre de host (sin excepciones). SNI lo envía rustls para nombres
+/// DNS (con IP no hay SNI). ALPN `ftp`: identificador registrado en IANA (RFC 959/4217).
+fn client_config(
+    roots: RootCertStore,
+    rev: &TlsRevocation,
+) -> Result<(ClientConfig, Option<Degraded>)> {
     let provider = Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider());
-    let cfg = ClientConfig::builder_with_provider(provider)
+    let builder = ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
+        .map_err(|e| Error::Protocol(e.to_string()))?;
+    let (mut cfg, degraded) = match revocation_verifier(roots.clone(), provider, rev)
         .map_err(|e| Error::Protocol(e.to_string()))?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Ok(TlsConnector::from(Arc::new(cfg)))
+    {
+        Some((v, d)) => (
+            builder
+                .dangerous()
+                .with_custom_certificate_verifier(v)
+                .with_no_client_auth(),
+            Some(d),
+        ),
+        None => (
+            builder.with_root_certificates(roots).with_no_client_auth(),
+            None,
+        ),
+    };
+    cfg.alpn_protocols = vec![b"ftp".to_vec()];
+    Ok((cfg, degraded))
 }
 
 async fn connect(opts: &FtpOptions, password: &str) -> Result<Stream> {
@@ -78,10 +105,18 @@ async fn connect(opts: &FtpOptions, password: &str) -> Result<Stream> {
         .map_err(|_| Error::Io(std::io::ErrorKind::TimedOut.into()))?
         .map_err(map_err)?;
     if opts.tls {
+        let (cfg, degraded) = client_config(native_roots()?, &opts.tls_revocation)?;
         s = s
-            .into_secure(AsyncRustlsConnector::from(tls_connector()?), &opts.host)
+            .into_secure(
+                AsyncRustlsConnector::from(TlsConnector::from(Arc::new(cfg))),
+                &opts.host,
+            )
             .await
             .map_err(map_err)?;
+        // Nada se degrada en silencio (TODO.md §14); no hay logger en la biblioteca, va a stderr.
+        if degraded.is_some_and(|d| d.load(std::sync::atomic::Ordering::Relaxed)) {
+            eprintln!("[friki] {SOFT_NOTICE}");
+        }
     }
     s.login(opts.user.as_str(), password)
         .await
@@ -465,5 +500,54 @@ mod tests {
         assert_eq!(mfmt_time(951_782_400), "20000229000000");
         assert!(check("a\r\nDELE x").is_err());
         assert!(check("/ok/path").is_ok());
+    }
+
+    /// SNI y ALPN `ftp` llegan al servidor en el ClientHello (handshake real en local).
+    #[tokio::test]
+    async fn tls_sends_sni_and_ftp_alpn() {
+        use tokio_rustls::TlsAcceptor;
+        use tokio_rustls::rustls::ServerConfig;
+        use tokio_rustls::rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+
+        let ck = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+        let provider = Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider());
+        let mut srv = ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![ck.cert.der().clone()],
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(ck.signing_key.serialize_der())),
+            )
+            .unwrap();
+        srv.alpn_protocols = vec![b"ftp".to_vec()];
+        let acceptor = TlsAcceptor::from(Arc::new(srv));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let seen = tokio::spawn(async move {
+            let (s, _) = l.accept().await.unwrap();
+            let t = acceptor.accept(s).await.unwrap();
+            let c = t.get_ref().1;
+            (
+                c.server_name().map(str::to_owned),
+                c.alpn_protocol().map(<[u8]>::to_vec),
+            )
+        });
+        let mut roots = RootCertStore::empty();
+        roots.add(ck.cert.der().clone()).unwrap();
+        let (cfg, degraded) = client_config(roots, &TlsRevocation::default()).unwrap();
+        assert!(degraded.is_none());
+        let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let name = ServerName::try_from("localhost").unwrap();
+        let _t = TlsConnector::from(Arc::new(cfg))
+            .connect(name, tcp)
+            .await
+            .unwrap();
+        assert_eq!(
+            seen.await.unwrap(),
+            (Some("localhost".to_owned()), Some(b"ftp".to_vec()))
+        );
     }
 }

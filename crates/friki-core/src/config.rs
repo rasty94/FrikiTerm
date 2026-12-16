@@ -104,6 +104,32 @@ pub struct SessionConfig {
     /// defecto). Es un canal por el que pueden salir datos: se puede desactivar por host.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub rdp_clipboard: bool,
+    /// Revocación de certificados (CRL) en Telnet/TLS. Desactivada por defecto (TODO.md §9).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub tls_revocation: TlsRevocation,
+}
+
+/// Cuánto exige la comprobación de revocación con CRL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RevocationMode {
+    /// Sin comprobación (por defecto).
+    #[default]
+    Off,
+    /// Un certificado revocado se rechaza siempre; si ninguna CRL cubre al emisor se acepta,
+    /// pero la conexión avisa de que no se pudo comprobar.
+    Soft,
+    /// Además se rechaza lo que ninguna CRL permite comprobar.
+    Strict,
+}
+
+/// Revocación por CRL con ficheros locales (PEM o DER). No hay OCSP: rustls/webpki no valida la
+/// respuesta grapada y consultar al respondedor exigiría un cliente HTTP propio.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TlsRevocation {
+    pub mode: RevocationMode,
+    pub crl_files: Vec<PathBuf>,
 }
 
 fn default_true() -> bool {
@@ -269,6 +295,7 @@ impl Default for SessionConfig {
             rdp_quality: RdpQuality::Auto,
             rdp_last_profile: None,
             rdp_clipboard: true,
+            tls_revocation: TlsRevocation::default(),
         }
     }
 }
@@ -1574,6 +1601,20 @@ Host late
         assert_eq!(got[0].terminal, TerminalProfile::default());
         assert_eq!(got[0].folder, "");
         assert_eq!(got[0].user.as_deref(), Some("ana"));
+    }
+
+    #[test]
+    fn tls_revocation_is_off_by_default_and_parses() {
+        let vacia: SessionConfig = toml::from_str("host = \"h\"").unwrap();
+        assert_eq!(vacia.tls_revocation.mode, RevocationMode::Off);
+        // Por defecto no se escribe en el fichero.
+        assert!(!toml::to_string(&vacia).unwrap().contains("tls_revocation"));
+        let s: SessionConfig = toml::from_str(
+            "host = \"h\"\n[tls_revocation]\nmode = \"strict\"\ncrl_files = [\"/x/a.crl\"]\n",
+        )
+        .unwrap();
+        assert_eq!(s.tls_revocation.mode, RevocationMode::Strict);
+        assert_eq!(s.tls_revocation.crl_files, [PathBuf::from("/x/a.crl")]);
     }
 
     #[test]

@@ -60,6 +60,7 @@ async fn download(final_reply: &'static str) -> std::io::Result<Vec<u8>> {
             user: "u".into(),
             tls: false,
             passive: true,
+            tls_revocation: Default::default(),
         },
         "p",
     )

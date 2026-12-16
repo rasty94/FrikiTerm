@@ -811,6 +811,7 @@ async fn ftp_open(c: &FtpConn) -> anyhow::Result<Fs> {
         user: c.user.clone(),
         tls: c.tls,
         passive: true,
+        tls_revocation: c.revocation.config(),
     };
     Ok(Arc::from(ftp::open(&opts, &password).await?))
 }
@@ -908,6 +909,7 @@ mod tests {
             user: "ana".into(),
             tls: false,
             insecure_plaintext: false,
+            revocation: Default::default(),
         };
         assert!(check_plaintext(&c).is_err());
         c.insecure_plaintext = true;
