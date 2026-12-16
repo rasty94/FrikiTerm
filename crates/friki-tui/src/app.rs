@@ -55,6 +55,8 @@ enum Msg {
     Opened(PaneId, Box<Opened>),
     /// Fallo al conectar: un `friki_ssh::Error` en SSH, un error de red genérico en el resto.
     Failed(PaneId, anyhow::Error),
+    /// Conexión perdida: intento `n` de `max` de reconexión automática.
+    Reconnecting(PaneId, u32, u32),
     Stream(PaneId, StreamEvent),
     ReaderEnd(PaneId),
     Xfer(PaneId, XferMsg),
@@ -161,7 +163,9 @@ impl Asker for UiChannel {
     }
 }
 
-/// Conecta, abre el flujo y reenvía sus eventos hasta que se agota.
+/// Conecta, abre el flujo y reenvía sus eventos hasta que se agota. En SSH con
+/// `reconnect_attempts > 0`, una pérdida de conexión (sin estado de salida previo) no se
+/// reenvía: se reintenta con espera creciente y se reanuda con un shell nuevo.
 fn spawn_connect(
     tx: mpsc::UnboundedSender<Msg>,
     id: PaneId,
@@ -174,8 +178,14 @@ fn spawn_connect(
             tx: tx.clone(),
             pane: id,
         };
+        let max = if session.protocol == Protocol::Ssh {
+            session.reconnect_attempts
+        } else {
+            0
+        };
         let (opened, mut reader) =
-            match friki_session::open_stream(ui, &session, known_hosts, size).await {
+            match friki_session::open_stream(ui.clone(), &session, known_hosts.clone(), size).await
+            {
                 Ok((o, r)) => (Opened::from(o), r),
                 Err(e) => {
                     let _ = tx.send(Msg::Failed(id, e));
@@ -185,12 +195,48 @@ fn spawn_connect(
         if tx.send(Msg::Opened(id, Box::new(opened))).is_err() {
             return;
         }
-        while let Some(ev) = reader.next_event().await {
-            if tx.send(Msg::Stream(id, ev)).is_err() {
+        loop {
+            let (mut exited, mut lost) = (false, None);
+            while let Some(ev) = reader.next_event().await {
+                exited |= exit_code(&ev).is_some();
+                if max > 0 && !exited && matches!(ev, StreamEvent::Lost(_)) {
+                    lost = Some(ev);
+                    break;
+                }
+                if tx.send(Msg::Stream(id, ev)).is_err() {
+                    return;
+                }
+            }
+            let Some(StreamEvent::Lost(mut reason)) = lost else {
+                let _ = tx.send(Msg::ReaderEnd(id));
+                return;
+            };
+            let mut next = None;
+            for n in 1..=max {
+                if tx.send(Msg::Reconnecting(id, n, max)).is_err() {
+                    return;
+                }
+                tokio::time::sleep(friki_session::reconnect_delay(n)).await;
+                match friki_session::open_stream(ui.clone(), &session, known_hosts.clone(), size)
+                    .await
+                {
+                    Ok(x) => {
+                        next = Some(x);
+                        break;
+                    }
+                    Err(e) => reason = e.to_string(),
+                }
+            }
+            let Some((o, r)) = next else {
+                let reason = format!("reconexión fallida tras {max} intentos: {reason}");
+                let _ = tx.send(Msg::Stream(id, StreamEvent::Lost(reason)));
+                return;
+            };
+            reader = r;
+            if tx.send(Msg::Opened(id, Box::new(Opened::from(o)))).is_err() {
                 return;
             }
         }
-        let _ = tx.send(Msg::ReaderEnd(id));
     })
 }
 
@@ -299,6 +345,8 @@ struct Pane {
     theme: Theme,
     modal: Option<Modal>,
     conn: Option<Arc<Connection>>,
+    /// Registro del panel mientras se reconecta (se reutiliza en la conexión nueva).
+    kept_log: Option<Log>,
     task: Option<JoinHandle<()>>,
     exit: Option<i32>,
     outcome: Option<anyhow::Result<i32>>,
@@ -337,6 +385,7 @@ impl Pane {
             theme: Theme::default(),
             modal: None,
             conn: None,
+            kept_log: None,
             task: None,
             exit: None,
             outcome: None,
@@ -629,6 +678,32 @@ impl<'a> App<'a> {
         true
     }
 
+    /// Avisa en el panel de que se reintenta la conexión y suelta la caída (el emulador y el
+    /// registro se conservan; el shell nuevo empieza en limpio, sin estado remoto).
+    fn reconnecting(&mut self, id: PaneId, n: u32, max: u32) {
+        let Some(p) = self.panes.get_mut(&id).filter(|p| !p.over()) else {
+            return;
+        };
+        if let Some(x) = p.xfer.take() {
+            x.task.abort();
+        }
+        p.zm_hold = None;
+        p.modal = None;
+        if let Some(s) = &p.script {
+            s.shared.set_writer(None);
+        }
+        if let Some(o) = p.out.take() {
+            p.kept_log = Some(o.log);
+        }
+        p.state = State::Connecting;
+        let conn = p.conn.take();
+        let aviso = format!("\r\n[reconectando... intento {n} de {max}]\r\n");
+        deliver(p, aviso.as_bytes());
+        if let Some(c) = conn {
+            self.detach(c);
+        }
+    }
+
     fn fail(&mut self, id: PaneId, e: anyhow::Error) {
         let Some(p) = self.panes.get_mut(&id) else {
             return;
@@ -760,6 +835,7 @@ impl<'a> App<'a> {
             }
             Msg::Opened(id, o) => self.opened(id, *o).await,
             Msg::Failed(id, e) => self.fail(id, e),
+            Msg::Reconnecting(id, n, max) => self.reconnecting(id, n, max),
             #[cfg(feature = "tn3270")]
             Msg::Stream(id, StreamEvent::Data(d))
                 if self.panes.get(&id).is_some_and(|p| p.tn.is_some()) =>
@@ -792,7 +868,11 @@ impl<'a> App<'a> {
             return;
         };
         let (cols, rows) = p.size;
-        let emu = Emulator::with_profile(rows, cols, &p.session.terminal);
+        // Tras una reconexión se conserva el emulador (y su historial).
+        let emu = p
+            .emu
+            .take()
+            .unwrap_or_else(|| Emulator::with_profile(rows, cols, &p.session.terminal));
         let (theme, theme_warn) = Theme::named(&p.session.terminal.theme);
         let mut warnings = o.warnings;
         warnings.extend(o.fwd_errors);
@@ -801,7 +881,10 @@ impl<'a> App<'a> {
         warnings.append(&mut self.config_warnings);
         let mut out = Out {
             writer: o.writer,
-            log: Log::open(&p.session, &self.paths.logs_dir, &warnings),
+            log: p
+                .kept_log
+                .take()
+                .unwrap_or_else(|| Log::open(&p.session, &self.paths.logs_dir, &warnings)),
             dropped: false,
         };
         // El panel pudo cambiar de tamaño mientras se conectaba.

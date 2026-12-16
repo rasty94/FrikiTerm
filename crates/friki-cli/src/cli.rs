@@ -195,6 +195,18 @@ pub struct ConnArgs {
     /// Delega las credenciales Kerberos al servidor (con --gssapi).
     #[arg(long)]
     pub gssapi_delegate: bool,
+    /// Segundos máximos para conectar y autenticar (sobrescribe el de la sesión).
+    #[arg(long, value_name = "SEG", value_parser = clap::value_parser!(u64).range(1..))]
+    pub connect_timeout: Option<u64>,
+    /// Segundos sin tráfico antes de enviar un keepalive; 0 lo desactiva (como ServerAliveInterval).
+    #[arg(long, value_name = "SEG")]
+    pub keepalive: Option<u64>,
+    /// Keepalives sin respuesta tras los que se cierra la conexión (como ServerAliveCountMax).
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub keepalive_max: Option<u32>,
+    /// Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`.
+    #[arg(long, value_name = "N")]
+    pub reconnect: Option<u32>,
 }
 
 impl ConnArgs {
@@ -218,6 +230,18 @@ impl ConnArgs {
         cfg.forwards.extend(self.fwd_local);
         cfg.forwards.extend(self.fwd_remote);
         cfg.forwards.extend(self.fwd_dynamic);
+        if let Some(t) = self.connect_timeout {
+            cfg.connect_timeout_secs = t;
+        }
+        if let Some(k) = self.keepalive {
+            cfg.keepalive_secs = Some(k);
+        }
+        if let Some(m) = self.keepalive_max {
+            cfg.keepalive_max = m;
+        }
+        if let Some(r) = self.reconnect {
+            cfg.reconnect_attempts = r;
+        }
         cfg.forward_agent |= self.forward_agent;
         cfg.require_strict_kex |= self.require_strict_kex;
         if self.pkcs11.is_some() {
@@ -596,4 +620,43 @@ pub struct ShellArgs {
     /// Orden a ejecutar (por defecto `$SHELL`).
     #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
     pub command: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests_conn {
+    use super::*;
+    use clap::Parser;
+
+    #[derive(Parser)]
+    struct W {
+        #[command(flatten)]
+        c: ConnArgs,
+    }
+
+    #[test]
+    fn opciones_de_tiempos_y_reconexion_se_aplican() {
+        let w = W::parse_from([
+            "x",
+            "--connect-timeout=5",
+            "--keepalive=10",
+            "--keepalive-max=2",
+            "--reconnect=4",
+        ]);
+        let mut cfg = SessionConfig::default();
+        w.c.apply(&mut cfg);
+        assert_eq!(
+            (
+                cfg.connect_timeout_secs,
+                cfg.keepalive_secs,
+                cfg.keepalive_max
+            ),
+            (5, Some(10), 2)
+        );
+        assert_eq!(cfg.reconnect_attempts, 4);
+        // Sin opciones, la sesión no cambia.
+        let mut cfg = SessionConfig::default();
+        W::parse_from(["x"]).c.apply(&mut cfg);
+        assert_eq!(cfg, SessionConfig::default());
+        assert!(W::try_parse_from(["x", "--keepalive-max=0"]).is_err());
+    }
 }

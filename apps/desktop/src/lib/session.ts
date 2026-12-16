@@ -29,6 +29,8 @@ export function defaultSession(p: Partial<SessionConfig> & { host: string }): Se
     gssapi_delegate: false,
     rdp_quality: "auto",
     rdp_clipboard: true,
+    keepalive_max: 3,
+    reconnect_attempts: 0,
     ...p,
   };
 }

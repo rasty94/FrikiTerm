@@ -68,7 +68,7 @@
   // untrack: se copia una vez al abrir; cambios posteriores del prop no reescriben el borrador.
   const originalName = untrack(() => host?.name ?? null);
   const start: SessionConfig = untrack(() =>
-    host ? { rdp_quality: "auto" as RdpQuality, rdp_clipboard: true, ...structuredClone($state.snapshot(host)) } : defaultSession({ host: "" }),
+    host ? { rdp_quality: "auto" as RdpQuality, rdp_clipboard: true, keepalive_max: 3, reconnect_attempts: 0, ...structuredClone($state.snapshot(host)) } : defaultSession({ host: "" }),
   );
   let draft = $state(start);
 
@@ -313,6 +313,16 @@
             <div class="f">
               <label>Keepalive (s) <input type="number" min="0" bind:value={draft.keepalive_secs} aria-invalid={errors.keepalive ? "true" : undefined} /></label>
               {@render fe(errors.keepalive)}
+            </div>
+          </div>
+          <div class="row2">
+            <div class="f">
+              <label>Keepalives sin respuesta <input type="number" min="1" bind:value={draft.keepalive_max} aria-invalid={errors.keepaliveMax ? "true" : undefined} /></label>
+              {@render fe(errors.keepaliveMax)}
+            </div>
+            <div class="f">
+              <label>Reconexión (intentos, 0 = no) <input type="number" min="0" bind:value={draft.reconnect_attempts} aria-invalid={errors.reconnect ? "true" : undefined} /></label>
+              {@render fe(errors.reconnect)}
             </div>
           </div>
         {/if}

@@ -29,6 +29,10 @@ describe("validateSession: SSH", () => {
     expect(validateSession({ ...ssh(), keepalive_secs: -1 }).keepalive).toBeTruthy();
     expect(validateSession({ ...ssh(), keepalive_secs: 0 }).keepalive).toBeUndefined();
     expect(validateSession({ ...ssh(), keepalive_secs: null }).keepalive).toBeUndefined();
+    expect(validateSession({ ...ssh(), keepalive_max: 0 }).keepaliveMax).toBeTruthy();
+    expect(validateSession({ ...ssh(), keepalive_max: 3, reconnect_attempts: 5 }).reconnect).toBeUndefined();
+    expect(validateSession({ ...ssh(), reconnect_attempts: -1 }).reconnect).toBeTruthy();
+    expect(validateSession(ssh()).keepaliveMax).toBeUndefined();
   });
 
   it("señala la primera redirección inválida", () => {

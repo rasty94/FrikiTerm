@@ -392,10 +392,26 @@ pub async fn open_stream<A: Asker>(
     Ok((opened, reader))
 }
 
+/// Espera antes del intento `n` (desde 1) de reconexión: 1 s, 2 s, 4 s... con tope de 30 s.
+pub fn reconnect_delay(n: u32) -> std::time::Duration {
+    std::time::Duration::from_secs((1u64 << n.saturating_sub(1).min(5)).min(30))
+}
+
 /// Cierra la conexión si es la última referencia; si no, se cierra al soltar la última.
 pub async fn disconnect(conn: Arc<Connection>) {
     if let Ok(c) = Arc::try_unwrap(conn) {
         let _ = c.disconnect().await;
+    }
+}
+
+#[cfg(test)]
+mod delay_tests {
+    use super::reconnect_delay;
+
+    #[test]
+    fn la_espera_crece_y_tiene_tope() {
+        let s: Vec<u64> = (1..=8).map(|n| reconnect_delay(n).as_secs()).collect();
+        assert_eq!(s, [1, 2, 4, 8, 16, 30, 30, 30]);
     }
 }
 

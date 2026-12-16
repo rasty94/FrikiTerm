@@ -16,6 +16,8 @@ export type HostField =
   | "stopBits"
   | "timeout"
   | "keepalive"
+  | "keepaliveMax"
+  | "reconnect"
   | "maxAuth"
   | "forwards";
 
@@ -63,6 +65,8 @@ export function validateSession(s: SessionConfig): HostErrors {
   if (s.protocol === "ssh") {
     if (!intAtLeast(s.connect_timeout_secs, 1)) e.timeout = "Entero de 1 o más";
     if (s.keepalive_secs !== null && !intAtLeast(s.keepalive_secs, 0)) e.keepalive = "Entero de 0 o más (0 desactiva)";
+    if (!intAtLeast(s.keepalive_max ?? 3, 1)) e.keepaliveMax = "Entero de 1 o más";
+    if (!intAtLeast(s.reconnect_attempts ?? 0, 0)) e.reconnect = "Entero de 0 o más (0 desactiva)";
     if (!intAtLeast(s.max_auth_attempts, 1)) e.maxAuth = "Entero de 1 o más";
     const bad = s.forwards.map((f, i) => (validateForward(f) ? i + 1 : 0)).find((i) => i > 0);
     if (bad) e.forwards = `Redirección ${bad}: ${validateForward(s.forwards[bad - 1])}`;
