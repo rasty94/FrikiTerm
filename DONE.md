@@ -184,3 +184,7 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - [x] SNI y ALPN activados. (SNI ya lo enviaba rustls; ahora probado con servidor local. ALPN `ftp` en FTPS; Telnet sin ALPN por no haber identificador registrado.)
 - [x] Revocación por CRL opcional (`tls_revocation`, modos `soft`/`strict`, PEM o DER) en Telnet/TLS y FTPS. Probada con CRL generadas en la prueba; OCSP sigue pendiente en TODO.md §9.
 - Verificación de `main` tras integrar: fmt, clippy (también `legacy` y Android), deny, audit, 606 pruebas del workspace con integración SSH/Telnet (0 fallos), integración legacy, 56 de `src-tauri` con sshd, svelte-check, vitest, build web y e2e.
+
+### CI/CD optimizado (2026-12-17)
+
+- [x] Caché de Rust (`Swatinem/rust-cache`, guardada solo desde `main`) en CI, Desktop y fuzzing; la verificación de la release restaura la de CI. Ubuntu ya no ejecuta los tests dos veces. Cancelación de ejecuciones viejas por rama (no en `main`). Sin CI ni Desktop por cambios solo de `*.md`/`docs/` ni al subir etiquetas. Fuzzing en `fuzz.yml`, diario y a mano. Medido en GitHub con la caché llena: CI Ubuntu 473→271 s, Windows 481→232 s, macOS 358→151 s, `legacy` 316→165 s; Desktop macOS 448→158 s, Ubuntu 337→158 s; verificación de la release 223→107 s. Ensayo completo de la release en verde (ejecución 49929933857). Pendiente si se quiere: macOS Intel de la release (26 min) compilado en cruzado desde ARM, y auditoría de dependencias diaria.
