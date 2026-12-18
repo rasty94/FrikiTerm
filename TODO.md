@@ -30,12 +30,7 @@ Detalle de cada fase en `DONE.md`.
 
 ## 3. Terminal
 
-- [ ] Teclado: mapeo configurable, teclas de función, modos de aplicación, bracketed paste.
 - [ ] Colores, fuentes, conjuntos de caracteres y UTF-8 correcto.
-
-## 5. Transferencia de archivos
-
-- [ ] Cola de transferencias: pausar, reanudar (ahora/luego/nunca), reintentos, reconexión, paralelismo y límite de ancho de banda.
 
 ## 7. Scripting
 
@@ -43,7 +38,7 @@ Detalle de cada fase en `DONE.md`.
 
 ## 8. Sesiones y configuración
 
-- [ ] Gestor de sesiones (carpetas, plantillas, herencia de opciones).
+- [ ] Gestor de sesiones: plantillas y herencia de opciones (las carpetas ya están: campo `folder` y árbol en la TUI y en Desktop).
 
 ## 9. TLS
 

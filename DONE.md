@@ -189,3 +189,8 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 ### CI/CD optimizado (2026-12-17)
 
 - [x] Caché de Rust (`Swatinem/rust-cache`, guardada solo desde `main`) en CI, Desktop y fuzzing; la verificación de la release restaura la de CI. Ubuntu ya no ejecuta los tests dos veces. Cancelación de ejecuciones viejas por rama (no en `main`). Sin CI ni Desktop por cambios solo de `*.md`/`docs/` ni al subir etiquetas. Fuzzing en `fuzz.yml`, diario y a mano. Medido en GitHub con la caché llena: CI Ubuntu 473→271 s, Windows 481→232 s, macOS 358→151 s, `legacy` 316→165 s; Desktop macOS 448→158 s, Ubuntu 337→158 s; verificación de la release 223→107 s. Ensayo completo de la release en verde (ejecución 49929933857). Pendiente si se quiere: macOS Intel de la release (26 min) compilado en cruzado desde ARM, y auditoría de dependencias diaria.
+
+### Revisión de TODO.md (2026-12-18)
+
+- [x] Teclado: mapeo configurable, teclas de función, modos de aplicación, bracketed paste. (Comprobado en el código: `keymap` por sesión en `friki-core/src/config.rs`, tecla → bytes con escapes; `encode_key` en `friki-term` codifica F1–F12 por emulación y el cursor en modo aplicación; bracketed paste respetado al pegar y confirmación si el remoto no lo activó; atajos de la TUI en `config.toml`.)
+- [x] Cola de transferencias: pausar, reanudar, reintentos, reconexión, paralelismo y límite de ancho de banda. (`friki-xfer/src/queue.rs`: `pause`, `cancel`, `parallel` 2, `retries` 3, `bandwidth`, reanudación `Auto`/`Never` sobre `.friki-part`; cola en Desktop. Ya contado en la fase 3; no hay opción «luego»: se reanuda o no.)
