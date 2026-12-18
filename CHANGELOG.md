@@ -1,6 +1,8 @@
 # Cambios
 
-## v0.1.3 (2026-12-16) — RDP (prototipo), paquetes RPM y reconexión SSH
+## v0.1.4 (2026-12-18) — RDP (prototipo), paquetes RPM y reconexión SSH
+
+La v0.1.3 no llegó a publicarse: su etiqueta quedó sin release y estos cambios salen en la v0.1.4.
 
 - **TLS**: SNI en Telnet/TLS y FTPS (rustls lo envía con nombres DNS, no con IP; probado con un servidor local) y ALPN `ftp` en FTPS (Telnet no tiene identificador ALPN). Revocación por CRL opcional y desactivada por defecto: campo `tls_revocation` (`mode = "soft" | "strict"`, `crl_files`) en la sesión Telnet/TLS y `--revocation soft|strict --crl <fichero>` en `friki telnet` y `friki ftp`. Un certificado revocado se rechaza siempre; lo que ninguna CRL cubre se rechaza en `strict` y en `soft` se acepta dejando un aviso. No hay OCSP: rustls no valida la respuesta grapada y consultar al respondedor exigiría un cliente HTTP propio. Probado en local con CRL generadas en la prueba.
 - **Keepalive, reconexión y timeouts**: nuevos campos de sesión `keepalive_max` (keepalives sin respuesta antes de dar la conexión por perdida, 3 por defecto, como `ServerAliveCountMax`) y `reconnect_attempts` (reconexión automática de SSH, desactivada por defecto; espera de 1 s, 2 s, 4 s... hasta 30 s). Al caer la conexión la TUI y Desktop avisan («reconectando... intento N de M») y abren un shell nuevo en el mismo panel (no se conserva el estado remoto). `friki` acepta `--connect-timeout`, `--keepalive`, `--keepalive-max` y `--reconnect`; Desktop los muestra en el formulario de host. Los ficheros anteriores cargan sin cambios.

@@ -1824,7 +1824,7 @@ dependencies = [
 
 [[package]]
 name = "friki-core"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "android-native-keyring-store",
  "async-trait",
@@ -1846,7 +1846,7 @@ dependencies = [
 
 [[package]]
 name = "friki-desktop"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1875,7 +1875,7 @@ dependencies = [
 
 [[package]]
 name = "friki-pty"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "async-trait",
  "friki-core",
@@ -1885,7 +1885,7 @@ dependencies = [
 
 [[package]]
 name = "friki-rdp"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "base64 0.23.1",
  "friki-core",
@@ -1901,7 +1901,7 @@ dependencies = [
 
 [[package]]
 name = "friki-serial"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "async-trait",
  "friki-core",
@@ -1911,7 +1911,7 @@ dependencies = [
 
 [[package]]
 name = "friki-session"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1928,7 +1928,7 @@ dependencies = [
 
 [[package]]
 name = "friki-ssh"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "async-trait",
  "friki-core",
@@ -1941,7 +1941,7 @@ dependencies = [
 
 [[package]]
 name = "friki-telnet"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "async-trait",
  "friki-core",
@@ -1953,7 +1953,7 @@ dependencies = [
 
 [[package]]
 name = "friki-term"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "friki-core",
  "libc",
@@ -1964,7 +1964,7 @@ dependencies = [
 
 [[package]]
 name = "friki-xfer"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "async-trait",
  "friki-core",
