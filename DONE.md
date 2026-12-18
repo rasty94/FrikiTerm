@@ -176,6 +176,7 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 ### 18. Descripción de las releases
 
 - [x] Título y descripción identificativos. (2026-12-16: `scripts/release-notes.sh` saca la sección de la versión del CHANGELOG, con lema opcional para el título, y añade tabla de descargas y cómo verificar; `release.yml` lo usa en lugar de `--generate-notes` y lo muestra en el resumen del ensayo. Probado en local con v0.1.1 y v0.1.2, con y sin lema, y fallando sin sección o con versión inválida; aún no ejecutado en GitHub. La release v0.1.2 reescrita a mano con él, sin las filas de RPM que no tenía, y cotejados sus 14 ficheros con los publicados. La v0.1.0 sigue con el formato antiguo.)
+- [x] Publicada v0.1.4 (2026-12-18 18:19 UTC, ejecución 50322913982) con título y notas del CHANGELOG: 36 ficheros (CLI en 5 plataformas, `.deb`, `.rpm` el9 x86_64/aarch64, app en dmg/msi/exe/AppImage/deb/rpm, APK), cada uno con su firma sigstore, y SHA256SUMS. Comprobado: suma del CLI macOS aarch64 correcta y `friki --version` = 0.1.4. La etiqueta `v0.1.3` (89d198e) quedó sin release.
 
 ### Trabajo del 2026-12-16 (agentes, revisado e integrado)
 
