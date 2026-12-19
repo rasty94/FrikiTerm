@@ -552,6 +552,7 @@ async fn file_transfer_is_filesystem_with_same_permissions() {
     }
     std::fs::write(rd.join("in.txt"), "dentro").unwrap();
     std::fs::write(other.join("fuera.txt"), "fuera").unwrap();
+    let q = |x: &Path| x.to_string_lossy().replace('\\', "/");
     let m = Mock::with_input("");
     let p = Permissions {
         read: vec![rd.clone()],
@@ -559,7 +560,7 @@ async fn file_transfer_is_filesystem_with_same_permissions() {
     };
     let ok = format!(
         r#"if crt.FileTransfer.Read("{}") != "dentro" {{ crt.Quit(1); }} crt.Quit(2);"#,
-        rd.join("in.txt").display()
+        q(&rd.join("in.txt"))
     );
     assert_eq!(
         run(&ok, &[], m.clone(), &p, &Limits::default())
@@ -569,7 +570,7 @@ async fn file_transfer_is_filesystem_with_same_permissions() {
     );
     let fuera = format!(
         r#"crt.FileTransfer.Read("{}");"#,
-        other.join("fuera.txt").display()
+        q(&other.join("fuera.txt"))
     );
     let r = run(&fuera, &[], m.clone(), &p, &Limits::default()).await;
     assert!(matches!(r, Err(ScriptError::Denied(_))), "{r:?}");
