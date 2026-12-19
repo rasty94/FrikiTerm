@@ -781,7 +781,20 @@ fn session_path(dir: &Path, name: &str) -> Result<PathBuf> {
 
 /// Borra `<dir>/<name>.toml`; si ya no existe no es un error.
 pub fn delete_session(dir: &Path, name: &str) -> Result<()> {
-    match std::fs::remove_file(session_path(dir, name)?) {
+    let path = session_path(dir, name)?;
+    // Borrar una plantilla en uso dejaría sin cargar todas las sesiones (plantilla inexistente).
+    let usan: Vec<String> = leer_crudos(dir)?
+        .into_iter()
+        .filter(|(_, _, t)| t.get("template").and_then(toml::Value::as_str) == Some(name))
+        .map(|(n, _, _)| n)
+        .collect();
+    if !usan.is_empty() {
+        return Err(Error::Parse {
+            path: path.display().to_string(),
+            msg: format!("es la plantilla de: {}", usan.join(", ")),
+        });
+    }
+    match std::fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
         _ => Ok(()),
     }
@@ -2059,6 +2072,18 @@ Host late
         }
         let msg = load_sessions(d2.path()).unwrap_err().to_string();
         assert!(msg.contains("más profunda"), "{msg}");
+    }
+
+    #[test]
+    fn plantilla_en_uso_no_se_borra() {
+        let d = tempfile::tempdir().unwrap();
+        escribe(d.path(), "base", "port = 2200\n");
+        escribe(d.path(), "web", "template = \"base\"\nhost = \"h\"\n");
+        let msg = delete_session(d.path(), "base").unwrap_err().to_string();
+        assert!(msg.contains("plantilla de: web"), "{msg}");
+        delete_session(d.path(), "web").unwrap();
+        delete_session(d.path(), "base").unwrap();
+        assert!(load_sessions(d.path()).unwrap().is_empty());
     }
 
     #[test]
