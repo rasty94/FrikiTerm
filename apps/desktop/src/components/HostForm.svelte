@@ -70,6 +70,7 @@
     ["utf-8", "UTF-8"], ["iso-8859-1", "Latin-1 (ISO-8859-1)"], ["iso-8859-15", "Latin-9 (ISO-8859-15)"],
     ["windows-1252", "Windows-1252"], ["ibm866", "CP866 (ibm866)"], ["koi8-r", "KOI8-R"],
     ["shift_jis", "Shift_JIS"], ["gbk", "GBK"], ["big5", "Big5"], ["euc-kr", "EUC-KR"],
+    ["cp437", "CP437 (IBM PC)"],
   ];
   const PARITY: Parity[] = ["none", "odd", "even"];
   const FLOW: FlowControl[] = ["none", "software", "hardware"];

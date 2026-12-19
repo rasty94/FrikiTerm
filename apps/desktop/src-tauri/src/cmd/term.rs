@@ -390,7 +390,7 @@ async fn run_term(
             let _ = writer.resize(c, r).await;
         }
         // Juego de caracteres por conexión: un decodificador nuevo tras cada reconexión.
-        let mut charset = friki_core::config::encoding_for(&cfg.encoding).and_then(Charset::new);
+        let mut charset = Charset::for_label(&cfg.encoding);
         for d in std::mem::take(&mut early) {
             let _ = writer.write(&to_remote(&charset, d)).await;
         }
