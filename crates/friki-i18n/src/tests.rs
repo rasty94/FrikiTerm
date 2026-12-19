@@ -105,3 +105,84 @@ fn marcadores(s: &str) -> BTreeSet<&str> {
         .filter_map(|p| p.split_once('}').map(|x| x.0))
         .collect()
 }
+
+/// Las claves literales del código (`"área.clave"` y `m!("clave")` de la CLI) existen en los
+/// `locales/` de su crate: una errata se vería en pantalla como la clave en vez del texto.
+/// Las claves construidas en tiempo de ejecución (`format!`) no se comprueban.
+#[test]
+fn las_claves_del_codigo_existen() {
+    fn rs(dir: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                rs(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut crates: Vec<PathBuf> = std::fs::read_dir(raiz.join("crates"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    crates.push(raiz.join("apps/desktop/src-tauri"));
+    let mut fallos = Vec::new();
+    let mut vistas = 0;
+    for c in crates.iter().filter(|c| c.join("locales/es").is_dir()) {
+        let mut claves = HashMap::new();
+        let mut areas = BTreeSet::new();
+        for e in std::fs::read_dir(c.join("locales/es")).unwrap() {
+            let p = e.unwrap().path();
+            let area = p.file_stem().unwrap().to_str().unwrap().to_string();
+            flatten_str(&area, &std::fs::read_to_string(&p).unwrap(), &mut claves).unwrap();
+            areas.insert(area);
+        }
+        let mut ficheros = Vec::new();
+        rs(&c.join("src"), &mut ficheros);
+        rs(&c.join("tests"), &mut ficheros);
+        for f in ficheros {
+            let src = std::fs::read_to_string(&f).unwrap();
+            for (n, linea) in src.lines().enumerate() {
+                if linea.trim_start().starts_with("//") {
+                    continue;
+                }
+                let mut usadas: Vec<String> = linea
+                    .split('"')
+                    .skip(1)
+                    .step_by(2)
+                    .filter(|s| {
+                        s.contains('.')
+                            && !s.ends_with('.')
+                            && s.chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+                            && s.split('.').next().is_some_and(|a| areas.contains(a))
+                            && ![".toml", ".json", ".rs"].iter().any(|x| s.ends_with(x))
+                    })
+                    .map(str::to_string)
+                    .collect();
+                for (i, _) in linea.match_indices("m!(\"") {
+                    let resto = &linea[i + 4..];
+                    if let Some(k) = resto.split('"').next() {
+                        usadas.push(format!("msg.{k}"));
+                    }
+                }
+                for k in usadas {
+                    vistas += 1;
+                    if !claves.contains_key(&k) {
+                        fallos.push(format!("{}:{}: `{k}`", f.display(), n + 1));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        vistas > 500,
+        "solo {vistas} claves vistas: ¿cambió la forma de usarlas?"
+    );
+    assert!(
+        fallos.is_empty(),
+        "claves que no existen:\n{}",
+        fallos.join("\n")
+    );
+}
