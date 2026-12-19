@@ -205,3 +205,10 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - [x] SFTP en Android con el directorio de la app (`download_dir()/FrikiTerm`). Clippy para Android limpio; sin probar en un dispositivo.
 - [x] RDP por un bastión SSH (`rdp_via`): canal `direct-tcpip` del bastión, verificado como cualquier sesión SSH; huella RDP con el host real. Prueba `nla_por_bastion_ssh` contra el servidor RDP falso a través del sshd de pruebas.
 - [x] Compresión `zlib@openssh.com`: **descartada** (decidido el 2026-12-19). La política de algoritmos la rechaza a propósito (`crates/friki-ssh/src/policy.rs`): añade superficie de ataque y la ganancia hoy es mínima.
+
+### Agentes del 2026-12-19, segunda tanda (Haiku, revisados e integrados)
+
+- [x] Ninguna opción de seguridad se degrada en silencio. (Inventario en `docs/SEGURIDAD-DEGRADACIONES.md`: 23 puntos, 4 sin rastro corregidos: clave de host cambiada aceptada una vez, Telnet sin TLS (solo Telnet; en RAW y TN3270 el aviso se mezclaría con los datos, ajustado en la revisión, con prueba), S3 sin TLS con `FRIKI_S3_INSECURE=1` y `friki script` con permisos ampliados. RDP no tiene canal de avisos: el rastro son sus diálogos de certificado.)
+- [x] CP437 (`cp437`, `ibm437`, `437`): tabla propia de 128 entradas, comprobada contra el códec `cp437` de Python; en la TUI, Desktop y la CLI.
+- [x] `Tab.Caption` en la TUI: nombre de la pestaña al lanzar el script (no sigue si se renombra después). `GlobalConfiguration` descartado mientras no haya ajustes globales que exponer.
+- [x] SFTP en Android: dónde se guardan los ficheros, visible bajo la cabecera del panel local (antes solo en el `title`). Prueba e2e en el bloque Android.

@@ -26,11 +26,10 @@ Detalle de cada fase en `DONE.md`.
 
 ## 3. Terminal
 
-- [ ] CP437 (no está en `encoding_rs`) y probar los juegos de caracteres contra un equipo real (Latin-1, Shift_JIS, consola serie).
+- [ ] Probar los juegos de caracteres contra un equipo real (Latin-1, Shift_JIS, CP437, consola serie).
 
 ## 7. Scripting
 
-- [ ] `GlobalConfiguration` (no hay ajustes globales que exponer todavía) y `Tab.Caption` real en la TUI (hoy vacío).
 
 ## 9. TLS
 
@@ -64,14 +63,13 @@ Detalle de cada fase en `DONE.md`.
 
 ## 14. Criterios de aceptación globales
 
-- [ ] Ninguna opción de seguridad se degrada en silencio; toda excepción queda en el log.
 - [ ] Cada requisito de este fichero enlaza a su prueba o a su issue.
 
 ## 16. Android (v0.1.2, añadido 2026-12-14)
 
 Alcance: cliente SSH/SFTP con OTP sobre Tauri v2. Sin terminal local ni puerto serie en esta versión.
 
-- [ ] **SFTP en Android**: probarlo en un dispositivo o emulador. Elegir cualquier carpeta (SAF, `content://`) y compartir del sistema, a futuro. El aviso de dónde se guardan los ficheros solo está en el `title` del botón, que en táctil no se ve.
+- [ ] **SFTP en Android**: probarlo en un dispositivo o emulador. Elegir cualquier carpeta (SAF, `content://`) y compartir del sistema, a futuro.
 
 ## 17. RDP contra Windows (siguiente versión, añadido 2026-12-15)
 
@@ -79,6 +77,6 @@ Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Deskto
 
 - [ ] **Prototipo (MVP)**: hecho e integrado el 2026-12-15 (`crates/friki-rdp`, vista en Desktop) y probado contra `ironrdp-server` (NLA, rectángulos sin pérdida y RemoteFX, teclado, huella). Tamaño de la ventana (`displaycontrol`) y portapapeles de texto (`cliprdr`) hechos el 2026-12-15, probados contra `ironrdp-server` (sin arrancar la app: falta ver si la WebView pide permiso al leer el portapapeles). Cursor remoto hecho el mismo día (probado contra `ironrdp-server`; la posición que manda el servidor se ignora porque la WebView no mueve el puntero). Conexión rápida (`rdp://`) hecha el mismo día. **Falta**: probarlo contra Windows. Plan original: en una rama, tras la feature `rdp`: NLA (NTLM), huella del certificado TLS guardada la primera vez y aviso si cambia (como `known_hosts`), escritorio en un `<canvas>` con rectángulos parciales enviados desde Rust, teclado y ratón, tamaño ajustado a la ventana y portapapeles de texto. Seguro por defecto: NLA obligatoria, sin la seguridad RDP antigua (RC4).
 - [ ] **Rendimiento configurable** (hecho el 2026-12-15: `rdp_quality` y gobernador con histéresis, 3 muestras para bajar y 10 para subir; calibrado el 2026-12-15 con siete redes simuladas, sin cambiar umbrales: `docs/RDP-CALIDAD.md`. **Falta**: una medida de latencia mejor, porque la actual («pulsación → siguiente cambio de pantalla») se queda corta en redes lentas y el modo automático tarda 24–39 s en bajar la calidad; probar un `RefreshRectangle` de 1×1 iniciado por el cliente contra Windows. Y calibrar con redes reales usando `FRIKI_RDP_STATS`) por host: perfiles (bajo, medio, alto) y un modo **automático** que ajusta la calidad según la conexión medida (RTT, ancho de banda, tiempo de decodificado y pintado). Lo que se negocia al conectar (profundidad de color, códecs) solo cambia al reconectar; el resto (fotogramas por segundo, agrupado de rectángulos), en caliente.
-- [ ] Prueba a mano contra Windows 11 y Windows Server en una máquina virtual.
+- [ ] Prueba a mano contra Windows 11 y Windows Server en una máquina virtual. Aplazada (2026-12-19): sin máquina virtual con Windows por ahora.
 - [ ] Después del MVP: audio, unidades compartidas, Kerberos, RD Gateway, importar `.rdp` y Android (ratón táctil y teclado).
 
