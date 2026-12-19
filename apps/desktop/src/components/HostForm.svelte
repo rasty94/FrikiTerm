@@ -2,7 +2,8 @@
   import { onMount, untrack } from "svelte";
   import { hostSave, otpList, pickIdentityFile, serialPorts } from "../lib/api";
   import type {
-    BackspaceMode, Emulation, FlowControl, Forward, Parity, Protocol, RdpQuality, SerialPortInfo, SessionConfig,
+    BackspaceMode, Emulation, FlowControl, Forward, Parity, Protocol, RdpQuality, RevocationMode, SerialPortInfo,
+    SessionConfig,
   } from "../lib/types";
   import type { OtpEntry } from "../lib/types";
   import { defaultSession, errMsg } from "../lib/session";
@@ -105,6 +106,9 @@
   let otpEntries = $state<OtpEntry[]>([]);
   let otpEntry = $state(start.otp?.entry ?? "");
   let otpPrompt = $state(start.otp?.prompt ?? "");
+  // Revocación TLS (solo Telnet TLS): el modo y las rutas de CRL, una por línea.
+  let revMode = $state<RevocationMode>(start.tls_revocation?.mode ?? "off");
+  let crlText = $state((start.tls_revocation?.crl_files ?? []).join("\n"));
   const otpOptions = $derived.by((): OtpEntry[] => {
     if (!otpEntry || otpEntries.some((o) => o.id === otpEntry)) return otpEntries;
     return [{ id: otpEntry, label: `${otpEntry} (no encontrada)`, algorithm: "sha1", digits: 6, kind: { type: "totp", period: 30 } }, ...otpEntries];
@@ -119,6 +123,7 @@
   const isSerial = $derived(draft.protocol === "serial");
   const isLocal = $derived(draft.protocol === "local-shell");
   const isRdp = $derived(draft.protocol === "rdp");
+  const isTelnetTls = $derived(draft.protocol === "telnet-tls");
   const isNet = $derived(!isSerial && !isLocal);
   // Cambiar a/desde RDP lleva el puerto por defecto (22 <-> 3389) solo si no se había tocado.
   function onProtocol() {
@@ -147,6 +152,9 @@
       forwards: isSsh ? fwd.map(fromRow) : [],
       log: logPath.trim() ? { path: logPath.trim(), append: logAppend, log_input: logInput } : null,
       button_bar: d.button_bar || null,
+      tls_revocation: isTelnetTls
+        ? { mode: revMode, crl_files: parseIdentityText(crlText) }
+        : { mode: "off", crl_files: [] },
     };
     return isSsh ? withOtpLink(base, otpEntry, otpPrompt) : withOtpLink(base, "", "");
   });
@@ -155,7 +163,7 @@
 
   // Pestañas con algún campo inválido (para marcarlas aunque no estén activas).
   const bad: Record<Section, boolean> = $derived({
-    general: !!(errors.name || errors.host || errors.port),
+    general: !!(errors.name || errors.host || errors.port || errors.crl),
     auth: false,
     terminal: false,
     forwards: !!errors.forwards,
@@ -293,6 +301,21 @@
               {#each app.buttonBars as b (b.name)}<option value={b.name}>{b.name}</option>{/each}
             </select>
           </label>
+        {/if}
+
+        {#if isTelnetTls}
+          <label>Revocación de certificados (CRL)
+            <select bind:value={revMode} aria-describedby="crl-help" aria-invalid={errors.crl ? "true" : undefined}>
+              <option value="off">Desactivada</option>
+              <option value="soft">Flexible («soft»)</option>
+              <option value="strict">Estricta («strict»)</option>
+            </select>
+          </label>
+          <label>Ficheros CRL (PEM o DER, uno por línea)
+            <textarea rows="3" bind:value={crlText} placeholder="/ruta/a/ca.crl" autocomplete="off" aria-describedby="crl-help"></textarea>
+          </label>
+          <p id="crl-help" class="hint">soft acepta lo que ninguna CRL cubre, con aviso; strict lo rechaza.</p>
+          {@render fe(errors.crl)}
         {/if}
 
         <label>Carpeta

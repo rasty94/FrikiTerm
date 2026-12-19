@@ -19,7 +19,8 @@ export type HostField =
   | "keepaliveMax"
   | "reconnect"
   | "maxAuth"
-  | "forwards";
+  | "forwards"
+  | "crl";
 
 /** Mensaje por campo; ausente = válido. */
 export type HostErrors = Partial<Record<HostField, string>>;
@@ -61,6 +62,10 @@ export function validateSession(s: SessionConfig): HostErrors {
 
   if (!s.host.trim()) e.host = "Falta el host";
   if (!isPort(s.port)) e.port = "Puerto entre 1 y 65535";
+  // El backend también lo rechaza al conectar; aquí se avisa antes de guardar.
+  if (s.protocol === "telnet-tls" && s.tls_revocation && s.tls_revocation.mode !== "off" && s.tls_revocation.crl_files.length === 0) {
+    e.crl = "Con revocación activada, indica al menos un fichero CRL";
+  }
 
   if (s.protocol === "ssh") {
     if (!intAtLeast(s.connect_timeout_secs, 1)) e.timeout = "Entero de 1 o más";
