@@ -1,0 +1,9 @@
+{
+  "poisoned": "estado PKCS#11 envenenado",
+  "one_module": "solo se admite un módulo PKCS#11 por proceso",
+  "no_certs": "los certificados no se firman con PKCS#11",
+  "not_in_token": "la clave no está en el token",
+  "rsa_sha2": "RSA solo con SHA-2",
+  "bad_ecdsa": "firma ECDSA inválida",
+  "algo": "algoritmo de clave no soportado"
+}

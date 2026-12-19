@@ -1,0 +1,9 @@
+{
+  "legacy_negotiated": "algoritmo heredado negociado ({kind}): {name}",
+  "kind": {
+    "kex": "kex",
+    "cipher": "cifrado",
+    "mac": "mac",
+    "host_key": "clave de host"
+  }
+}

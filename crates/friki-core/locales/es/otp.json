@@ -1,0 +1,23 @@
+{
+  "digits_range": "los dígitos deben ser 6, 7 u 8",
+  "period_zero": "el periodo debe ser mayor que 0",
+  "secret_empty": "secreto vacío",
+  "secret_base32": "secreto Base32 no válido",
+  "uri_escape": "escape %XX no válido en la URI",
+  "uri_utf8": "la URI no es UTF-8 válido",
+  "not_otpauth": "no es una URI otpauth://",
+  "query_missing": "falta la consulta con el secreto",
+  "label_missing": "falta la etiqueta",
+  "label_empty": "etiqueta vacía",
+  "algorithm": "algoritmo no soportado",
+  "digits_invalid": "dígitos no válidos",
+  "period_invalid": "periodo no válido",
+  "counter_missing": "falta el contador de HOTP",
+  "counter_invalid": "contador no válido",
+  "type_unknown": "tipo desconocido (se esperaba totp o hotp)",
+  "secret_missing": "falta el secreto",
+  "id_exists": "ya existe una entrada con ese id",
+  "not_found": "entrada no encontrada",
+  "no_secret": "sin secreto en el llavero",
+  "counter_exhausted": "contador agotado"
+}

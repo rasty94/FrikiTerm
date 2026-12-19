@@ -1,0 +1,4 @@
+{
+  "changed_once": "clave de host de {host}:{port} CAMBIADA: aceptada solo esta vez, no guardada",
+  "save_failed": "no se pudo guardar la clave de host de {host}:{port} en {path}: {e}"
+}

@@ -3,6 +3,8 @@
 //! Las llamadas GSS son síncronas (el cliente Kerberos puede contactar con el KDC); se hacen
 //! en línea. En Windows haría falta SSPI, que libgssapi no cubre.
 
+use crate::i18n::CATALOG;
+use friki_i18n::t;
 use libgssapi::context::{ClientCtx, CtxFlags, SecurityContext};
 use libgssapi::name::Name;
 use libgssapi::oid::{GSS_MECH_KRB5, GSS_NT_HOSTBASED_SERVICE};
@@ -62,7 +64,7 @@ impl GssapiAuthenticator for Gssapi {
         mic_data: Vec<u8>,
     ) -> Result<GssapiStep, GssError> {
         if selected_mechanism.is_some_and(|m| m != krb5_oid_der()) {
-            return Err(gss("el servidor eligió un mecanismo que no se ofreció"));
+            return Err(gss(t!(CATALOG, "auth.gss_mechanism")));
         }
         let out = self
             .ctx

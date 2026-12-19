@@ -5,6 +5,7 @@ mod errors;
 mod forward;
 #[cfg(all(feature = "gssapi", unix))]
 mod gssapi;
+mod i18n;
 #[cfg(feature = "pkcs11")]
 mod pkcs11;
 mod policy;
@@ -18,6 +19,7 @@ use std::sync::Arc;
 
 use friki_core::config::SessionConfig;
 use friki_core::known_hosts::HostKey;
+use friki_i18n::t;
 pub use zeroize::Zeroizing;
 
 pub use errors::Error;
@@ -208,16 +210,21 @@ impl Negotiated {
         let mut w = Vec::new();
         for (kind, n) in [
             ("kex", &self.kex),
-            ("cifrado", &self.cipher),
+            ("cipher", &self.cipher),
             ("mac", &self.mac),
-            ("clave de host", &self.host_key),
+            ("host_key", &self.host_key),
         ] {
             let bad = ["3des", "-cbc", "sha1", "md5", "group1-", "dss"]
                 .iter()
                 .any(|d| n.contains(d))
                 || n == "ssh-rsa";
             if bad {
-                w.push(format!("algoritmo heredado negociado ({kind}): {n}"));
+                w.push(t!(
+                    i18n::CATALOG,
+                    "policy.legacy_negotiated",
+                    kind = t!(i18n::CATALOG, &format!("policy.kind.{kind}")),
+                    name = n
+                ));
             }
         }
         w
@@ -507,8 +514,8 @@ impl ShellWriter {
     fn push(&self, cmd: session::ShellCmd) -> Result<()> {
         use tokio::sync::mpsc::error::TrySendError;
         self.tx.try_send(cmd).map_err(|e| match e {
-            TrySendError::Full(_) => Error::Other("cola de escritura llena".into()),
-            TrySendError::Closed(_) => Error::Network("canal cerrado".into()),
+            TrySendError::Full(_) => Error::Other(t!(i18n::CATALOG, "errors.queue_full")),
+            TrySendError::Closed(_) => Error::Network(t!(i18n::CATALOG, "errors.channel_closed")),
         })
     }
 }

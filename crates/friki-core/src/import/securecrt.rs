@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 
 use super::Report;
 use crate::config::{Emulation, Protocol, SessionConfig, TerminalProfile, charset_valido};
+use crate::i18n::CATALOG;
 use crate::{Error, Result};
+use friki_i18n::t;
 
 /// Campos de un `.ini`: clave → (tipo `S`/`D`/..., valor sin comillas).
 type Campos<'a> = HashMap<&'a str, (&'a str, &'a str)>;
@@ -21,7 +23,7 @@ pub(super) fn import(path: &Path) -> Result<Report> {
     if !path.exists() {
         return Err(Error::Io(std::io::Error::new(
             std::io::ErrorKind::NotFound,
-            format!("no existe {}", path.display()),
+            t!(CATALOG, "import.securecrt.not_found", path = path.display()),
         )));
     }
     let mut out: Report = (Vec::new(), Vec::new());
@@ -50,7 +52,12 @@ fn recoger(dir: &Path, out: &mut Vec<PathBuf>, avisos: &mut Vec<String>) -> Resu
     for p in rutas {
         if p.is_dir() {
             if let Err(e) = recoger(&p, out, avisos) {
-                avisos.push(format!("{}: no se pudo leer la carpeta ({e})", p.display()));
+                avisos.push(t!(
+                    CATALOG,
+                    "import.securecrt.dir_unreadable",
+                    path = p.display(),
+                    e = e
+                ));
             }
         } else if es_sesion(&p) {
             out.push(p);
@@ -74,15 +81,20 @@ fn leer(raiz: &Path, file: &Path, out: &mut Report) {
     let bytes = match std::fs::read(file) {
         Ok(b) => b,
         Err(e) => {
-            out.1
-                .push(format!("{nombre}: no se pudo leer ({e}), omitida"));
+            out.1.push(t!(
+                CATALOG,
+                "import.securecrt.unreadable",
+                name = nombre,
+                e = e
+            ));
             return;
         }
     };
     let bytes = bytes.as_slice();
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(bytes);
     let Ok(texto) = std::str::from_utf8(bytes) else {
-        out.1.push(format!("{nombre}: no es UTF-8 válido, omitida"));
+        out.1
+            .push(t!(CATALOG, "import.securecrt.not_utf8", name = nombre));
         return;
     };
 
@@ -100,20 +112,26 @@ fn leer(raiz: &Path, file: &Path, out: &mut Report) {
         "SSH2" => (Protocol::Ssh, "[SSH2] Port", 22),
         "Telnet" => (Protocol::Telnet, "Port", 23),
         "" => {
-            out.1.push(format!("{nombre}: sin Protocol Name, omitida"));
+            out.1
+                .push(t!(CATALOG, "import.securecrt.no_protocol", name = nombre));
             return;
         }
         // Incluye RLogin, SSH1, Telnet/SSL y Serial: sin clave comprobada para traducirlos.
         otro => {
-            out.1
-                .push(format!("{nombre}: protocolo {otro} no se importa, omitida"));
+            out.1.push(t!(
+                CATALOG,
+                "import.securecrt.protocol",
+                name = nombre,
+                other = otro
+            ));
             return;
         }
     };
 
     let host = texto_de(&campos, "Hostname");
     if host.is_empty() {
-        out.1.push(format!("{nombre}: sin Hostname, omitida"));
+        out.1
+            .push(t!(CATALOG, "import.securecrt.no_hostname", name = nombre));
         return;
     }
     let port = match campos.get(clave_puerto) {
@@ -121,13 +139,18 @@ fn leer(raiz: &Path, file: &Path, out: &mut Report) {
         Some(&("D", v)) => match u16::from_str_radix(v, 16) {
             Ok(p) if p > 0 => p,
             _ => {
-                out.1
-                    .push(format!("{nombre}: puerto no válido ({v}), omitida"));
+                out.1.push(t!(
+                    CATALOG,
+                    "import.securecrt.bad_port_value",
+                    name = nombre,
+                    v = v
+                ));
                 return;
             }
         },
         Some(_) => {
-            out.1.push(format!("{nombre}: puerto no válido, omitida"));
+            out.1
+                .push(t!(CATALOG, "import.securecrt.bad_port", name = nombre));
             return;
         }
     };
@@ -144,8 +167,12 @@ fn leer(raiz: &Path, file: &Path, out: &mut Report) {
 
     let firewall = texto_de(&campos, "Firewall Name");
     if !firewall.is_empty() && firewall != "None" {
-        out.1
-            .push(format!("{nombre}: firewall {firewall} no se importa"));
+        out.1.push(t!(
+            CATALOG,
+            "import.securecrt.firewall",
+            name = nombre,
+            firewall = firewall
+        ));
     }
 
     let mut terminal = TerminalProfile::default();
@@ -153,8 +180,11 @@ fn leer(raiz: &Path, file: &Path, out: &mut Report) {
     if !emu.is_empty() {
         match emulacion(emu) {
             Some(e) => terminal.emulation = e,
-            None => out.1.push(format!(
-                "{nombre}: emulación {emu} no se importa, queda Xterm"
+            None => out.1.push(t!(
+                CATALOG,
+                "import.securecrt.emulation",
+                name = nombre,
+                emu = emu
             )),
         }
     }
@@ -163,8 +193,11 @@ fn leer(raiz: &Path, file: &Path, out: &mut Report) {
     match texto_de(&campos, "Output Transformer Name") {
         "" | "Default" => {}
         otro if charset_valido(otro) => encoding = Some(otro.to_ascii_lowercase()),
-        otro => out.1.push(format!(
-            "{nombre}: transformador de salida {otro} no se importa"
+        otro => out.1.push(t!(
+            CATALOG,
+            "import.securecrt.transformer",
+            name = nombre,
+            other = otro
         )),
     }
 
@@ -173,7 +206,7 @@ fn leer(raiz: &Path, file: &Path, out: &mut Report) {
         .any(|k| !texto_de(&campos, k).is_empty())
     {
         out.1
-            .push(format!("{nombre}: la contraseña guardada no se importa"));
+            .push(t!(CATALOG, "import.securecrt.password", name = nombre));
     }
 
     let carpeta = file

@@ -1,0 +1,30 @@
+{
+  "putty": {
+    "read_error": "cannot read: {e}",
+    "protocol": "{name}: protocol {other} not supported, skipped",
+    "no_serial_line": "{name}: no SerialLine, skipped",
+    "no_hostname": "{name}: no HostName, skipped",
+    "bad_port": "{name}: invalid port {port}, skipped",
+    "ppk": "{name}: .ppk key not supported, convert it to OpenSSH format with puttygen",
+    "charset": "{name}: character set {cp} not supported, using UTF-8",
+    "proxy_method": "{name}: proxy method {other} not supported, no proxy",
+    "proxy_credentials": "{name}: proxy credentials are not imported (FrikiTerm does not support them)",
+    "proxy_no_host": "{name}: proxy without ProxyHost, no proxy",
+    "proxy_invalid": "{name}: {err}, no proxy"
+  },
+  "securecrt": {
+    "not_found": "{path} does not exist",
+    "dir_unreadable": "{path}: could not read the folder ({e})",
+    "unreadable": "{name}: could not be read ({e}), skipped",
+    "not_utf8": "{name}: not valid UTF-8, skipped",
+    "no_protocol": "{name}: no Protocol Name, skipped",
+    "protocol": "{name}: protocol {other} is not imported, skipped",
+    "no_hostname": "{name}: no Hostname, skipped",
+    "bad_port_value": "{name}: invalid port ({v}), skipped",
+    "bad_port": "{name}: invalid port, skipped",
+    "firewall": "{name}: firewall {firewall} is not imported",
+    "emulation": "{name}: emulation {emu} is not imported, falling back to Xterm",
+    "transformer": "{name}: output transformer {other} is not imported",
+    "password": "{name}: the saved password is not imported"
+  }
+}

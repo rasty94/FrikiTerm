@@ -1,0 +1,13 @@
+{
+  "known_hosts": {
+    "bad_host": "invalid host name for known_hosts: {host}",
+    "cert_authority": "line {line}: @cert-authority is not imported (unsupported)",
+    "unreadable": "line {line}: unreadable, skipped"
+  },
+  "tls": {
+    "soft_notice": "TLS: no CRL could confirm the certificate revocation status (soft mode); accepted",
+    "crl_read": "{file}: {err}",
+    "crl_none": "{file}: no CRL found",
+    "no_crl_files": "revocation enabled without CRL files"
+  }
+}

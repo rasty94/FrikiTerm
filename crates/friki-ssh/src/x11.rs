@@ -4,6 +4,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::i18n::CATALOG;
+use friki_i18n::t;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 pub(crate) const PROTO: &str = "MIT-MAGIC-COOKIE-1";
@@ -127,9 +129,7 @@ pub(crate) async fn connect_local(
         #[cfg(unix)]
         Target::Unix(p) => Ok(Box::new(tokio::net::UnixStream::connect(p).await?)),
         #[cfg(not(unix))]
-        Target::Unix(_) => Err(std::io::Error::other(
-            "los sockets Unix de X11 no existen en esta plataforma",
-        )),
+        Target::Unix(_) => Err(std::io::Error::other(t!(CATALOG, "x11.no_unix_sockets"))),
         Target::Tcp(h, p) => Ok(Box::new(
             tokio::net::TcpStream::connect((h.as_str(), *p)).await?,
         )),
@@ -193,7 +193,7 @@ where
     let big = match prefix[0] {
         b'B' => true,
         b'l' => false,
-        _ => return Err(bad("setup X11 con orden de bytes desconocido")),
+        _ => return Err(bad(&t!(CATALOG, "x11.byte_order"))),
     };
     let rd = |b: [u8; 2]| {
         usize::from(if big {
@@ -204,14 +204,14 @@ where
     };
     let (nlen, dlen) = (rd([prefix[6], prefix[7]]), rd([prefix[8], prefix[9]]));
     if nlen > MAX_AUTH_FIELD || dlen > MAX_AUTH_FIELD {
-        return Err(bad("setup X11 con autenticación demasiado larga"));
+        return Err(bad(&t!(CATALOG, "x11.auth_too_long")));
     }
     let mut proto = vec![0u8; nlen + (4 - nlen % 4) % 4];
     remote.read_exact(&mut proto).await?;
     let mut data = vec![0u8; dlen + (4 - dlen % 4) % 4];
     remote.read_exact(&mut data).await?;
     let setup = rewrite_setup(&prefix, &proto[..nlen], &data[..dlen], fake, real)
-        .ok_or_else(|| bad("cookie X11 no válida: conexión rechazada"))?;
+        .ok_or_else(|| bad(&t!(CATALOG, "x11.bad_cookie")))?;
     local.write_all(&setup).await?;
     tokio::io::copy_bidirectional(&mut remote, &mut local)
         .await

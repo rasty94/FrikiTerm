@@ -1,0 +1,18 @@
+{
+  "kind": {
+    "local": "local",
+    "dynamic": "dinámica",
+    "remote": "remota"
+  },
+  "exposed": "redirección {kind} escuchando en {bind}:{port}: queda accesible desde la red, no solo desde esta máquina",
+  "remote_rejected": "el servidor rechazó la redirección remota: {e}",
+  "listen_failed": "escuchar en {addr}:{port}: {e}",
+  "listen_addr": "dirección de escucha: {e}",
+  "accept_error": "redirección: error en accept: {e}",
+  "socks_version": "no es SOCKS5",
+  "socks_auth": "el cliente exige autenticación",
+  "socks_request": "petición SOCKS5 inválida",
+  "socks_connect_only": "solo CONNECT",
+  "socks_domain": "dominio inválido",
+  "socks_atyp": "tipo de dirección no soportado"
+}

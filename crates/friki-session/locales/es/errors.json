@@ -1,0 +1,6 @@
+{
+  "tn3270_missing": "TN3270 no incluido en esta compilación",
+  "rdp_desktop_only": "RDP solo se abre desde la app de escritorio",
+  "serial_android": "Puerto serie no disponible en Android",
+  "authorized_not_utf8": "{path} no es UTF-8; no se toca"
+}

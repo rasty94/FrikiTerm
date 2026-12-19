@@ -1,0 +1,13 @@
+{
+  "known_hosts": {
+    "bad_host": "nombre de host no válido para known_hosts: {host}",
+    "cert_authority": "línea {line}: @cert-authority no se importa (no soportado)",
+    "unreadable": "línea {line}: ilegible, omitida"
+  },
+  "tls": {
+    "soft_notice": "TLS: ninguna CRL permitió comprobar la revocación del certificado (modo suave); aceptado",
+    "crl_read": "{file}: {err}",
+    "crl_none": "{file}: sin ninguna CRL",
+    "no_crl_files": "revocación activada sin ficheros CRL"
+  }
+}

@@ -14,7 +14,9 @@ use std::path::Path;
 
 use super::Report;
 use crate::config::{Protocol, SerialConfig, SessionConfig, charset_valido, parse_proxy};
+use crate::i18n::CATALOG;
 use crate::{Error, Result};
+use friki_i18n::t;
 
 /// Valores de una sesión: nombre de clave → valor. Los `dword` del `.reg` se guardan en decimal,
 /// igual que en los ficheros de Unix, así que `num` los lee igual en los dos formatos.
@@ -45,7 +47,7 @@ pub(super) fn import(path: &Path) -> Result<Report> {
 fn err(path: &Path, e: std::io::Error) -> Error {
     Error::Parse {
         path: path.display().to_string(),
-        msg: format!("no se puede leer: {e}"),
+        msg: t!(CATALOG, "import.putty.read_error", e = e),
     }
 }
 
@@ -196,7 +198,12 @@ fn traducir(nombre: &str, kv: &Kv, avisos: &mut Vec<String>) -> Option<SessionCo
         "raw" => Protocol::Raw,
         "serial" => Protocol::Serial,
         otro => {
-            avisos.push(format!("{nombre}: protocolo {otro} no soportado, omitida"));
+            avisos.push(t!(
+                CATALOG,
+                "import.putty.protocol",
+                name = nombre,
+                other = otro
+            ));
             return None;
         }
     };
@@ -208,7 +215,7 @@ fn traducir(nombre: &str, kv: &Kv, avisos: &mut Vec<String>) -> Option<SessionCo
 
     if protocol == Protocol::Serial {
         let Some(linea) = no_vacio(kv, "SerialLine") else {
-            avisos.push(format!("{nombre}: sin SerialLine, omitida"));
+            avisos.push(t!(CATALOG, "import.putty.no_serial_line", name = nombre));
             return None;
         };
         s.serial = SerialConfig {
@@ -218,7 +225,7 @@ fn traducir(nombre: &str, kv: &Kv, avisos: &mut Vec<String>) -> Option<SessionCo
         };
     } else {
         let Some(host) = no_vacio(kv, "HostName") else {
-            avisos.push(format!("{nombre}: sin HostName, omitida"));
+            avisos.push(t!(CATALOG, "import.putty.no_hostname", name = nombre));
             return None;
         };
         // PuTTY no guarda puerto por protocolo fiable en el fichero: sin dato, 22.
@@ -226,7 +233,12 @@ fn traducir(nombre: &str, kv: &Kv, avisos: &mut Vec<String>) -> Option<SessionCo
         s.port = match u16::try_from(puerto) {
             Ok(p) if p != 0 => p,
             _ => {
-                avisos.push(format!("{nombre}: puerto {puerto} no válido, omitida"));
+                avisos.push(t!(
+                    CATALOG,
+                    "import.putty.bad_port",
+                    name = nombre,
+                    port = puerto
+                ));
                 return None;
             }
         };
@@ -240,17 +252,13 @@ fn traducir(nombre: &str, kv: &Kv, avisos: &mut Vec<String>) -> Option<SessionCo
     }
     if no_vacio(kv, "PublicKeyFile").is_some() {
         // FrikiTerm no lee .ppk: la sesión entra sin esa clave.
-        avisos.push(format!(
-            "{nombre}: clave .ppk no soportada, conviértela a OpenSSH con puttygen"
-        ));
+        avisos.push(t!(CATALOG, "import.putty.ppk", name = nombre));
     }
     if let Some(cp) = no_vacio(kv, "LineCodePage") {
         if charset_valido(cp) {
             s.encoding = cp.to_ascii_lowercase();
         } else {
-            avisos.push(format!(
-                "{nombre}: juego de caracteres {cp} no soportado, se usa UTF-8"
-            ));
+            avisos.push(t!(CATALOG, "import.putty.charset", name = nombre, cp = cp));
         }
     }
     Some(s)
@@ -263,19 +271,20 @@ fn proxy(nombre: &str, kv: &Kv, avisos: &mut Vec<String>) -> Option<String> {
         2 => "socks5",
         3 => "http",
         otro => {
-            avisos.push(format!(
-                "{nombre}: método de proxy {otro} no soportado, sin proxy"
+            avisos.push(t!(
+                CATALOG,
+                "import.putty.proxy_method",
+                name = nombre,
+                other = otro
             ));
             return None;
         }
     };
     if no_vacio(kv, "ProxyPassword").is_some() || no_vacio(kv, "ProxyUsername").is_some() {
-        avisos.push(format!(
-            "{nombre}: credenciales del proxy no se importan (FrikiTerm no las admite)"
-        ));
+        avisos.push(t!(CATALOG, "import.putty.proxy_credentials", name = nombre));
     }
     let Some(host) = no_vacio(kv, "ProxyHost") else {
-        avisos.push(format!("{nombre}: proxy sin ProxyHost, sin proxy"));
+        avisos.push(t!(CATALOG, "import.putty.proxy_no_host", name = nombre));
         return None;
     };
     // IPv6 en PuTTY sin corchetes; `parse_proxy` los exige.
@@ -289,7 +298,12 @@ fn proxy(nombre: &str, kv: &Kv, avisos: &mut Vec<String>) -> Option<String> {
     match parse_proxy(&url) {
         Ok(_) => Some(url),
         Err(e) => {
-            avisos.push(format!("{nombre}: {e}, sin proxy"));
+            avisos.push(t!(
+                CATALOG,
+                "import.putty.proxy_invalid",
+                name = nombre,
+                err = e
+            ));
             None
         }
     }

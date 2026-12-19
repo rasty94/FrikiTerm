@@ -1,0 +1,23 @@
+{
+  "digits_range": "digits must be 6, 7 or 8",
+  "period_zero": "the period must be greater than 0",
+  "secret_empty": "empty secret",
+  "secret_base32": "invalid Base32 secret",
+  "uri_escape": "invalid %XX escape in the URI",
+  "uri_utf8": "the URI is not valid UTF-8",
+  "not_otpauth": "not an otpauth:// URI",
+  "query_missing": "missing query with the secret",
+  "label_missing": "missing label",
+  "label_empty": "empty label",
+  "algorithm": "unsupported algorithm",
+  "digits_invalid": "invalid digits",
+  "period_invalid": "invalid period",
+  "counter_missing": "missing HOTP counter",
+  "counter_invalid": "invalid counter",
+  "type_unknown": "unknown type (expected totp or hotp)",
+  "secret_missing": "missing secret",
+  "id_exists": "an entry with that id already exists",
+  "not_found": "entry not found",
+  "no_secret": "no secret in the keyring",
+  "counter_exhausted": "counter exhausted"
+}

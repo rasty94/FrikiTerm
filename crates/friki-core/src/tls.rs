@@ -16,11 +16,19 @@ use rustls::{
 };
 
 use crate::config::{RevocationMode, TlsRevocation};
+use crate::i18n::CATALOG;
 use crate::{Error, Result};
+use friki_i18n::t;
 
-/// Texto que debe mostrarse si tras el handshake [`Degraded`] está activo.
+/// Texto (en español) que debe mostrarse si tras el handshake [`Degraded`] está activo;
+/// [`soft_notice`] lo da en el idioma activo.
 pub const SOFT_NOTICE: &str =
     "TLS: ninguna CRL permitió comprobar la revocación del certificado (modo suave); aceptado";
+
+/// [`SOFT_NOTICE`] en el idioma activo.
+pub fn soft_notice() -> String {
+    t!(CATALOG, "net.tls.soft_notice")
+}
 
 /// Se activa cuando el modo suave aceptó un certificado cuya revocación no se pudo comprobar.
 pub type Degraded = Arc<AtomicBool>;
@@ -39,13 +47,15 @@ fn load_crls(cfg: &TlsRevocation) -> Result<Vec<CertificateRevocationListDer<'st
         let n = out.len();
         if data.starts_with(b"-----BEGIN") {
             for c in CertificateRevocationListDer::pem_slice_iter(&data) {
-                out.push(c.map_err(|e| bad(format!("{}: {e}", f.display())))?);
+                out.push(c.map_err(|e| {
+                    bad(t!(CATALOG, "net.tls.crl_read", file = f.display(), err = e))
+                })?);
             }
         } else {
             out.push(CertificateRevocationListDer::from(data));
         }
         if out.len() == n {
-            return Err(bad(format!("{}: sin ninguna CRL", f.display())));
+            return Err(bad(t!(CATALOG, "net.tls.crl_none", file = f.display())));
         }
     }
     Ok(out)
@@ -62,7 +72,7 @@ pub fn revocation_verifier(
         return Ok(None);
     }
     if cfg.crl_files.is_empty() {
-        return Err(bad("revocación activada sin ficheros CRL".into()));
+        return Err(bad(t!(CATALOG, "net.tls.no_crl_files")));
     }
     let crls = load_crls(cfg)?;
     let roots = Arc::new(roots);
