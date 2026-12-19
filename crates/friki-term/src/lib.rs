@@ -8,6 +8,9 @@
 //! `termwiz` son más completos pero mucho más pesados y con API inestable; no
 //! compensa para un cliente que solo necesita una rejilla de celdas.
 
+mod i18n;
+use i18n::{CATALOG, t};
+
 use std::fs::File;
 use std::io::Write;
 use std::num::NonZeroU16;
@@ -330,7 +333,7 @@ impl Terminal {
         let mut warnings = Vec::new();
         for (chord, bytes) in &profile.keymap {
             let Some(k) = parse_chord(chord) else {
-                warnings.push(format!("keymap: tecla no válida {chord:?}"));
+                warnings.push(t!(CATALOG, "term.bad_key", chord = format!("{chord:?}")));
                 continue;
             };
             match friki_core::config::parse_key_bytes(bytes) {
@@ -369,7 +372,7 @@ impl Terminal {
     /// decodificador: llamarlo al conectar, no a mitad de flujo.
     pub fn set_encoding(&mut self, label: &str) -> std::result::Result<(), String> {
         if !friki_core::config::charset_valido(label) {
-            return Err(format!("juego de caracteres `{label}` no soportado"));
+            return Err(t!(CATALOG, "term.charset_unsupported", label = label));
         }
         self.charset = charset::Charset::for_label(label);
         Ok(())

@@ -7,6 +7,7 @@
 //! Escritura: multipart directo al destino (`atomic_writes`): un objeto solo aparece al
 //! completar la subida, así que un fallo no deja el destino a medias y no hay `.friki-part`
 //! ni CopyObject. `rename` (CopyObject + DeleteObject) queda para usos explícitos.
+use crate::i18n::{CATALOG, t};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -141,14 +142,16 @@ impl S3Fs {
         // Las credenciales firman peticiones: solo viajan en claro a loopback (o con opt-in).
         if endpoint.scheme() == "http" && !loopback(&endpoint) {
             if std::env::var("FRIKI_S3_INSECURE").as_deref() != Ok("1") {
-                return Err(Error::Protocol(
-                    "endpoint S3 http:// no local; usa https o FRIKI_S3_INSECURE=1".into(),
-                ));
+                return Err(Error::Protocol(t!(CATALOG, "xfer.s3.insecure_endpoint")));
             }
             // Opt-in explícito: las credenciales firman peticiones en claro. Solo el host, sin URL completa.
             eprintln!(
-                "friki: aviso: endpoint S3 {} sin TLS: credenciales en claro (FRIKI_S3_INSECURE=1)",
-                endpoint.host_str().unwrap_or("?")
+                "{}",
+                t!(
+                    CATALOG,
+                    "xfer.s3.insecure_warning",
+                    host = endpoint.host_str().unwrap_or("?")
+                )
             );
         }
         let style = if o.path_style || o.endpoint.is_some() || o.bucket.contains('.') {
@@ -258,7 +261,8 @@ impl Inner {
             a.with_continuation_token(t);
         }
         let body = self.text(self.client.get(a.sign(TTL)), prefix).await?;
-        ListObjectsV2::parse_response(&body).map_err(|e| Error::Protocol(format!("lista S3: {e}")))
+        ListObjectsV2::parse_response(&body)
+            .map_err(|e| Error::Protocol(t!(CATALOG, "xfer.s3.list", e = e)))
     }
 
     async fn put_part(
@@ -268,7 +272,7 @@ impl Inner {
         data: Vec<u8>,
     ) -> Result<()> {
         let n = u16::try_from(up.1.len() + 1)
-            .map_err(|_| Error::Protocol("objeto con demasiadas partes".into()))?;
+            .map_err(|_| Error::Protocol(t!(CATALOG, "xfer.s3.too_many_parts")))?;
         let a = UploadPart::new(&self.bucket, Some(&self.creds), key, n, &up.0);
         let r = self
             .send(self.client.put(a.sign(TTL)).body(data), key)
@@ -277,7 +281,7 @@ impl Inner {
             .headers()
             .get(reqwest::header::ETAG)
             .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| Error::Protocol("parte S3 sin ETag".into()))?;
+            .ok_or_else(|| Error::Protocol(t!(CATALOG, "xfer.s3.no_etag")))?;
         up.1.push(etag.to_string());
         Ok(())
     }
@@ -333,7 +337,7 @@ impl Inner {
         let url = a.sign(TTL);
         let body = self.text(self.client.post(url).body(a.body()), key).await?;
         CompleteMultipartUploadResponse::parse(&body)
-            .map_err(|e| Error::Protocol(format!("completar multipart S3: {e}")))?;
+            .map_err(|e| Error::Protocol(t!(CATALOG, "xfer.s3.complete", e = e)))?;
         Ok(())
     }
 
@@ -521,7 +525,7 @@ impl RemoteFs for S3Fs {
             return Err(map_status(r.status(), from));
         }
         if content_len(&r) > COPY_MAX {
-            return Err(unsupported("renombrar objetos de más de 5 GiB"));
+            return Err(unsupported(&t!(CATALOG, "xfer.s3.rename_big")));
         }
         let mut a = PutObject::new(&self.0.bucket, Some(&self.0.creds), key(to));
         let src = format!("/{}/{}", self.0.bucket.name(), pct(key(from)));
@@ -545,16 +549,14 @@ impl RemoteFs for S3Fs {
         }
         let r = self.0.send(req, path).await?;
         if offset > 0 && r.status() != reqwest::StatusCode::PARTIAL_CONTENT {
-            return Err(Error::Protocol(
-                "el servidor no admite reanudar (Range)".into(),
-            ));
+            return Err(Error::Protocol(t!(CATALOG, "xfer.http.no_resume")));
         }
         Ok(body_reader(r))
     }
 
     async fn open_write(&self, path: &str, offset: u64) -> Result<Writer> {
         if offset > 0 {
-            return Err(unsupported("reanudar una subida"));
+            return Err(unsupported(&t!(CATALOG, "xfer.s3.resume_upload")));
         }
         let (tx, rx) = mpsc::channel(4);
         let inner = self.0.clone();

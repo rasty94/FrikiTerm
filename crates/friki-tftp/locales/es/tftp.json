@@ -1,0 +1,16 @@
+{
+  "busy_log": "ocupado, rechazada petición de {peer}",
+  "busy": "servidor ocupado",
+  "invalid_log": "petición no válida de {peer}",
+  "invalid": "petición no válida",
+  "request_desc": "{op} {name} de {peer}",
+  "done": "{desc}: completada",
+  "name_not_allowed": "nombre no permitido",
+  "client_aborted": "el cliente abortó",
+  "timeout": "tiempo agotado",
+  "outside_root": "fuera de la raíz",
+  "not_a_file": "no es un fichero",
+  "write_disabled": "escritura desactivada",
+  "exists": "el fichero ya existe",
+  "too_big": "tamaño máximo excedido"
+}

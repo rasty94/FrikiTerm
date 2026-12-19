@@ -2,6 +2,7 @@
 //!
 //! TLS con rustls (mínimo 1.2, verificación de nombre siempre). Redirecciones limitadas y
 //! nunca de https a http. Sin listado de directorios (HTML no es un protocolo).
+use crate::i18n::{CATALOG, t};
 use std::time::{Duration, UNIX_EPOCH};
 
 use futures_util::TryStreamExt;
@@ -16,11 +17,11 @@ pub(crate) fn client(follow: bool) -> Result<Client> {
     let policy = if follow {
         redirect::Policy::custom(|a| {
             if a.previous().len() >= MAX_REDIRECTS {
-                a.error("demasiadas redirecciones")
+                a.error(t!(CATALOG, "xfer.http.too_many_redirects"))
             } else if a.previous().last().is_some_and(|p| p.scheme() == "https")
                 && a.url().scheme() != "https"
             {
-                a.error("redirección de https a http rechazada")
+                a.error(t!(CATALOG, "xfer.http.downgrade"))
             } else {
                 a.follow()
             }
@@ -60,7 +61,7 @@ pub(crate) fn map_status(s: StatusCode, what: &str) -> Error {
 }
 
 pub(crate) fn unsupported(what: &str) -> Error {
-    Error::Protocol(format!("{what} no está soportado por este backend"))
+    Error::Protocol(t!(CATALOG, "xfer.http.unsupported", what = what))
 }
 
 /// Cuerpo de una respuesta como lector asíncrono.
@@ -101,7 +102,7 @@ impl HttpFs {
     pub fn new(origin: &str) -> Result<Self> {
         let base = Url::parse(origin).map_err(|e| Error::Protocol(format!("URL: {e}")))?;
         if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none() {
-            return Err(Error::Protocol("se esperaba http:// o https://".into()));
+            return Err(Error::Protocol(t!(CATALOG, "xfer.http.scheme")));
         }
         Ok(Self {
             client: client(true)?,
@@ -121,12 +122,14 @@ impl HttpFs {
     }
 }
 
-const RO: &str = "escribir por HTTP (solo lectura)";
+fn ro() -> String {
+    t!(CATALOG, "xfer.http.read_only")
+}
 
 #[async_trait::async_trait]
 impl RemoteFs for HttpFs {
     async fn list(&self, _path: &str) -> Result<Vec<Entry>> {
-        Err(unsupported("listar directorios por HTTP"))
+        Err(unsupported(&t!(CATALOG, "xfer.http.list")))
     }
 
     async fn stat(&self, path: &str) -> Result<Option<Entry>> {
@@ -156,22 +159,22 @@ impl RemoteFs for HttpFs {
     }
 
     async fn mkdir(&self, _: &str) -> Result<()> {
-        Err(unsupported(RO))
+        Err(unsupported(&ro()))
     }
     async fn remove_file(&self, _: &str) -> Result<()> {
-        Err(unsupported(RO))
+        Err(unsupported(&ro()))
     }
     async fn remove_dir(&self, _: &str) -> Result<()> {
-        Err(unsupported(RO))
+        Err(unsupported(&ro()))
     }
     async fn rename(&self, _: &str, _: &str) -> Result<()> {
-        Err(unsupported(RO))
+        Err(unsupported(&ro()))
     }
     async fn open_write(&self, _: &str, _: u64) -> Result<Writer> {
-        Err(unsupported(RO))
+        Err(unsupported(&ro()))
     }
     async fn set_mtime(&self, _: &str, _: i64) -> Result<()> {
-        Err(unsupported(RO))
+        Err(unsupported(&ro()))
     }
 
     async fn open_read(&self, path: &str, offset: u64) -> Result<Reader> {
@@ -188,7 +191,7 @@ impl RemoteFs for HttpFs {
         if r.status() != ok {
             // 200 con Range: el servidor lo ignora; seguir corrompería el fichero.
             return Err(if r.status().is_success() {
-                Error::Protocol("el servidor no admite reanudar (Range)".into())
+                Error::Protocol(t!(CATALOG, "xfer.http.no_resume"))
             } else {
                 map_status(r.status(), path)
             });

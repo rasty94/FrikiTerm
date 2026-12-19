@@ -1,0 +1,16 @@
+{
+  "busy_log": "busy, request from {peer} rejected",
+  "busy": "server busy",
+  "invalid_log": "invalid request from {peer}",
+  "invalid": "invalid request",
+  "request_desc": "{op} {name} from {peer}",
+  "done": "{desc}: completed",
+  "name_not_allowed": "name not allowed",
+  "client_aborted": "client aborted",
+  "timeout": "timed out",
+  "outside_root": "outside the root",
+  "not_a_file": "not a file",
+  "write_disabled": "writing disabled",
+  "exists": "file already exists",
+  "too_big": "maximum size exceeded"
+}

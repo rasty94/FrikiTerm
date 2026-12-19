@@ -1,6 +1,7 @@
 //! Zmodem: cabeceras hex/binarias con CRC-16 y CRC-32, escapado ZDLE, ventanas de
 //! subpaquetes con ZACK (sin streaming completo) y recuperación con ZRPOS.
 
+use crate::i18n::{CATALOG, t};
 use std::io::{self, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -295,7 +296,7 @@ async fn read_subpacket<S: AsyncRead + AsyncWrite + Unpin + Send>(
 }
 
 fn timed_out() -> io::Error {
-    io::Error::new(io::ErrorKind::TimedOut, "el remoto no responde")
+    io::Error::new(io::ErrorKind::TimedOut, t!(CATALOG, "zmodem.remote_silent"))
 }
 
 struct Cur {
@@ -354,7 +355,7 @@ pub(crate) async fn receive<S: AsyncRead + AsyncWrite + Unpin + Send>(
                 }
                 if out.len() >= MAX_FILES {
                     c.cancel().await;
-                    return Err(proto("demasiados ficheros en el lote"));
+                    return Err(proto(t!(CATALOG, "zmodem.too_many_batch")));
                 }
                 let end = info.iter().position(|&b| b == 0).unwrap_or(info.len());
                 let name = sanitize_name(&info[..end]);
@@ -390,11 +391,11 @@ pub(crate) async fn receive<S: AsyncRead + AsyncWrite + Unpin + Send>(
                         Sub::Ok(data, term) => {
                             let after = k.written + data.len() as u64;
                             let over = if after > u64::from(u32::MAX) {
-                                Some("posición Zmodem > 4 GiB no soportada")
+                                Some(t!(CATALOG, "zmodem.zmodem_4gib"))
                             } else if k.total.is_some_and(|t| after > t) {
-                                Some("el fichero supera el tamaño anunciado")
+                                Some(t!(CATALOG, "zmodem.over_announced"))
                             } else if done_total.saturating_add(after) > max_total {
-                                Some("se supera el tope total de bytes")
+                                Some(t!(CATALOG, "zmodem.over_total"))
                             } else {
                                 None
                             };
@@ -499,9 +500,7 @@ pub(crate) async fn send<S: AsyncRead + AsyncWrite + Unpin + Send>(
         let mut f = tokio::fs::File::open(path).await?;
         let len = f.metadata().await?.len();
         if len > u64::from(u32::MAX) {
-            return Err(crate::invalid(
-                "fichero demasiado grande para Zmodem (>4 GiB)",
-            ));
+            return Err(crate::invalid(t!(CATALOG, "zmodem.file_too_big")));
         }
         let name = announce_name(path);
         let mut info = name.clone().into_bytes();
@@ -529,7 +528,7 @@ pub(crate) async fn send<S: AsyncRead + AsyncWrite + Unpin + Send>(
         };
         'data: loop {
             if pos > len {
-                return Err(proto("ZRPOS fuera del fichero"));
+                return Err(proto(t!(CATALOG, "zmodem.zrpos_outside")));
             }
             f.seek(SeekFrom::Start(pos)).await?;
             loop {

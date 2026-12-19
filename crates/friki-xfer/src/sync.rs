@@ -1,5 +1,6 @@
 //! Sincronización de carpetas: comparación y plan de acciones con filtros (TODO.md §5).
 
+use crate::i18n::{CATALOG, t};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{Entry, Error, Kind, RemoteFs, Result, join, safe_name};
@@ -124,7 +125,7 @@ fn compile(pats: &[String]) -> Result<Vec<Pat>> {
             let dir_only = p.ends_with('/');
             let t = p.trim_end_matches('/').trim_start_matches('/');
             let glob = globset::Glob::new(t)
-                .map_err(|e| Error::Protocol(format!("patrón `{p}`: {e}")))?
+                .map_err(|e| Error::Protocol(t!(CATALOG, "xfer.sync.pattern", p = p, e = e)))?
                 .compile_matcher();
             Ok(Pat {
                 glob,
@@ -263,9 +264,15 @@ pub async fn plan(
         // ponytail: como unison, se aborta antes que propagar borrados de un árbol vacío (raíz
         // desmontada o inexistente); sin caché no hay borrados que temer.
         if !last.is_empty() && (l.is_empty() || r.is_empty()) {
-            let lado = if l.is_empty() { "local" } else { "remota" };
-            return Err(Error::UnsafeSync(format!(
-                "la raíz {lado} no existe o está vacía y la última sincronización no lo estaba"
+            let lado = if l.is_empty() {
+                t!(CATALOG, "xfer.sync.side_local")
+            } else {
+                t!(CATALOG, "xfer.sync.side_remote")
+            };
+            return Err(Error::UnsafeSync(t!(
+                CATALOG,
+                "xfer.sync.empty_root",
+                lado = lado
             )));
         }
         let paths: BTreeSet<&String> = l.keys().chain(r.keys()).collect();
@@ -356,9 +363,11 @@ pub async fn plan(
     if let Some(max) = opts.max_deletes
         && dels.len() > max
     {
-        return Err(Error::Protocol(format!(
-            "el plan borra {} elementos, por encima del máximo permitido ({max})",
-            dels.len()
+        return Err(Error::Protocol(t!(
+            CATALOG,
+            "xfer.sync.max_deletes",
+            n = dels.len(),
+            max = max
         )));
     }
     // Ficheros primero; directorios después, del más profundo al más superficial.

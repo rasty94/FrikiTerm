@@ -1,0 +1,5 @@
+{
+  "queue_full": "write queue full",
+  "closed": "PTY closed",
+  "poisoned": "PTY poisoned"
+}

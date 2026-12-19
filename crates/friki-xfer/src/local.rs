@@ -1,5 +1,6 @@
 //! `RemoteFs` sobre el sistema de ficheros local (pruebas y lado local de la cola).
 
+use crate::i18n::{CATALOG, t};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -65,7 +66,8 @@ impl LocalFs {
     /// enlaces simbólicos que apunten fuera de la raíz. Con `follow_last = false` el último
     /// componente no se sigue (así `stat`/`remove` actúan sobre el propio enlace).
     fn resolve(&self, path: &str, follow_last: bool) -> Result<PathBuf> {
-        let denied = || Error::PermissionDenied(format!("ruta fuera de la raíz: {path}"));
+        let denied =
+            || Error::PermissionDenied(t!(CATALOG, "xfer.local.outside_root", path = path));
         let root = self.root.canonicalize().map_err(|e| map_err(e, path))?;
         let mut target = root.clone();
         for comp in Path::new(path).components() {
@@ -179,8 +181,10 @@ impl RemoteFs for LocalFs {
         if let Ok(md) = tokio::fs::symlink_metadata(&p).await
             && md.file_type().is_symlink()
         {
-            return Err(Error::PermissionDenied(format!(
-                "el destino es un enlace simbólico: {path}"
+            return Err(Error::PermissionDenied(t!(
+                CATALOG,
+                "xfer.local.symlink",
+                path = path
             )));
         }
         let mut o = tokio::fs::OpenOptions::new();

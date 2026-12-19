@@ -1,5 +1,6 @@
 //! SFTP sobre `friki_ssh::Connection::open_subsystem("sftp")` (cliente `russh-sftp`).
 
+use crate::i18n::{CATALOG, t};
 use std::io::SeekFrom;
 
 use russh_sftp::client::SftpSession;
@@ -137,7 +138,7 @@ impl RemoteFs for Sftp {
     async fn set_mtime(&self, path: &str, mtime: i64) -> Result<()> {
         // SFTP v3 fija atime y mtime juntos.
         let t = u32::try_from(mtime)
-            .map_err(|_| Error::Protocol(format!("mtime fuera de rango: {mtime}")))?;
+            .map_err(|_| Error::Protocol(t!(CATALOG, "xfer.sftp.mtime_range", mtime = mtime)))?;
         let attrs = FileAttributes {
             atime: Some(t),
             mtime: Some(t),

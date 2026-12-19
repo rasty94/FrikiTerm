@@ -1,0 +1,30 @@
+{
+  "error": {
+    "compile": "compilación: {e}",
+    "runtime": "ejecución: {e}",
+    "denied": "permiso denegado: {e}",
+    "limit": "límite superado: {e}"
+  },
+  "timeout_number": "el timeout debe ser un número de segundos",
+  "string_or_array": "se esperaba una cadena o un array de cadenas",
+  "array_strings_only": "el array solo admite cadenas",
+  "max_runtime": "tiempo máximo de ejecución",
+  "connect_disconnect": "conectar/desconectar",
+  "read_config": "lectura de configuración",
+  "bad_filename": "nombre de fichero no válido",
+  "not_found": "no existe: {path}",
+  "not_regular": "{path}: no es un fichero regular",
+  "write_to": "escritura en",
+  "read_of": "lectura de",
+  "session_not_found": "sesión no encontrada: {name}",
+  "option_unavailable": "opción no disponible: {name}",
+  "file_too_big": "fichero demasiado grande",
+  "text_too_big": "texto demasiado grande",
+  "not_utf8": "{path}: no es UTF-8",
+  "cancelled": "cancelado",
+  "terminated": "script terminado",
+  "at_line": "{d} (línea {l})",
+  "max_ops": "operaciones máximas",
+  "compile_line": "línea {line}: {e}",
+  "task": "tarea del script: {e}"
+}

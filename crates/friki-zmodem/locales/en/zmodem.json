@@ -1,0 +1,22 @@
+{
+  "bad_file_count": "invalid number of files for the protocol",
+  "too_many_files": "too many files",
+  "cancelled": "transfer cancelled",
+  "no_free_name": "no free name available",
+  "remote_error": "remote error: {msg}",
+  "remote_silent": "the remote does not respond",
+  "too_many_batch": "too many files in the batch",
+  "corrupt_name": "corrupt name",
+  "over_announced": "the file exceeds the announced size",
+  "over_total": "total byte limit exceeded",
+  "unexpected_kermit": "unexpected Kermit packet",
+  "sender_silent": "the sender does not respond",
+  "block_out_of_seq": "block number out of sequence",
+  "too_many_bad_blocks": "too many bad blocks",
+  "bad_block0": "invalid block 0",
+  "too_many_retries": "too many retries",
+  "eot_unacked": "EOT not acknowledged",
+  "zmodem_4gib": "Zmodem position > 4 GiB not supported",
+  "file_too_big": "file too large for Zmodem (>4 GiB)",
+  "zrpos_outside": "ZRPOS outside the file"
+}

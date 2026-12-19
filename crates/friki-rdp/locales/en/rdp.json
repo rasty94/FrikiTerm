@@ -1,0 +1,17 @@
+{
+  "error": {
+    "connect": "could not connect: {e}",
+    "auth": "authentication rejected: {e}",
+    "cert_rejected": "server certificate rejected",
+    "protocol": "RDP protocol error: {e}"
+  },
+  "bad_desktop": "the server announced an unsupported desktop size ({w}x{h})",
+  "timeout": "timed out",
+  "timeout_negotiation": "timed out during negotiation",
+  "cert_no_key": "the certificate has no public key",
+  "timeout_auth": "timed out while authenticating",
+  "redirect": "the server requested a session redirect (not supported)",
+  "bad_chunk": "invalid channel chunk size",
+  "timeout_resize": "timed out while changing the resolution",
+  "read": "read: {e}"
+}

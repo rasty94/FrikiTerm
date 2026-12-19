@@ -1,5 +1,8 @@
 //! Transferencia de ficheros (TODO.md §5): SFTP, SCP, FTP/FTPS, cola y sincronización.
 
+mod i18n;
+use i18n::{CATALOG, t};
+
 use std::path::Path;
 
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -18,18 +21,18 @@ pub mod sync;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("E/S: {0}")]
+    #[error("{}", t!(CATALOG, "xfer.error.io", e = .0))]
     Io(#[from] std::io::Error),
-    #[error("no existe: {0}")]
+    #[error("{}", t!(CATALOG, "xfer.error.not_found", e = .0))]
     NotFound(String),
-    #[error("permiso denegado: {0}")]
+    #[error("{}", t!(CATALOG, "xfer.error.denied", e = .0))]
     PermissionDenied(String),
-    #[error("protocolo: {0}")]
+    #[error("{}", t!(CATALOG, "xfer.error.protocol", e = .0))]
     Protocol(String),
-    #[error("cancelado")]
+    #[error("{}", t!(CATALOG, "xfer.error.cancelled"))]
     Cancelled,
     /// `Both` con caché: una raíz falta o está vacía y antes no lo estaba; no se propaga el borrado.
-    #[error("sincronización abortada: {0}")]
+    #[error("{}", t!(CATALOG, "xfer.error.unsafe_sync", e = .0))]
     UnsafeSync(String),
     #[error(transparent)]
     Ssh(#[from] friki_ssh::Error),

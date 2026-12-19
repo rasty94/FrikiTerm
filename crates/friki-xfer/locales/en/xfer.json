@@ -1,0 +1,79 @@
+{
+  "error": {
+    "io": "I/O: {e}",
+    "not_found": "not found: {e}",
+    "denied": "permission denied: {e}",
+    "protocol": "protocol: {e}",
+    "cancelled": "cancelled",
+    "unsafe_sync": "sync aborted: {e}"
+  },
+  "cache": {
+    "poisoned": "cache poisoned"
+  },
+  "ftp": {
+    "no_roots": "no system root certificates to verify FTPS",
+    "bad_path": "invalid path: {path}"
+  },
+  "http": {
+    "too_many_redirects": "too many redirects",
+    "downgrade": "redirect from https to http rejected",
+    "unsupported": "{what} is not supported by this backend",
+    "scheme": "expected http:// or https://",
+    "read_only": "write over HTTP (read-only)",
+    "list": "list directories over HTTP",
+    "no_resume": "the server does not support resuming (Range)"
+  },
+  "local": {
+    "outside_root": "path outside the root: {path}",
+    "symlink": "the destination is a symbolic link: {path}"
+  },
+  "queue": {
+    "reconnect": "reconnecting: {e}",
+    "is_dir": "{s} is a directory"
+  },
+  "s3": {
+    "insecure_endpoint": "non-local http:// S3 endpoint; use https or FRIKI_S3_INSECURE=1",
+    "list": "S3 listing: {e}",
+    "too_many_parts": "object with too many parts",
+    "no_etag": "S3 part without ETag",
+    "complete": "completing S3 multipart: {e}",
+    "rename_big": "rename objects larger than 5 GiB",
+    "resume_upload": "resume an upload",
+    "insecure_warning": "friki: warning: S3 endpoint {host} without TLS: credentials in cleartext (FRIKI_S3_INSECURE=1)"
+  },
+  "scp": {
+    "cannot_download": "cannot download path {remote}",
+    "remote": "remote scp: {msg}",
+    "unexpected_reply": "unexpected scp reply: {b}",
+    "line_too_long": "control line too long",
+    "too_deep": "directory too deep",
+    "unsendable": "name cannot be sent: {name}",
+    "is_dir": "is a directory: use recursive",
+    "changed": "the local file changed during upload",
+    "bad_header": "malformed scp header: {line}",
+    "bad_mode": "invalid mode: {m}",
+    "bad_size": "invalid size: {sz}",
+    "name_rejected_q": "name rejected: {name}",
+    "bad_t": "malformed T line: {line}",
+    "absurd_size": "absurd size: {size}",
+    "empty_stack": "empty directory stack",
+    "name_rejected": "name rejected",
+    "dir_without_recursive": "the remote sends a directory without recursive",
+    "exists_not_dir": "exists and is not a directory: {name}",
+    "e_without_dir": "E without an open directory",
+    "unexpected_msg": "unexpected scp message: {b}",
+    "cut_open_dirs": "transfer cut off with open directories",
+    "not_file_or_dir": "neither a file nor a directory: {path}",
+    "wrong_name": "the server sends {name} instead of {exp}: transfer rejected"
+  },
+  "sftp": {
+    "mtime_range": "mtime out of range: {mtime}"
+  },
+  "sync": {
+    "pattern": "pattern `{p}`: {e}",
+    "side_local": "local",
+    "side_remote": "remote",
+    "empty_root": "the {lado} root does not exist or is empty and the last sync was not empty",
+    "max_deletes": "the plan deletes {n} items, above the allowed maximum ({max})"
+  }
+}

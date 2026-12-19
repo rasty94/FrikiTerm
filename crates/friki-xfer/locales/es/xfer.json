@@ -1,0 +1,79 @@
+{
+  "error": {
+    "io": "E/S: {e}",
+    "not_found": "no existe: {e}",
+    "denied": "permiso denegado: {e}",
+    "protocol": "protocolo: {e}",
+    "cancelled": "cancelado",
+    "unsafe_sync": "sincronización abortada: {e}"
+  },
+  "cache": {
+    "poisoned": "caché envenenada"
+  },
+  "ftp": {
+    "no_roots": "no hay certificados raíz del sistema para verificar FTPS",
+    "bad_path": "ruta no válida: {path}"
+  },
+  "http": {
+    "too_many_redirects": "demasiadas redirecciones",
+    "downgrade": "redirección de https a http rechazada",
+    "unsupported": "{what} no está soportado por este backend",
+    "scheme": "se esperaba http:// o https://",
+    "read_only": "escribir por HTTP (solo lectura)",
+    "list": "listar directorios por HTTP",
+    "no_resume": "el servidor no admite reanudar (Range)"
+  },
+  "local": {
+    "outside_root": "ruta fuera de la raíz: {path}",
+    "symlink": "el destino es un enlace simbólico: {path}"
+  },
+  "queue": {
+    "reconnect": "reconexión: {e}",
+    "is_dir": "{s} es un directorio"
+  },
+  "s3": {
+    "insecure_endpoint": "endpoint S3 http:// no local; usa https o FRIKI_S3_INSECURE=1",
+    "list": "lista S3: {e}",
+    "too_many_parts": "objeto con demasiadas partes",
+    "no_etag": "parte S3 sin ETag",
+    "complete": "completar multipart S3: {e}",
+    "rename_big": "renombrar objetos de más de 5 GiB",
+    "resume_upload": "reanudar una subida",
+    "insecure_warning": "friki: aviso: endpoint S3 {host} sin TLS: credenciales en claro (FRIKI_S3_INSECURE=1)"
+  },
+  "scp": {
+    "cannot_download": "no se puede descargar la ruta {remote}",
+    "remote": "scp remoto: {msg}",
+    "unexpected_reply": "respuesta scp inesperada: {b}",
+    "line_too_long": "línea de control demasiado larga",
+    "too_deep": "directorio demasiado profundo",
+    "unsendable": "nombre no enviable: {name}",
+    "is_dir": "es un directorio: usa recursive",
+    "changed": "el fichero local cambió durante la subida",
+    "bad_header": "cabecera scp mal formada: {line}",
+    "bad_mode": "modo inválido: {m}",
+    "bad_size": "tamaño inválido: {sz}",
+    "name_rejected_q": "nombre rechazado: {name}",
+    "bad_t": "T mal formado: {line}",
+    "absurd_size": "tamaño absurdo: {size}",
+    "empty_stack": "pila de directorios vacía",
+    "name_rejected": "nombre rechazado",
+    "dir_without_recursive": "el remoto envía un directorio sin recursive",
+    "exists_not_dir": "existe y no es directorio: {name}",
+    "e_without_dir": "E sin directorio abierto",
+    "unexpected_msg": "mensaje scp inesperado: {b}",
+    "cut_open_dirs": "transferencia cortada con directorios abiertos",
+    "not_file_or_dir": "no es fichero ni directorio: {path}",
+    "wrong_name": "el servidor envía {name} en vez de {exp}: transferencia rechazada"
+  },
+  "sftp": {
+    "mtime_range": "mtime fuera de rango: {mtime}"
+  },
+  "sync": {
+    "pattern": "patrón `{p}`: {e}",
+    "side_local": "local",
+    "side_remote": "remota",
+    "empty_root": "la raíz {lado} no existe o está vacía y la última sincronización no lo estaba",
+    "max_deletes": "el plan borra {n} elementos, por encima del máximo permitido ({max})"
+  }
+}

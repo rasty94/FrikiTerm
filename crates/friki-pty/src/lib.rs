@@ -1,5 +1,8 @@
 //! Shell local en un pseudoterminal (TODO.md §4).
 
+mod i18n;
+use i18n::{CATALOG, t};
+
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex};
 
@@ -34,16 +37,19 @@ impl StreamWriter for Writer {
         use std::sync::mpsc::TrySendError;
         self.queue.try_send(data.to_vec()).map_err(|e| match e {
             TrySendError::Full(_) => {
-                io::Error::new(io::ErrorKind::WouldBlock, "cola de escritura llena")
+                io::Error::new(io::ErrorKind::WouldBlock, t!(CATALOG, "pty.queue_full"))
             }
             TrySendError::Disconnected(_) => {
-                io::Error::new(io::ErrorKind::BrokenPipe, "PTY cerrado")
+                io::Error::new(io::ErrorKind::BrokenPipe, t!(CATALOG, "pty.closed"))
             }
         })
     }
 
     async fn resize(&self, cols: u16, rows: u16) -> io::Result<()> {
-        let m = self.master.lock().map_err(|_| err("PTY envenenado"))?;
+        let m = self
+            .master
+            .lock()
+            .map_err(|_| err(t!(CATALOG, "pty.poisoned")))?;
         match m.as_ref() {
             Some(m) => m.resize(size(cols, rows)).map_err(err),
             None => Ok(()),

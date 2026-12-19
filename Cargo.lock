@@ -1888,6 +1888,7 @@ version = "0.1.5"
 dependencies = [
  "async-trait",
  "friki-core",
+ "friki-i18n",
  "portable-pty",
  "tokio",
 ]
@@ -1900,6 +1901,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "friki-core",
+ "friki-i18n",
  "friki-ssh",
  "ironrdp",
  "ironrdp-server",
@@ -1919,6 +1921,7 @@ name = "friki-script"
 version = "0.1.5"
 dependencies = [
  "async-trait",
+ "friki-i18n",
  "libc",
  "rhai",
  "thiserror 2.0.21",
@@ -1931,6 +1934,7 @@ version = "0.1.5"
 dependencies = [
  "async-trait",
  "friki-core",
+ "friki-i18n",
  "serialport",
  "tokio",
 ]
@@ -1976,6 +1980,7 @@ version = "0.1.5"
 dependencies = [
  "async-trait",
  "friki-core",
+ "friki-i18n",
  "rcgen",
  "rustls",
  "rustls-native-certs",
@@ -1989,6 +1994,7 @@ version = "0.1.5"
 dependencies = [
  "encoding_rs",
  "friki-core",
+ "friki-i18n",
  "libc",
  "time",
  "unicode-width",
@@ -1999,6 +2005,7 @@ dependencies = [
 name = "friki-tftp"
 version = "0.1.5"
 dependencies = [
+ "friki-i18n",
  "friki-xfer",
  "tempfile",
  "tokio",
@@ -2008,6 +2015,7 @@ dependencies = [
 name = "friki-tn3270"
 version = "0.1.5"
 dependencies = [
+ "friki-i18n",
  "tokio",
 ]
 
@@ -2044,6 +2052,7 @@ version = "0.1.5"
 dependencies = [
  "async-trait",
  "friki-core",
+ "friki-i18n",
  "friki-ssh",
  "futures-util",
  "globset",
@@ -2067,6 +2076,7 @@ dependencies = [
 name = "friki-zmodem"
 version = "0.1.5"
 dependencies = [
+ "friki-i18n",
  "portable-pty",
  "tokio",
 ]

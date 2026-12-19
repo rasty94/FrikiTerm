@@ -1,0 +1,17 @@
+{
+  "error": {
+    "connect": "no se pudo conectar: {e}",
+    "auth": "autenticación rechazada: {e}",
+    "cert_rejected": "certificado del servidor rechazado",
+    "protocol": "error del protocolo RDP: {e}"
+  },
+  "bad_desktop": "el servidor anunció un tamaño de escritorio no admitido ({w}x{h})",
+  "timeout": "tiempo de espera agotado",
+  "timeout_negotiation": "tiempo de espera agotado en la negociación",
+  "cert_no_key": "el certificado no trae clave pública",
+  "timeout_auth": "tiempo de espera agotado autenticando",
+  "redirect": "el servidor pidió una redirección de sesión (no soportada)",
+  "bad_chunk": "tamaño de fragmento de canal no válido",
+  "timeout_resize": "tiempo de espera agotado al cambiar la resolución",
+  "read": "lectura: {e}"
+}

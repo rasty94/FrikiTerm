@@ -5,6 +5,8 @@
 //! (ficheros < 4 GiB) y ventanas de 8 KiB con ACK (sin streaming completo); Xmodem rellena el
 //! último bloque con 0x1A, así que un fichero recibido por Xmodem pierde los 0x1A finales.
 
+mod i18n;
+use i18n::{CATALOG, t};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -107,7 +109,7 @@ pub async fn receive_ex<T: AsyncRead + AsyncWrite + Unpin + Send>(
 }
 
 /// Error de tope superado; los receptores borran el fichero parcial al verlo.
-pub(crate) fn too_large(msg: &str) -> io::Error {
+pub(crate) fn too_large(msg: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::QuotaExceeded, msg.to_string())
 }
 
@@ -119,10 +121,10 @@ pub async fn send<T: AsyncRead + AsyncWrite + Unpin + Send>(
     progress: &mut (dyn FnMut(Progress) + Send),
 ) -> io::Result<()> {
     if files.is_empty() || (protocol == FileProtocol::Xmodem && files.len() != 1) {
-        return Err(invalid("número de ficheros no válido para el protocolo"));
+        return Err(invalid(t!(CATALOG, "zmodem.bad_file_count")));
     }
     if files.len() > MAX_FILES {
-        return Err(invalid("demasiados ficheros"));
+        return Err(invalid(t!(CATALOG, "zmodem.too_many_files")));
     }
     match protocol {
         FileProtocol::Xmodem => xy::send(io, false, files, progress).await,
@@ -132,15 +134,18 @@ pub async fn send<T: AsyncRead + AsyncWrite + Unpin + Send>(
     }
 }
 
-pub(crate) fn invalid(msg: &str) -> io::Error {
+pub(crate) fn invalid(msg: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, msg.to_string())
 }
 
 pub(crate) fn aborted() -> io::Error {
-    io::Error::new(io::ErrorKind::ConnectionAborted, "transferencia cancelada")
+    io::Error::new(
+        io::ErrorKind::ConnectionAborted,
+        t!(CATALOG, "zmodem.cancelled"),
+    )
 }
 
-pub(crate) fn proto(msg: &str) -> io::Error {
+pub(crate) fn proto(msg: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg.to_string())
 }
 
@@ -333,7 +338,7 @@ pub(crate) async fn create_unique(
     }
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
-        "no hay nombre libre",
+        t!(CATALOG, "zmodem.no_free_name"),
     ))
 }
 

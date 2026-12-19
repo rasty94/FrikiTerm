@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 friki-core = { path = "../friki-core" }
+friki-i18n = { path = "../friki-i18n" }
 vt100 = "0.18.1"
 encoding_rs = "0.8.35"
 unicode-width = "0.2"

@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 friki-xfer = { path = "../friki-xfer" }
+friki-i18n = { path = "../friki-i18n" }
 tokio = { version = "1", features = ["fs", "io-util", "net", "rt", "sync", "time"] }
 
 [dev-dependencies]

@@ -1,6 +1,9 @@
 //! Servidor TFTP mínimo: RFC 1350 + opciones RFC 2347/2348/2349 (`blksize`, `timeout`, `tsize`).
 //! Solo modo octeto (netascii se trata como octeto). Todo nombre queda confinado a la raíz.
 
+mod i18n;
+use i18n::{CATALOG, t};
+
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -66,8 +69,10 @@ pub async fn serve(sock: UdpSocket, cfg: Config) -> io::Result<()> {
         let (n, peer) = sock.recv_from(&mut buf).await?;
         while tasks.try_join_next().is_some() {}
         let Ok(permit) = slots.clone().try_acquire_owned() else {
-            (cfg.log)(&format!("ocupado, rechazada petición de {peer}"));
-            let _ = sock.send_to(&error_pkt(0, "servidor ocupado"), peer).await;
+            (cfg.log)(&t!(CATALOG, "tftp.busy_log", peer = peer));
+            let _ = sock
+                .send_to(&error_pkt(0, &t!(CATALOG, "tftp.busy")), peer)
+                .await;
             continue;
         };
         let (req, root, cfg) = (buf[..n].to_vec(), root.clone(), cfg.clone());
@@ -86,13 +91,19 @@ async fn handle(req: Vec<u8>, peer: SocketAddr, ip: IpAddr, root: PathBuf, cfg: 
         return;
     }
     let Some((op, name, opts)) = parse(&req) else {
-        (cfg.log)(&format!("petición no válida de {peer}"));
-        let _ = sock.send(&error_pkt(4, "petición no válida")).await;
+        (cfg.log)(&t!(CATALOG, "tftp.invalid_log", peer = peer));
+        let _ = sock.send(&error_pkt(4, &t!(CATALOG, "tftp.invalid"))).await;
         return;
     };
-    let desc = format!("{} {name:?} de {peer}", if op == 1 { "RRQ" } else { "WRQ" });
+    let desc = t!(
+        CATALOG,
+        "tftp.request_desc",
+        op = if op == 1 { "RRQ" } else { "WRQ" },
+        name = format!("{name:?}"),
+        peer = peer
+    );
     match transfer(op == 1, &name, opts, &sock, &root, &cfg).await {
-        Ok(()) => (cfg.log)(&format!("{desc}: completada")),
+        Ok(()) => (cfg.log)(&t!(CATALOG, "tftp.done", desc = desc)),
         Err(TErr(code, msg)) => {
             (cfg.log)(&format!("{desc}: {msg}"));
             let _ = sock.send(&error_pkt(code, &msg)).await;
@@ -133,7 +144,7 @@ pub fn parse(p: &[u8]) -> Option<Req> {
 /// Ruta dentro de la raíz: componentes seguros (sin `..`, absolutas ni `\`).
 fn resolve(root: &Path, name: &str) -> Result<PathBuf, TErr> {
     if name.is_empty() || !name.split('/').all(safe_name) {
-        return Err(denied("nombre no permitido"));
+        return Err(denied(&t!(CATALOG, "tftp.name_not_allowed")));
     }
     Ok(root.join(name))
 }
@@ -153,14 +164,14 @@ impl Peer<'_> {
             while let Ok(r) = timeout(self.tmo, self.sock.recv(&mut self.buf)).await {
                 let p = &self.buf[..r?];
                 if p.starts_with(&[0, 5]) {
-                    return Err(TErr(0, "el cliente abortó".into()));
+                    return Err(TErr(0, t!(CATALOG, "tftp.client_aborted")));
                 }
                 if want(p) {
                     return Ok(p.len());
                 }
             }
         }
-        Err(TErr(0, "tiempo agotado".into()))
+        Err(TErr(0, t!(CATALOG, "tftp.timeout")))
     }
 }
 
@@ -213,28 +224,30 @@ async fn transfer(
         let md = f.metadata().await?;
         let real = fs::canonicalize(&path).await?;
         if !real.starts_with(root) || !same_file(&md, &fs::metadata(&real).await?) {
-            return Err(denied("fuera de la raíz"));
+            return Err(denied(&t!(CATALOG, "tftp.outside_root")));
         }
         if !md.is_file() {
-            return Err(denied("no es un fichero"));
+            return Err(denied(&t!(CATALOG, "tftp.not_a_file")));
         }
         size = md.len();
         file = f;
         None
     } else {
         if !cfg.allow_write {
-            return Err(denied("escritura desactivada"));
+            return Err(denied(&t!(CATALOG, "tftp.write_disabled")));
         }
         let last = name.rsplit('/').next().unwrap_or("");
-        let parent = path.parent().ok_or_else(|| denied("nombre no permitido"))?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| denied(&t!(CATALOG, "tftp.name_not_allowed")))?;
         let dir = fs::canonicalize(parent).await?;
         if !dir.starts_with(root) {
-            return Err(denied("fuera de la raíz"));
+            return Err(denied(&t!(CATALOG, "tftp.outside_root")));
         }
         path = dir.join(last);
         // ponytail: comprobar y renombrar no es atómico; basta para un servidor local.
         if !cfg.overwrite && fs::symlink_metadata(&path).await.is_ok() {
-            return Err(TErr(6, "el fichero ya existe".into()));
+            return Err(TErr(6, t!(CATALOG, "tftp.exists")));
         }
         let port = sock.local_addr()?.port();
         let tmp = dir.join(format!(".{last}.{port}.tftp"));
@@ -334,7 +347,7 @@ async fn recv_file(
         let len = peer.exchange(&pkt, |p| is_pkt(p, 3, n)).await?;
         total += (len - 4) as u64;
         if total > max {
-            return Err(TErr(3, "tamaño máximo excedido".into()));
+            return Err(TErr(3, t!(CATALOG, "tftp.too_big")));
         }
         f.write_all(&peer.buf[4..len]).await?;
         pkt = block_pkt(4, n, &[]);

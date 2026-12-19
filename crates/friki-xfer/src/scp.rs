@@ -1,6 +1,7 @@
 //! SCP (protocolo `scp -t` / `scp -f`) sobre `Connection::open_exec_stream`.
 //! Todo lo que llega del remoto se valida: nombres (`crate::safe_name`), tamaños y modos.
 
+use crate::i18n::{CATALOG, t};
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
@@ -58,7 +59,11 @@ pub async fn download(
         .next()
         .unwrap_or("");
     if !safe_name(expected) {
-        return Err(proto(format!("no se puede descargar la ruta {remote:?}")));
+        return Err(proto(t!(
+            CATALOG,
+            "xfer.scp.cannot_download",
+            remote = format!("{remote:?}")
+        )));
     }
     download_stream_named(&mut s, local_dir, recursive, expected).await
 }
@@ -70,9 +75,13 @@ async fn read_ack<S: AsyncRead + Unpin>(s: &mut S) -> Result<()> {
         0 => Ok(()),
         1 | 2 => {
             let msg = read_line(s).await.unwrap_or_default();
-            Err(proto(format!("scp remoto: {msg}")))
+            Err(proto(t!(CATALOG, "xfer.scp.remote", msg = msg)))
         }
-        b => Err(proto(format!("respuesta scp inesperada: {b:#x}"))),
+        b => Err(proto(t!(
+            CATALOG,
+            "xfer.scp.unexpected_reply",
+            b = format!("{b:#x}")
+        ))),
     }
 }
 
@@ -84,7 +93,7 @@ async fn read_line<S: AsyncRead + Unpin>(s: &mut S) -> Result<String> {
             return Ok(String::from_utf8_lossy(&buf).into_owned());
         }
         if buf.len() >= MAX_LINE {
-            return Err(proto("línea de control demasiado larga"));
+            return Err(proto(t!(CATALOG, "xfer.scp.line_too_long")));
         }
         buf.push(b);
     }
@@ -112,14 +121,14 @@ where
 {
     Box::pin(async move {
         if depth > MAX_DEPTH {
-            return Err(proto("directorio demasiado profundo"));
+            return Err(proto(t!(CATALOG, "xfer.scp.too_deep")));
         }
         let meta = tokio::fs::symlink_metadata(path).await?;
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
             .filter(|n| safe_name(n) && !n.contains('\n'))
-            .ok_or_else(|| proto(format!("nombre no enviable: {}", path.display())))?
+            .ok_or_else(|| proto(t!(CATALOG, "xfer.scp.unsendable", name = path.display())))?
             .to_string();
         let (mtime, mode) = mtime_mode(&meta);
         s.write_all(format!("T{mtime} 0 {mtime} 0\n").as_bytes())
@@ -127,7 +136,7 @@ where
         read_ack(s).await?;
         if meta.is_dir() {
             if !recursive {
-                return Err(proto("es un directorio: usa recursive"));
+                return Err(proto(t!(CATALOG, "xfer.scp.is_dir")));
             }
             s.write_all(format!("D{mode:04o} 0 {name}\n").as_bytes())
                 .await?;
@@ -156,7 +165,7 @@ where
                 let want = buf.len().min(usize::try_from(left).unwrap_or(buf.len()));
                 let n = f.read(&mut buf[..want]).await?;
                 if n == 0 {
-                    return Err(proto("el fichero local cambió durante la subida"));
+                    return Err(proto(t!(CATALOG, "xfer.scp.changed")));
                 }
                 s.write_all(&buf[..n]).await?;
                 left -= n as u64;
@@ -165,9 +174,10 @@ where
             read_ack(s).await?;
             Ok(size)
         } else {
-            Err(proto(format!(
-                "no es fichero ni directorio: {}",
-                path.display()
+            Err(proto(t!(
+                CATALOG,
+                "xfer.scp.not_file_or_dir",
+                path = path.display()
             )))
         }
     })
@@ -196,17 +206,27 @@ fn parse_header(line: &str) -> Result<(u32, u64, &str)> {
     let mut it = line.splitn(3, ' ');
     let (m, sz, name) = match (it.next(), it.next(), it.next()) {
         (Some(m), Some(s), Some(n)) => (m, s, n),
-        _ => return Err(proto(format!("cabecera scp mal formada: {line:?}"))),
+        _ => {
+            return Err(proto(t!(
+                CATALOG,
+                "xfer.scp.bad_header",
+                line = format!("{line:?}")
+            )));
+        }
     };
     let mode = u32::from_str_radix(m, 8)
         .ok()
         .filter(|v| m.len() <= 5 && *v <= 0o7777)
-        .ok_or_else(|| proto(format!("modo inválido: {m:?}")))?;
+        .ok_or_else(|| proto(t!(CATALOG, "xfer.scp.bad_mode", m = format!("{m:?}"))))?;
     let size: u64 = sz
         .parse()
-        .map_err(|_| proto(format!("tamaño inválido: {sz:?}")))?;
+        .map_err(|_| proto(t!(CATALOG, "xfer.scp.bad_size", sz = format!("{sz:?}"))))?;
     if !safe_name(name) {
-        return Err(proto(format!("nombre rechazado: {name:?}")));
+        return Err(proto(t!(
+            CATALOG,
+            "xfer.scp.name_rejected_q",
+            name = format!("{name:?}")
+        )));
     }
     Ok((mode, size, name))
 }
@@ -242,8 +262,11 @@ fn check_top(expected: Option<&str>, depth: usize, seen: &mut bool, name: &str) 
         return Ok(());
     };
     if name != exp || std::mem::replace(seen, true) {
-        return Err(proto(format!(
-            "el servidor envía {name:?} en vez de {exp:?}: transferencia rechazada"
+        return Err(proto(t!(
+            CATALOG,
+            "xfer.scp.wrong_name",
+            name = format!("{name:?}"),
+            exp = format!("{exp:?}")
         )));
     }
     Ok(())
@@ -273,21 +296,24 @@ where
             b'T' => {
                 let line = read_line(s).await?;
                 let t = line.split(' ').next().and_then(|v| v.parse::<u64>().ok());
-                mtime = Some(t.ok_or_else(|| proto(format!("T mal formado: {line:?}")))?);
+                mtime = Some(t.ok_or_else(|| {
+                    proto(t!(CATALOG, "xfer.scp.bad_t", line = format!("{line:?}")))
+                })?);
                 s.write_all(&[0]).await?;
             }
             b'C' => {
                 let line = read_line(s).await?;
                 let (mode, size, name) = parse_header(&line)?;
                 if size > MAX_FILE_SIZE {
-                    return Err(proto(format!("tamaño absurdo: {size}")));
+                    return Err(proto(t!(CATALOG, "xfer.scp.absurd_size", size = size)));
                 }
                 check_top(expected, dirs.len(), &mut top_seen, name)?;
                 // dirs nunca está vacío: siempre contiene `local_dir`.
                 let base = dirs
                     .last()
-                    .ok_or_else(|| proto("pila de directorios vacía"))?;
-                let dest = local_target(base, name).ok_or_else(|| proto("nombre rechazado"))?;
+                    .ok_or_else(|| proto(t!(CATALOG, "xfer.scp.empty_stack")))?;
+                let dest = local_target(base, name)
+                    .ok_or_else(|| proto(t!(CATALOG, "xfer.scp.name_rejected")))?;
                 refuse_symlink(&dest).await?;
                 s.write_all(&[0]).await?;
                 let mut f = {
@@ -314,24 +340,25 @@ where
             }
             b'D' => {
                 if !recursive {
-                    return Err(proto("el remoto envía un directorio sin recursive"));
+                    return Err(proto(t!(CATALOG, "xfer.scp.dir_without_recursive")));
                 }
                 if dirs.len() > MAX_DEPTH {
-                    return Err(proto("directorio demasiado profundo"));
+                    return Err(proto(t!(CATALOG, "xfer.scp.too_deep")));
                 }
                 let line = read_line(s).await?;
                 let (_, _, name) = parse_header(&line)?;
                 check_top(expected, dirs.len(), &mut top_seen, name)?;
                 let base = dirs
                     .last()
-                    .ok_or_else(|| proto("pila de directorios vacía"))?;
-                let dest = local_target(base, name).ok_or_else(|| proto("nombre rechazado"))?;
+                    .ok_or_else(|| proto(t!(CATALOG, "xfer.scp.empty_stack")))?;
+                let dest = local_target(base, name)
+                    .ok_or_else(|| proto(t!(CATALOG, "xfer.scp.name_rejected")))?;
                 refuse_symlink(&dest).await?;
                 match tokio::fs::create_dir(&dest).await {
                     Ok(()) => {}
                     Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                         if !tokio::fs::metadata(&dest).await?.is_dir() {
-                            return Err(proto(format!("existe y no es directorio: {name}")));
+                            return Err(proto(t!(CATALOG, "xfer.scp.exists_not_dir", name = name)));
                         }
                     }
                     Err(e) => return Err(e.into()),
@@ -343,20 +370,26 @@ where
             b'E' => {
                 let _ = read_line(s).await?;
                 if dirs.len() <= 1 {
-                    return Err(proto("E sin directorio abierto"));
+                    return Err(proto(t!(CATALOG, "xfer.scp.e_without_dir")));
                 }
                 dirs.pop();
                 s.write_all(&[0]).await?;
             }
             1 | 2 => {
                 let msg = read_line(s).await.unwrap_or_default();
-                return Err(proto(format!("scp remoto: {msg}")));
+                return Err(proto(t!(CATALOG, "xfer.scp.remote", msg = msg)));
             }
-            b => return Err(proto(format!("mensaje scp inesperado: {b:#x}"))),
+            b => {
+                return Err(proto(t!(
+                    CATALOG,
+                    "xfer.scp.unexpected_msg",
+                    b = format!("{b:#x}")
+                )));
+            }
         }
     }
     if dirs.len() > 1 {
-        return Err(proto("transferencia cortada con directorios abiertos"));
+        return Err(proto(t!(CATALOG, "xfer.scp.cut_open_dirs")));
     }
     Ok(total)
 }
@@ -365,10 +398,9 @@ where
 async fn refuse_symlink(p: &Path) -> Result<()> {
     // ponytail: comprobar-y-crear no es atómico; un atacante local que compita no entra en el modelo.
     match tokio::fs::symlink_metadata(p).await {
-        Ok(m) if m.file_type().is_symlink() => Err(proto(format!(
-            "el destino es un enlace simbólico: {}",
-            p.display()
-        ))),
+        Ok(m) if m.file_type().is_symlink() => {
+            Err(proto(t!(CATALOG, "xfer.local.symlink", path = p.display())))
+        }
         _ => Ok(()),
     }
 }

@@ -1,0 +1,7 @@
+{
+  "data_bits": "bits de datos: 5 a 8",
+  "stop_bits": "bits de parada: 1 o 2",
+  "queue_full": "cola de escritura llena",
+  "port_closed": "puerto cerrado",
+  "device_closed": "dispositivo cerrado"
+}
