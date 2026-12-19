@@ -214,3 +214,8 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - [x] SFTP en Android: dónde se guardan los ficheros, visible bajo la cabecera del panel local (antes solo en el `title`). Prueba e2e en el bloque Android.
 - [x] Alcance de compatibilidad (decidido el 2026-12-19): importar de PuTTY (`.reg` y `~/.putty/sessions`) y SecureCRT (carpeta `Sessions`), en la CLI (`sessions import --from`) y en Desktop, sin contraseñas, sin pisar sesiones existentes (guardado común con `import-ssh-config`). Termius descartado: no documenta exportación de hosts. 19 pruebas de importación y prueba a mano con la CLI (`--dry-run`) de un `.reg` UTF-16 y una carpeta de SecureCRT.
 - [x] Publicada v0.1.5 (2026-12-19 12:30 UTC, ejecución 50484494248): 36 ficheros con firma sigstore y SHA256SUMS. Comprobado: suma del CLI macOS aarch64 correcta y `friki --version` = 0.1.5.
+
+## Versión 0.1.6 (2026-12-19)
+
+- **Multi-idioma** (español e inglés) en todo el programa: Desktop, TUI, CLI (también la ayuda de clap) y mensajes de error de los crates. Idioma del sistema por defecto y configurable (Ajustes en Desktop, `language` en `config.toml`, `FRIKI_LANG`, `--lang`). Fase 1: crate `friki-i18n` y `docs/I18N.md`. Fase 2: unas 1.300 cadenas por idioma, traducidas por áreas con 7 agentes en paralelo e integradas. Comprobado: fmt, clippy (workspace, legacy, src-tauri y Android), deny, audit, 670 pruebas del workspace y 57 de src-tauri (con sshd y telnetd de Docker), pruebas legacy, paridad de claves es/en en Rust y en Desktop, pruebas en inglés por área, `npm run check`, vitest, build y 76 e2e; `friki --lang en --help` a mano. Sin probar: detección del idioma del sistema en Windows, Linux y Android.
+
