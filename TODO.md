@@ -22,7 +22,7 @@ Detalle de cada fase en `DONE.md`.
 
 ## 1. Decisiones abiertas (resolver antes de la fase 2)
 
-- [ ] **Importar de otras herramientas** (decidido el 2026-12-19): PuTTY (`.reg` exportado y `~/.putty/sessions`), SecureCRT (carpeta `Sessions`, `.ini`) . Termius descartado: no documenta exportación de hosts (solo importa), en la CLI y en Desktop, sin contraseñas. En curso con agentes.
+- [ ] **Importar de otras herramientas** (decidido el 2026-12-19): PuTTY (`.reg` exportado y `~/.putty/sessions`), SecureCRT (carpeta `Sessions`, `.ini`), en la CLI y en Desktop, sin contraseñas. Termius descartado: no documenta exportación de hosts (solo importa). En curso con agentes.
 
 ## 3. Terminal
 
