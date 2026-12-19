@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use friki_core::config::TlsRevocation;
-use friki_core::tls::{SOFT_NOTICE, revocation_verifier};
+use friki_core::tls::{revocation_verifier, soft_notice};
 use friki_core::transport::{Stream, StreamEvent, StreamReader, StreamWriter};
 use proto::{Parser, Session};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -124,7 +124,7 @@ async fn connect_with(
             // Nada se degrada en silencio: el modo suave deja constancia en la propia sesión.
             let notice = degraded
                 .is_some_and(|d| d.load(std::sync::atomic::Ordering::Relaxed))
-                .then(|| SOFT_NOTICE.to_string());
+                .then(soft_notice);
             Ok(start(tls, opts, cols, rows, notice))
         }
     }

@@ -12,7 +12,7 @@ use std::task::{Context, Poll};
 use std::time::{Duration, UNIX_EPOCH};
 
 use friki_core::config::TlsRevocation;
-use friki_core::tls::{Degraded, SOFT_NOTICE, revocation_verifier};
+use friki_core::tls::{Degraded, revocation_verifier, soft_notice};
 use suppaftp::list::{File, ListParser, PosixPexQuery};
 use suppaftp::tokio::{AsyncRustlsConnector, ImplAsyncFtpStream, TransferStream};
 use suppaftp::types::FileType as TransferType;
@@ -114,7 +114,7 @@ async fn connect(opts: &FtpOptions, password: &str) -> Result<Stream> {
             .map_err(map_err)?;
         // Nada se degrada en silencio (TODO.md §14); no hay logger en la biblioteca, va a stderr.
         if degraded.is_some_and(|d| d.load(std::sync::atomic::Ordering::Relaxed)) {
-            eprintln!("[friki] {SOFT_NOTICE}");
+            eprintln!("[friki] {}", soft_notice());
         }
     }
     s.login(opts.user.as_str(), password)
