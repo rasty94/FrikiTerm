@@ -1,6 +1,5 @@
 //! Hosts guardados (TOML en `sessions_dir`), importación de `~/.ssh/config` y avisos/respuestas globales.
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use tauri::State;
@@ -65,6 +64,68 @@ pub async fn hosts_import_ssh_config() -> Result<ImportReport, CmdError> {
         &paths::sessions_dir(),
         &PathBuf::from(home).join(".ssh").join("config"),
     )
+}
+
+/// Importa hosts de PuTTY o SecureCRT (`source`: `putty` | `securecrt`). Sin `path` abre el diálogo:
+/// una carpeta para SecureCRT y un fichero para PuTTY. Si se cancela, no importa nada.
+#[tauri::command]
+pub async fn hosts_import(
+    app: tauri::AppHandle,
+    source: String,
+    path: Option<String>,
+) -> Result<ImportReport, CmdError> {
+    if cfg!(target_os = "android") {
+        return crate::error::not_on_android("Importar de otra aplicación");
+    }
+    // Solo estos dos orígenes se exponen en escritorio; el resto del enum no se usa aquí.
+    let (fuente, carpeta) = match source.as_str() {
+        "putty" => (friki_core::import::Source::Putty, false),
+        "securecrt" => (friki_core::import::Source::SecureCrt, true),
+        otro => return Err(CmdError::invalid(format!("origen no soportado: '{otro}'"))),
+    };
+    let ruta = match path {
+        Some(p) => PathBuf::from(p),
+        None => match pick_import_path(&app, carpeta).await? {
+            Some(p) => p,
+            None => {
+                return Ok(ImportReport {
+                    added: 0,
+                    warnings: vec![],
+                });
+            }
+        },
+    };
+    let (importadas, avisos) = friki_core::import::import(fuente, &ruta)?;
+    guardar_y_resumir(&paths::sessions_dir(), &importadas, avisos)
+}
+
+#[cfg(not(target_os = "android"))]
+async fn pick_import_path(
+    app: &tauri::AppHandle,
+    carpeta: bool,
+) -> Result<Option<PathBuf>, CmdError> {
+    use tauri_plugin_dialog::{DialogExt, FilePath};
+    use tokio::sync::oneshot;
+    let (tx, rx) = oneshot::channel();
+    let cb = move |p: Option<FilePath>| {
+        let _ = tx.send(p.and_then(|p| p.into_path().ok()));
+    };
+    let dialog = app.dialog().file();
+    if carpeta {
+        dialog.pick_folder(cb);
+    } else {
+        dialog.pick_file(cb);
+    }
+    Ok(rx.await.ok().flatten())
+}
+
+// Android no llega aquí (hosts_import corta antes); la función existe solo para compilar.
+#[cfg(target_os = "android")]
+async fn pick_import_path(
+    _app: &tauri::AppHandle,
+    _carpeta: bool,
+) -> Result<Option<PathBuf>, CmdError> {
+    Ok(None)
 }
 
 // ---- Lógica (recibe el directorio: las pruebas usan uno temporal) ----
@@ -164,23 +225,25 @@ pub fn delete_in(dir: &Path, name: &str) -> Result<(), CmdError> {
 
 /// Importa `ssh_config` sin sobrescribir hosts existentes (como `sessions import-ssh-config`).
 pub fn import_in(dir: &Path, ssh_config: &Path) -> Result<ImportReport, CmdError> {
-    let (imported, mut warnings) = config::import_ssh_config_report(ssh_config)?;
-    let existing: HashSet<String> = list_in(dir)?.into_iter().map(|h| h.name).collect();
-    let (mut added, mut omitidas) = (0u32, 0usize);
-    for h in &imported {
-        if existing.contains(&h.name) {
-            omitidas += 1;
-            continue;
-        }
-        match config::save_session(dir, h) {
-            Ok(_) => added += 1,
-            Err(e) => warnings.push(format!("{}: {e}", h.name)),
-        }
+    let (imported, warnings) = config::import_ssh_config_report(ssh_config)?;
+    guardar_y_resumir(dir, &imported, warnings)
+}
+
+/// Guarda lo importado sin pisar y lo resume para la interfaz. Comparten `ssh_config` y
+/// PuTTY/SecureCRT, así que el criterio de duplicados es el mismo en todos.
+fn guardar_y_resumir(
+    dir: &Path,
+    importadas: &[SessionConfig],
+    mut avisos: Vec<String>,
+) -> Result<ImportReport, CmdError> {
+    let g = config::guardar_importadas(dir, importadas, false, &mut avisos)?;
+    if g.omitidas > 0 {
+        avisos.push(format!("{} omitidas por existir", g.omitidas));
     }
-    if omitidas > 0 {
-        warnings.push(format!("{omitidas} omitidas por existir"));
-    }
-    Ok(ImportReport { added, warnings })
+    Ok(ImportReport {
+        added: g.escritas,
+        warnings: avisos,
+    })
 }
 
 #[cfg(test)]

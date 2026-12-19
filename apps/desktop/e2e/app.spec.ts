@@ -26,6 +26,14 @@ test("arranque: monta, rail, hosts, carpetas y búsqueda", async ({ page }, info
   await expect(page.getByText("Sin resultados")).toBeVisible();
 });
 
+test("importar de PuTTY o SecureCRT: el menú está en escritorio y llega el origen al backend", async ({ page }) => {
+  const menu = page.getByRole("combobox", { name: "Importar de otra aplicación" });
+  await expect(menu).toBeVisible();
+  await menu.selectOption("putty");
+  await expect(page.getByText("Importados 0 hosts de PuTTY")).toBeVisible();
+  expect((await calls(page, "hosts_import"))[0].args).toMatchObject({ source: "putty" });
+});
+
 test("formulario de host: guardar envía un SessionConfig válido", async ({ page }) => {
   await page.getByRole("button", { name: "Nuevo host" }).click();
   const dlg = page.getByRole("dialog");

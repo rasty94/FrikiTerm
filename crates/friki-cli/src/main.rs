@@ -402,27 +402,61 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
                 Some(p) => p,
                 None => home_dir()?.join(".ssh").join("config"),
             };
-            let (imported, avisos) = config::import_ssh_config_report(&path)?;
+            let (imported, mut avisos) = config::import_ssh_config_report(&path)?;
+            let g = config::guardar_importadas(&dir, &imported, force, &mut avisos)?;
             for aviso in avisos {
                 eprintln!("friki: aviso: {}", sanitize_remote(&aviso));
             }
-            let existing: Vec<String> = config::load_sessions(&dir)?
-                .into_iter()
-                .map(|s| s.name)
-                .collect();
-            let (mut escritas, mut omitidas) = (0usize, 0usize);
-            for s in &imported {
-                if !force && existing.contains(&s.name) {
-                    omitidas += 1;
-                } else {
-                    config::save_session(&dir, s)?;
-                    escritas += 1;
-                }
-            }
             println!(
-                "Importadas {escritas} sesiones de {} ({omitidas} omitidas por existir; usa --force para sobrescribir)",
-                path.display()
+                "Importadas {} sesiones de {} ({} omitidas por existir; usa --force para sobrescribir)",
+                g.escritas,
+                path.display(),
+                g.omitidas
             );
+        }
+        SessionsAction::Import {
+            from,
+            path,
+            dry_run,
+        } => {
+            let origen = friki_core::import::Source::parse(&from)
+                .ok_or_else(|| anyhow!("origen no soportado: '{from}'"))?;
+            let (importadas, mut avisos) = friki_core::import::import(origen, &path)?;
+            if dry_run {
+                // Misma regla que `guardar_importadas` (sin force): nombre existente = omitida.
+                let existentes: Vec<String> = config::load_sessions(&dir)?
+                    .into_iter()
+                    .map(|s| s.name)
+                    .collect();
+                for s in &importadas {
+                    let estado = if existentes.contains(&s.name) {
+                        "ya existe, se omitiría"
+                    } else {
+                        "se importaría"
+                    };
+                    println!("{} ({estado})", s.name);
+                }
+                let omitidas = importadas
+                    .iter()
+                    .filter(|s| existentes.contains(&s.name))
+                    .count();
+                println!(
+                    "Simulación: {} sesiones de {} ({omitidas} ya existen). No se ha guardado nada.",
+                    importadas.len(),
+                    path.display()
+                );
+            } else {
+                let g = config::guardar_importadas(&dir, &importadas, false, &mut avisos)?;
+                println!(
+                    "Importadas {} sesiones de {} ({} omitidas por existir)",
+                    g.escritas,
+                    path.display(),
+                    g.omitidas
+                );
+            }
+            for aviso in avisos {
+                eprintln!("friki: aviso: {}", sanitize_remote(&aviso));
+            }
         }
         SessionsAction::ExportSshConfig { output, force } => {
             let (texto, avisos) = config::export_ssh_config(&config::load_sessions(&dir)?);
@@ -706,6 +740,36 @@ mod tests {
             }
             other => panic!("subcomando inesperado: {other:?}"),
         }
+    }
+
+    #[test]
+    fn parsea_import_de_otras_herramientas() {
+        match parse(&[
+            "friki",
+            "sessions",
+            "import",
+            "--from",
+            "putty",
+            "/x/sesiones.reg",
+            "--dry-run",
+        ]) {
+            Command::Sessions {
+                action:
+                    SessionsAction::Import {
+                        from,
+                        path,
+                        dry_run,
+                    },
+            } => {
+                assert_eq!(from, "putty");
+                assert_eq!(path, PathBuf::from("/x/sesiones.reg"));
+                assert!(dry_run);
+            }
+            other => panic!("subcomando inesperado: {other:?}"),
+        }
+        // Solo PuTTY y SecureCRT; el origen se valida al parsear.
+        let err = Cli::try_parse_from(["friki", "sessions", "import", "--from", "termius", "/x"]);
+        assert!(err.is_err(), "termius no debe aceptarse");
     }
 
     fn local(bind: &str, port: u16, host: &str, host_port: u16) -> config::Forward {

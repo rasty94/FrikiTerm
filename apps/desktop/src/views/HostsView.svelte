@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { hostDelete, hostSave, hostsImportSshConfig, hostsList, hostsMeta } from "../lib/api";
+  import { hostDelete, hostSave, hostsImport, hostsImportSshConfig, hostsList, hostsMeta } from "../lib/api";
   import type { SessionConfig } from "../lib/types";
   import { navTarget, recentHosts, sortHosts, type MetaMap, type SortMode, type ViewMode } from "../lib/hostMeta";
   import { app, askConfirm, openTab, toast } from "../lib/state.svelte";
@@ -143,6 +143,22 @@
     }
   }
 
+  // Importación de PuTTY/SecureCRT: el backend abre el diálogo (carpeta para SecureCRT).
+  async function importFrom(e: Event) {
+    const select = e.currentTarget as HTMLSelectElement;
+    const source = select.value as "putty" | "securecrt" | "";
+    select.value = "";
+    if (!source) return;
+    try {
+      const r = await hostsImport(source);
+      toast(`Importados ${r.added} hosts de ${source === "putty" ? "PuTTY" : "SecureCRT"}`, "info");
+      if (r.warnings.length) toast(r.warnings.join(" · "), "info");
+      await refresh();
+    } catch (err) {
+      toast(errMsg(err));
+    }
+  }
+
   onMount(() => {
     refresh();
   });
@@ -195,6 +211,13 @@
           <button class="icon-btn" class:on={view === "grid"} aria-pressed={view === "grid"} aria-label="Vista de cuadrícula" title="Cuadrícula" onclick={() => (view = "grid")}><Icon name="grid" size={15} /></button>
         </div>
         {#if !android}<button class="ghost" onclick={importSsh} title="Importar hosts de ~/.ssh/config"><Icon name="download" />Importar</button>{/if}
+        {#if !android}
+          <select class="sort" aria-label="Importar de otra aplicación" title="Importar de PuTTY o SecureCRT" onchange={importFrom}>
+            <option value="">Importar de…</option>
+            <option value="putty">PuTTY (.reg)</option>
+            <option value="securecrt">SecureCRT (carpeta)</option>
+          </select>
+        {/if}
         <button class="primary" onclick={() => (editor = { host: null })}><Icon name="plus" />Nuevo host</button>
       </div>
     </header>

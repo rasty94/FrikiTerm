@@ -26,6 +26,9 @@ export const hostSave = (host: SessionConfig, previousName: string | null): Prom
   invoke("host_save", { host, previousName });
 export const hostDelete = (name: string): Promise<void> => invoke("host_delete", { name });
 export const hostsImportSshConfig = (): Promise<ImportReport> => invoke("hosts_import_ssh_config");
+/** Importa de PuTTY o SecureCRT. Sin `path` abre el diálogo nativo (carpeta para SecureCRT). */
+export const hostsImport = (source: "putty" | "securecrt", path?: string): Promise<ImportReport> =>
+  invoke("hosts_import", { source, path });
 
 // ---- Terminal ----
 
