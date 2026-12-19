@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dicts, flatten, interpolate, lang, resolveLang, setLangPref, t } from "./i18n.svelte";
+import {
+  dicts,
+  flatten,
+  interpolate,
+  lang,
+  resolveLang,
+  setLangPref,
+  t,
+} from "./i18n.svelte";
 
 afterEach(() => {
   setLangPref("auto");
@@ -49,13 +57,38 @@ describe("t", () => {
 });
 
 describe("diccionarios", () => {
-  const marcadores = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  const marcadores = (s: string) =>
+    [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
   it("flatten aplana con el nombre del área", () => {
-    expect(flatten("a", { b: { c: "x" }, d: "y" })).toEqual({ "a.b.c": "x", "a.d": "y" });
+    expect(flatten("a", { b: { c: "x" }, d: "y" })).toEqual({
+      "a.b.c": "x",
+      "a.d": "y",
+    });
+  });
+  it('las claves literales del código (t("…")) existen: una errata se vería como la clave', () => {
+    const fuentes = import.meta.glob(
+      ["../**/*.{ts,svelte}", "!../**/*.test.ts"],
+      {
+        eager: true,
+        query: "?raw",
+        import: "default",
+      },
+    ) as Record<string, string>;
+    const faltan: string[] = [];
+    let vistas = 0;
+    for (const [f, src] of Object.entries(fuentes)) {
+      for (const m of src.matchAll(/\bt\(\s*"([\w.]+)"/g)) {
+        vistas++;
+        if (!(m[1] in dicts.es)) faltan.push(`${f}: ${m[1]}`);
+      }
+    }
+    expect(vistas).toBeGreaterThan(300);
+    expect(faltan).toEqual([]);
   });
   it("todas las claves del español existen en inglés, y viceversa, con los mismos marcadores", () => {
     const { es, en } = dicts;
     expect(Object.keys(en).sort()).toEqual(Object.keys(es).sort());
-    for (const k of Object.keys(es)) expect(marcadores(en[k]), k).toEqual(marcadores(es[k]));
+    for (const k of Object.keys(es))
+      expect(marcadores(en[k]), k).toEqual(marcadores(es[k]));
   });
 });
