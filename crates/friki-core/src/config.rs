@@ -131,6 +131,11 @@ pub struct SessionConfig {
     /// defecto). Es un canal por el que pueden salir datos: se puede desactivar por host.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub rdp_clipboard: bool,
+    /// Solo con `Protocol::Rdp`: nombre de una sesión SSH guardada que sirve de bastión. El RDP
+    /// se abre por un canal `direct-tcpip` de esa sesión, sin exponer el 3389 (la verificación de
+    /// la clave del bastión es la de cualquier sesión SSH).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rdp_via: Option<String>,
     /// Revocación de certificados (CRL) en Telnet/TLS. Desactivada por defecto (TODO.md §9).
     #[serde(default, skip_serializing_if = "is_default")]
     pub tls_revocation: TlsRevocation,
@@ -353,6 +358,7 @@ impl Default for SessionConfig {
             rdp_quality: RdpQuality::Auto,
             rdp_last_profile: None,
             rdp_clipboard: true,
+            rdp_via: None,
             tls_revocation: TlsRevocation::default(),
         }
     }
@@ -1376,6 +1382,21 @@ mod tests {
         );
         let back: SessionConfig = toml::from_str(&toml::to_string_pretty(&s).unwrap()).unwrap();
         assert_eq!(back, s);
+    }
+
+    #[test]
+    fn rdp_via_is_optional_and_only_written_when_set() {
+        let old: SessionConfig = toml::from_str("name = \"a\"\nprotocol = \"rdp\"\n").unwrap();
+        assert_eq!(old.rdp_via, None);
+        assert!(!toml::to_string_pretty(&old).unwrap().contains("rdp_via"));
+        let via: SessionConfig =
+            toml::from_str("name = \"a\"\nprotocol = \"rdp\"\nrdp_via = \"bastion\"\n").unwrap();
+        assert_eq!(via.rdp_via.as_deref(), Some("bastion"));
+        assert!(
+            toml::to_string_pretty(&via)
+                .unwrap()
+                .contains("rdp_via = \"bastion\"")
+        );
     }
 
     #[test]

@@ -989,6 +989,28 @@ pub(crate) async fn open_channel_stream(
         }
     }
 
+    Ok(pump(read_half, write_half))
+}
+
+/// Canal `direct-tcpip` hacia `host:port` desde `handle`, como flujo de bytes.
+pub(crate) async fn open_tcpip(
+    handle: &Handle<Handler>,
+    host: &str,
+    port: u16,
+) -> Result<crate::ChannelStream> {
+    let channel = handle
+        .channel_open_direct_tcpip(host, port.into(), "127.0.0.1", 0)
+        .await
+        .map_err(|e| Error::Network(format!("no se pudo abrir {host}:{port}: {e}")))?;
+    let (read_half, write_half) = channel.split();
+    Ok(pump(read_half, write_half))
+}
+
+/// Bombea un canal abierto hacia un `duplex` (flujo de bytes `Sync`, que necesita la capa RDP).
+fn pump(
+    mut read_half: russh::ChannelReadHalf,
+    write_half: russh::ChannelWriteHalf<client::Msg>,
+) -> crate::ChannelStream {
     let exit = Arc::new(Mutex::new(None));
     let (user_end, pump_end) = tokio::io::duplex(64 * 1024);
     let (mut from_user, mut to_user) = tokio::io::split(pump_end);
@@ -1016,10 +1038,10 @@ pub(crate) async fn open_channel_stream(
         // El estado de salida ya está guardado cuando el lector ve el EOF.
         let _ = to_user.shutdown().await;
     });
-    Ok(crate::ChannelStream {
+    crate::ChannelStream {
         inner: Box::pin(user_end),
         exit,
-    })
+    }
 }
 
 #[cfg(test)]

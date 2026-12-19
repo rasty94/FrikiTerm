@@ -21,6 +21,7 @@ zeroize = "1"
 
 [dev-dependencies]
 async-trait = "0.1.92"
+friki-ssh = { path = "../friki-ssh" }
 bytes = "1"
 ironrdp-server = { version = "0.14", features = ["helper"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["ring", "pem"] }

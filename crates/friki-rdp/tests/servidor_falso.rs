@@ -2,14 +2,19 @@
 //! sobre TLS con un certificado autofirmado), un rectángulo recibido y una tecla enviada.
 //! No es Windows: demuestra el protocolo, no la compatibilidad con un servidor real.
 
+use std::future::Future;
 use std::net::SocketAddr;
 use std::num::{NonZeroU16, NonZeroUsize};
+use std::path::Path;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use friki_core::config::RdpQuality;
+use friki_core::config::{AuthMethod, RdpQuality, SessionConfig};
+use friki_core::known_hosts::{HostKey, HostKeyStatus};
 use friki_rdp::trust::CertTrust;
 use friki_rdp::{CertAsker, CertDecision, End, Error, Event, Input, Params};
+use friki_ssh::{AuthPrompter, HostKeyDecision, KnownHostsVerifier};
 use ironrdp::cliprdr::backend::{ClipboardMessage, CliprdrBackend, CliprdrBackendFactory};
 use ironrdp::cliprdr::pdu::{
     ClipboardFormat, ClipboardFormatId, ClipboardGeneralCapabilityFlags, FileContentsRequest,
@@ -713,4 +718,121 @@ async fn portapapeles_desactivado_no_se_anuncia() {
         assert!(!matches!(e, Event::ClipboardText(_)));
     }
     s.close().await;
+}
+
+/// Sin contraseña ni clave que responder: la autenticación del bastión es por clave.
+struct SinPreguntas;
+
+#[async_trait::async_trait]
+impl AuthPrompter for SinPreguntas {
+    async fn password(&self, _: &str, _: &str) -> Option<Zeroizing<String>> {
+        None
+    }
+    async fn passphrase(&self, _: &Path) -> Option<Zeroizing<String>> {
+        None
+    }
+    async fn keyboard_interactive(
+        &self,
+        _: &str,
+        _: &str,
+        _: &[(String, bool)],
+    ) -> Option<Vec<Zeroizing<String>>> {
+        None
+    }
+}
+
+/// RDP por un bastión: el canal `direct-tcpip` de un sshd de pruebas lleva al servidor falso. La
+/// huella del RDP se guarda con el nombre del host RDP, no con la dirección local del túnel.
+/// Requiere `eval "$(scripts/test-sshd.sh up)"`; el servidor falso escucha en el host, y el
+/// contenedor lo alcanza como `host.docker.internal` (Docker Desktop).
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requiere OpenSSH de pruebas (scripts/test-sshd.sh up)"]
+async fn nla_por_bastion_ssh() {
+    let v = |n: &str| std::env::var(n).ok().filter(|s| !s.is_empty());
+    let (Some(ssh_host), Some(ssh_port), Some(user), Some(key), Some(known_ssh)) = (
+        v("FRIKI_TEST_HOST"),
+        v("FRIKI_TEST_PORT").and_then(|p| p.parse::<u16>().ok()),
+        v("FRIKI_TEST_USER"),
+        v("FRIKI_TEST_KEY"),
+        v("FRIKI_TEST_KNOWN_HOSTS"),
+    ) else {
+        eprintln!("SALTADA (no ejecutada): faltan las variables FRIKI_TEST_*");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (addr, _keys, server) = start_server(dir.path());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let rdp_host = "host.docker.internal";
+    let bastion = SessionConfig {
+        host: ssh_host,
+        port: ssh_port,
+        user: Some(user),
+        auth: vec![AuthMethod::PublicKey],
+        identity_files: vec![key.into()],
+        connect_timeout_secs: 10,
+        ..Default::default()
+    };
+    // Verificación real de la clave del bastión (known_hosts de la prueba), sin aceptar a ciegas.
+    let verifier = Arc::new(KnownHostsVerifier::new(
+        known_ssh.into(),
+        |_h: &str, _p: u16, _k: &HostKey, _s: HostKeyStatus| {
+            Box::pin(async { HostKeyDecision::Reject })
+                as Pin<Box<dyn Future<Output = HostKeyDecision> + Send>>
+        },
+    ));
+    let conn = friki_ssh::Connection::connect(&bastion, verifier, Arc::new(SinPreguntas))
+        .await
+        .expect("conexión con el bastión");
+    let stream = conn
+        .open_tcpip(rdp_host, addr.port())
+        .await
+        .expect("canal direct-tcpip al RDP");
+
+    let known = dir.path().join("known_rdp_hosts");
+    let mut p = params(addr, &known, PASS, RdpQuality::Low);
+    p.host = rdp_host.into();
+    let asker = Asker {
+        answer: CertDecision::AcceptAndSave,
+        asked: Arc::default(),
+    };
+    let (input, mut in_rx) = mpsc::unbounded_channel();
+    let (ev_tx, mut events) = mpsc::unbounded_channel();
+    let local = SocketAddr::from(([127, 0, 0, 1], 0));
+    let task = tokio::spawn(async move {
+        friki_rdp::run_over(
+            stream,
+            local,
+            Duration::ZERO,
+            p,
+            asker,
+            &mut in_rx,
+            move |e| ev_tx.send(e).is_ok(),
+        )
+        .await
+    });
+
+    let conectada = tokio::time::timeout(Duration::from_secs(30), async {
+        while let Some(ev) = events.recv().await {
+            if matches!(ev, Event::Connected { .. }) {
+                return true;
+            }
+        }
+        false
+    })
+    .await;
+    assert_eq!(conectada.ok(), Some(true), "sin Connected por el túnel");
+    input.send(Input::Close).unwrap();
+    let end = tokio::time::timeout(Duration::from_secs(10), task)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(matches!(end, End::Closed), "{end:?}");
+    let _ = server.send(());
+    let _ = conn.close().await;
+
+    let guardado = std::fs::read_to_string(&known).expect("huella RDP guardada");
+    assert!(guardado.contains(rdp_host), "{guardado}");
+    assert!(!guardado.contains("127.0.0.1"), "{guardado}");
 }
