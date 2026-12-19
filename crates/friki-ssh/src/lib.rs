@@ -230,8 +230,9 @@ pub struct ChannelStream {
     exit: std::sync::Arc<std::sync::Mutex<Option<u32>>>,
 }
 
-trait DuplexStream: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send {}
-impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send> DuplexStream for T {}
+// Sync: la capa RDP (ironrdp-tokio) exige `Sync` en el flujo; los `duplex` de tokio lo cumplen.
+trait DuplexStream: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Sync {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Sync> DuplexStream for T {}
 
 impl ChannelStream {
     /// Estado de salida del comando remoto, si ya llegó.
@@ -428,6 +429,13 @@ impl Connection {
     /// se obtiene con `ChannelStream::exit_status` tras el EOF.
     pub async fn open_exec_stream(&self, command: &str) -> Result<ChannelStream> {
         session::open_channel_stream(&self.handle, session::Req::Exec(command)).await
+    }
+
+    /// Canal `direct-tcpip` hacia `host:port` desde este servidor, como flujo de bytes (p. ej. el
+    /// RDP de una red interna). El flujo no verifica nada por sí: quien habla por él tiene que
+    /// verificar el destino (el RDP lo hace con su huella).
+    pub async fn open_tcpip(&self, host: &str, port: u16) -> Result<ChannelStream> {
+        session::open_tcpip(&self.handle, host, port).await
     }
 
     /// Activa una redirección de puertos (fase 4). Devuelve la dirección real de escucha

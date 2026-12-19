@@ -98,6 +98,8 @@ export interface SessionConfig {
   rdp_last_profile?: RdpQuality | null;
   /** Solo con RDP: portapapeles de texto compartido con el servidor (ausente = activado). */
   rdp_clipboard?: boolean;
+  /** Solo con RDP: nombre de una sesión SSH guardada que sirve de bastión (ausente o null = directo). */
+  rdp_via?: string | null;
   /** Keepalives sin respuesta tras los que se da la conexión por perdida (ausente = 3). */
   keepalive_max?: number;
   /** Intentos de reconexión automática de SSH (ausente o 0 = desactivada). */

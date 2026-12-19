@@ -119,6 +119,8 @@
   const isSerial = $derived(draft.protocol === "serial");
   const isLocal = $derived(draft.protocol === "local-shell");
   const isRdp = $derived(draft.protocol === "rdp");
+  // Bastiones posibles para RDP: las sesiones SSH guardadas.
+  const sshHosts = $derived(app.hosts.filter((h) => h.protocol === "ssh"));
   const isNet = $derived(!isSerial && !isLocal);
   // Cambiar a/desde RDP lleva el puerto por defecto (22 <-> 3389) solo si no se había tocado.
   function onProtocol() {
@@ -276,6 +278,15 @@
             </select>
           </label>
           <label class="check"><input type="checkbox" bind:checked={draft.rdp_clipboard} /> Compartir el portapapeles de texto con el servidor</label>
+          <label>Llegar por (bastión SSH)
+            <select bind:value={draft.rdp_via}>
+              <option value={null}>Directo (sin bastión)</option>
+              {#if draft.rdp_via && !sshHosts.some((h) => h.name === draft.rdp_via)}
+                <option value={draft.rdp_via}>{draft.rdp_via} (no encontrada)</option>
+              {/if}
+              {#each sshHosts as h (h.name)}<option value={h.name}>{h.name}</option>{/each}
+            </select>
+          </label>
           <p class="hint">Conexión con NLA (CredSSP) obligatoria. La contraseña no se guarda en el fichero: se pide al conectar (y se puede recordar en el llavero). El certificado del servidor se confirma por huella la primera vez. La calidad de color y los efectos se negocian al conectar; el resto se ajusta en vivo.</p>
         {/if}
 

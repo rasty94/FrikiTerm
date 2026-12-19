@@ -85,7 +85,7 @@ pub async fn rdp_close(state: State<'_, AppState>, id: RdpId) -> Result<(), CmdE
 mod real {
     use std::path::Path;
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use friki_core::config::{self, Protocol, RdpQuality, SessionConfig};
     use friki_core::paths;
@@ -273,6 +273,19 @@ mod real {
         let desk = DeskAsker::new(state.clone());
         let user = cfg.user.clone().unwrap_or_default();
         let last_level: Arc<Mutex<Option<RdpQuality>>> = Arc::default();
+        // Con `rdp_via` la sesión SSH del bastión se abre una vez y vive mientras dure el escritorio
+        // (no por cada intento de contraseña).
+        let bastion = match cfg.rdp_via.as_deref() {
+            Some(via) => match open_bastion(&state, &dir, via).await {
+                Ok(conn) => Some(conn),
+                Err(error) => {
+                    state.rdps.remove(id);
+                    let _ = events.send(RdpEvent::Failed { error });
+                    return;
+                }
+            },
+            None => None,
+        };
         let mut attempts = 0;
         let outcome = loop {
             attempts += 1;
@@ -308,64 +321,81 @@ mod real {
                 desk.clone(),
                 last_level.clone(),
             );
-            let r = friki_rdp::run(
-                params,
-                RdpAsker(desk.clone()),
-                &mut rx,
-                move |ev| match ev {
-                    Event::Connected {
-                        width,
-                        height,
-                        negotiated,
-                    } => {
-                        // Autenticó: ahora sí se guarda la contraseña si el usuario lo pidió.
-                        desk_c.commit();
-                        events_tx
-                            .send(RdpEvent::Connected {
-                                width,
-                                height,
-                                negotiated: negotiated.label().into(),
-                                clipboard,
-                            })
-                            .is_ok()
-                    }
-                    Event::Frame(batch) => frames.send(InvokeResponseBody::Raw(batch)).is_ok(),
-                    // Por el canal de lotes, para que no se desordene con los fotogramas.
-                    Event::Resized { width, height } => frames
-                        .send(InvokeResponseBody::Raw(friki_rdp::rects::encode_resize(
-                            width, height,
-                        )))
-                        .is_ok(),
-                    Event::DynamicResize(dynamic) => {
-                        events_tx.send(RdpEvent::Display { dynamic }).is_ok()
-                    }
-                    Event::ClipboardText(text) => {
-                        events_tx.send(RdpEvent::Clipboard { text }).is_ok()
-                    }
-                    Event::Stats(s) => events_tx
-                        .send(RdpEvent::Stats {
-                            negotiated: s.negotiated.into(),
-                            level: s.level.into(),
-                            auto: s.auto,
-                            fps: s.fps,
-                            rtt_ms: s.rtt_ms,
-                            kbps: s.kbps,
+            let asker = RdpAsker(desk.clone());
+            let emit = move |ev: Event| match ev {
+                Event::Connected {
+                    width,
+                    height,
+                    negotiated,
+                } => {
+                    // Autenticó: ahora sí se guarda la contraseña si el usuario lo pidió.
+                    desk_c.commit();
+                    events_tx
+                        .send(RdpEvent::Connected {
+                            width,
+                            height,
+                            negotiated: negotiated.label().into(),
+                            clipboard,
                         })
-                        .is_ok(),
-                    Event::Pointer(p) => events_tx.send(pointer_event(p)).is_ok(),
-                    Event::Ended { level } => {
-                        *last.lock().unwrap_or_else(|e| e.into_inner()) = Some(level.as_quality());
-                        true
+                        .is_ok()
+                }
+                Event::Frame(batch) => frames.send(InvokeResponseBody::Raw(batch)).is_ok(),
+                // Por el canal de lotes, para que no se desordene con los fotogramas.
+                Event::Resized { width, height } => frames
+                    .send(InvokeResponseBody::Raw(friki_rdp::rects::encode_resize(
+                        width, height,
+                    )))
+                    .is_ok(),
+                Event::DynamicResize(dynamic) => {
+                    events_tx.send(RdpEvent::Display { dynamic }).is_ok()
+                }
+                Event::ClipboardText(text) => events_tx.send(RdpEvent::Clipboard { text }).is_ok(),
+                Event::Stats(s) => events_tx
+                    .send(RdpEvent::Stats {
+                        negotiated: s.negotiated.into(),
+                        level: s.level.into(),
+                        auto: s.auto,
+                        fps: s.fps,
+                        rtt_ms: s.rtt_ms,
+                        kbps: s.kbps,
+                    })
+                    .is_ok(),
+                Event::Pointer(p) => events_tx.send(pointer_event(p)).is_ok(),
+                Event::Ended { level } => {
+                    *last.lock().unwrap_or_else(|e| e.into_inner()) = Some(level.as_quality());
+                    true
+                }
+            };
+            let r = match &bastion {
+                None => friki_rdp::run(params, asker, &mut rx, emit).await,
+                Some(conn) => {
+                    let t0 = Instant::now();
+                    let timeout = Duration::from_secs(cfg.connect_timeout_secs.max(1));
+                    match tokio::time::timeout(timeout, conn.open_tcpip(&cfg.host, cfg.port)).await
+                    {
+                        Ok(Ok(stream)) => {
+                            // El certificado se guarda con el host RDP real (no con la dirección local).
+                            let local = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
+                            let rtt = t0.elapsed();
+                            friki_rdp::run_over(stream, local, rtt, params, asker, &mut rx, emit)
+                                .await
+                        }
+                        Ok(Err(e)) => Err(RdpError::Connect(e.to_string())),
+                        Err(_) => Err(RdpError::Connect(
+                            "tiempo de espera agotado en el bastión".into(),
+                        )),
                     }
-                },
-            )
-            .await;
+                }
+            };
             match r {
                 Err(RdpError::Auth(_)) if attempts < MAX_ATTEMPTS => continue,
                 other => break other,
             }
         };
         state.rdps.remove(id);
+        if let Some(conn) = bastion {
+            let _ = conn.close().await;
+        }
         // En `auto` se recuerda el último perfil para negociar con él la próxima vez.
         if cfg.rdp_quality == RdpQuality::Auto
             && !cfg.name.is_empty()
@@ -380,6 +410,26 @@ mod real {
             },
             Err(e) => failed(e),
         });
+    }
+
+    /// Abre la sesión SSH del bastión `via` (una sesión guardada) con la misma verificación de clave y
+    /// autenticación que cualquier conexión SSH. Su contraseña se recuerda solo si autentica.
+    async fn open_bastion(
+        state: &AppState,
+        dir: &Path,
+        via: &str,
+    ) -> Result<friki_ssh::Connection, CmdError> {
+        let cfg = find_in(dir, via)?;
+        if cfg.protocol != Protocol::Ssh {
+            return Err(CmdError::invalid(
+                "el bastión de RDP debe ser una sesión SSH",
+            ));
+        }
+        let asker = DeskAsker::new(state.clone());
+        let conn =
+            friki_session::connect_ssh(asker.clone(), &cfg, paths::known_hosts_file()).await?;
+        asker.commit();
+        Ok(conn)
     }
 
     /// Guarda `rdp_last_profile` releyendo el host, para no pisar lo que el usuario haya editado.

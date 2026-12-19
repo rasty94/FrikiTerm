@@ -1869,6 +1869,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "friki-core",
+ "friki-ssh",
  "ironrdp",
  "ironrdp-server",
  "ironrdp-tls",

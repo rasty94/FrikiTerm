@@ -3,6 +3,7 @@
 
 use std::future::Future;
 use std::io::Write as _;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -28,6 +29,7 @@ use ironrdp::pdu::rdp::client_info::{CompressionType, PerformanceFlags, Timezone
 use ironrdp::session::image::DecodedImage;
 use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
 use ironrdp_tokio::{FramedWrite as _, NetworkClient, TokioFramed};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
@@ -378,7 +380,7 @@ fn connect_error(e: connector::ConnectorError) -> Error {
     }
 }
 
-type Stream = ironrdp_tls::TlsStream<TcpStream>;
+type Stream<S> = ironrdp_tls::TlsStream<S>;
 /// Portapapeles activo: lo que manda el backend y el texto local que ofrece.
 type Clip = (mpsc::UnboundedReceiver<FromBackend>, LocalText);
 
@@ -392,24 +394,12 @@ pub fn init_crypto() {
     });
 }
 
-/// Conecta, comprueba el certificado y autentica por NLA. Devuelve también la latencia de la
-/// conexión TCP (primera medida de RTT).
-async fn connect<A: CertAsker>(
-    p: &Params,
-    asker: &A,
-    profile: Profile,
-) -> Result<
-    (
-        ConnectionResult,
-        TokioFramed<Stream>,
-        Duration,
-        Option<Clip>,
-    ),
-    Error,
-> {
-    init_crypto();
-    let config = connector_config(p, profile)?;
-    let t0 = Instant::now();
+/// Flujo sobre el que va RDP: un socket TCP o un canal de un bastión SSH.
+pub trait Transport: AsyncRead + AsyncWrite + Unpin + Send + Sync + 'static {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send + Sync + 'static> Transport for T {}
+
+/// Abre el TCP hacia `p.host:p.port` con el plazo de conexión y sin retardo de Nagle.
+async fn dial(p: &Params) -> Result<TcpStream, Error> {
     let tcp = tokio::time::timeout(
         p.connect_timeout,
         TcpStream::connect((p.host.as_str(), p.port)),
@@ -417,11 +407,22 @@ async fn connect<A: CertAsker>(
     .await
     .map_err(|_| Error::Connect("tiempo de espera agotado".into()))?
     .map_err(|e| Error::Connect(e.to_string()))?;
-    let rtt = t0.elapsed();
     tcp.set_nodelay(true).ok();
-    let client_addr = tcp
-        .local_addr()
-        .map_err(|e| Error::Connect(e.to_string()))?;
+    Ok(tcp)
+}
+
+/// Conecta sobre `tcp` (ya abierto hacia el destino), comprueba el certificado y autentica por
+/// NLA. `p.host` y `p.port` son el destino real aunque el flujo sea un túnel: la huella y el SNI
+/// van con él.
+async fn connect<A: CertAsker, S: Transport>(
+    tcp: S,
+    client_addr: SocketAddr,
+    p: &Params,
+    asker: &A,
+    profile: Profile,
+) -> Result<(ConnectionResult, TokioFramed<Stream<S>>, Option<Clip>), Error> {
+    init_crypto();
+    let config = connector_config(p, profile)?;
     let mut framed = TokioFramed::new(tcp);
     let mut connector = ClientConnector::new(config, client_addr);
     // Canal dinámico de Display Control (cambiar la resolución sin reconectar).
@@ -484,7 +485,7 @@ async fn connect<A: CertAsker>(
     .map_err(|_| {
         Error::Unsupported("el servidor pidió una redirección de sesión (no soportada)".into())
     })?;
-    Ok((outcome, framed, rtt, clip))
+    Ok((outcome, framed, clip))
 }
 
 async fn check_cert<A: CertAsker>(p: &Params, asker: &A, der: &[u8]) -> Result<(), Error> {
@@ -596,10 +597,10 @@ fn clip_frame(
 
 /// Deactivation-Reactivation Sequence (MS-RDPBCGR 1.3.1.3): el servidor renegocia capacidades y
 /// pantalla con la sesión en marcha. Devuelve el tamaño nuevo del escritorio.
-async fn reactivate(
+async fn reactivate<S: Transport>(
     stage: &mut ActiveStage,
     factory: &ConnectionActivationFactory,
-    framed: &mut TokioFramed<Stream>,
+    framed: &mut TokioFramed<Stream<S>>,
 ) -> Result<(u16, u16), Error> {
     let mut seq = factory.create();
     let mut buf = WriteBuf::new();
@@ -662,13 +663,35 @@ pub async fn run<A: CertAsker>(
     p: Params,
     asker: A,
     input: &mut mpsc::UnboundedReceiver<Input>,
+    emit: impl FnMut(Event) -> bool + Send,
+) -> Result<End, Error> {
+    let t0 = Instant::now();
+    let tcp = dial(&p).await?;
+    let rtt = t0.elapsed();
+    let client_addr = tcp
+        .local_addr()
+        .map_err(|e| Error::Connect(e.to_string()))?;
+    run_over(tcp, client_addr, rtt, p, asker, input, emit).await
+}
+
+/// Como `run`, pero sobre un flujo ya abierto hacia el escritorio (p. ej. un canal `direct-tcpip`
+/// de un bastión SSH). `p.host` y `p.port` siguen siendo el destino real: la huella del
+/// certificado se guarda con ese nombre. `client_addr` va a la PDU de información del cliente y
+/// `connect_rtt` es la latencia de abrir el flujo (solo afina el perfil `auto`).
+pub async fn run_over<A: CertAsker, S: Transport>(
+    tcp: S,
+    client_addr: SocketAddr,
+    connect_rtt: Duration,
+    p: Params,
+    asker: A,
+    input: &mut mpsc::UnboundedReceiver<Input>,
     mut emit: impl FnMut(Event) -> bool + Send,
 ) -> Result<End, Error> {
     // El perfil de la medida inicial necesita la latencia, que sale de conectar: se conecta primero
     // con el perfil que dé lo recordado o, sin eso, el intermedio; la medida solo afina el nivel
     // en caliente. Un perfil fijo o recordado se negocia tal cual.
     let profile = initial_profile(p.quality, p.last_profile, None);
-    let (conn, mut framed, connect_rtt, clip) = connect(&p, &asker, profile).await?;
+    let (conn, mut framed, clip) = connect(tcp, client_addr, &p, &asker, profile).await?;
     let factory = conn.activation_factory.clone();
     let (mut clip_rx, clip_local) = match clip {
         Some((rx, local)) => (Some(rx), Some(local)),
