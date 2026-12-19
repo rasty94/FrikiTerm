@@ -1594,10 +1594,14 @@ impl<'a> App<'a> {
             shared.set_screen(&e.screen());
         }
         let req_tx = ui.clone();
-        let host = Arc::new(PaneHost::new(
-            shared.clone(),
-            Arc::new(move |r| req_tx.send(Msg::Script(id, r)).is_ok()),
-        ));
+        let sessions = load_sessions(&self.paths.sessions_dir).unwrap_or_default();
+        let host = Arc::new(
+            PaneHost::new(
+                shared.clone(),
+                Arc::new(move |r| req_tx.send(Msg::Script(id, r)).is_ok()),
+            )
+            .with_sessions(&sessions),
+        );
         let cancel = CancelToken::new();
         let token = cancel.clone();
         let task = tokio::spawn(async move {
@@ -2037,6 +2041,7 @@ fn script_perms(path: &Path, dir: &Path) -> Permissions {
         read: vec![],
         write: vec![],
         connect: trusted,
+        config: trusted,
     }
 }
 

@@ -1,6 +1,9 @@
 //! Scripting con Rhai (TODO.md §7). La API imita la de SecureCRT en lo esencial:
 //! `crt.Screen.Send`, `WaitForString(s)`, `ReadString`, `Get`, `crt.Session.Connect`, …
 //! con timeouts obligatorios y sandbox: sin disco ni red salvo permiso explícito.
+//! Objetos mínimos: `crt.Application.Version` (solo lectura), `crt.GetScriptTab()`
+//! (`Screen`, `Session`, `Caption`), `crt.FileTransfer` (alias de `crt.FileSystem`) y
+//! `crt.OpenSessionConfiguration(nombre).GetOption(campo)` (solo lectura, con permiso `config`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -37,6 +40,26 @@ pub trait ScriptHost: Send + Sync {
     fn connected(&self) -> bool;
     /// Mensaje para el usuario (barra de estado o diálogo).
     fn message(&self, text: &str);
+    /// Datos de una sesión guardada por nombre. Por defecto, ninguna.
+    fn session_info(&self, _name: &str) -> Option<SessionInfo> {
+        None
+    }
+    /// Título de la pestaña del script (`Tab.Caption`). Por defecto, vacío.
+    fn caption(&self) -> String {
+        String::new()
+    }
+}
+
+/// Lo único de una sesión guardada que ve el script. No hay campos para contraseñas,
+/// claves ni certificados: el host no puede filtrar lo que el tipo no tiene.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionInfo {
+    pub hostname: String,
+    pub port: u16,
+    /// Vacío si la sesión no tiene usuario.
+    pub username: String,
+    /// Nombre del protocolo en kebab-case (`ssh`, `telnet`…).
+    pub protocol: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -47,6 +70,8 @@ pub struct Permissions {
     pub write: Vec<PathBuf>,
     /// Puede abrir o cerrar conexiones.
     pub connect: bool,
+    /// Puede leer las opciones de las sesiones guardadas (nunca secretos).
+    pub config: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +138,7 @@ struct Ctx {
     start: Instant,
     args: Vec<String>,
     cancel: CancelToken,
+    config: bool,
 }
 
 type Cx = Arc<Ctx>;
@@ -127,6 +153,12 @@ struct Session(Cx);
 struct Dialog(Cx);
 #[derive(Clone)]
 struct Fs(Cx);
+#[derive(Clone)]
+struct App;
+#[derive(Clone)]
+struct Tab(Cx);
+#[derive(Clone)]
+struct SessionConfiguration(SessionInfo);
 
 fn secs(d: &Dynamic) -> R<f64> {
     d.as_float()
@@ -201,6 +233,14 @@ impl Ctx {
             Ok(())
         } else {
             Err(sig(Signal::Denied("conectar/desconectar".into())))
+        }
+    }
+
+    fn need_config(&self) -> R<()> {
+        if self.config {
+            Ok(())
+        } else {
+            Err(sig(Signal::Denied("lectura de configuración".into())))
         }
     }
 
@@ -312,12 +352,48 @@ fn register(engine: &mut Engine) {
         .register_type_with_name::<Screen>("Screen")
         .register_type_with_name::<Session>("Session")
         .register_type_with_name::<Dialog>("Dialog")
-        .register_type_with_name::<Fs>("FileSystem");
+        .register_type_with_name::<Fs>("FileSystem")
+        .register_type_with_name::<App>("Application")
+        .register_type_with_name::<Tab>("Tab")
+        .register_type_with_name::<SessionConfiguration>("SessionConfiguration");
     engine
         .register_get("Screen", |c: &mut Crt| Screen(c.0.clone()))
         .register_get("Session", |c: &mut Crt| Session(c.0.clone()))
         .register_get("Dialog", |c: &mut Crt| Dialog(c.0.clone()))
         .register_get("FileSystem", |c: &mut Crt| Fs(c.0.clone()))
+        // Alias: en esta API el acceso a ficheros es el mismo, con los mismos permisos.
+        .register_get("FileTransfer", |c: &mut Crt| Fs(c.0.clone()))
+        .register_get("Application", |_: &mut Crt| App)
+        .register_get("Version", |_: &mut App| {
+            env!("CARGO_PKG_VERSION").to_string()
+        })
+        .register_fn("GetScriptTab", |c: &mut Crt| Tab(c.0.clone()))
+        .register_get("Screen", |t: &mut Tab| Screen(t.0.clone()))
+        .register_get("Session", |t: &mut Tab| Session(t.0.clone()))
+        .register_get("Caption", |t: &mut Tab| t.0.host.caption())
+        .register_fn(
+            "OpenSessionConfiguration",
+            |c: &mut Crt, name: &str| -> R<SessionConfiguration> {
+                c.0.need_config()?;
+                c.0.host
+                    .session_info(name)
+                    .map(SessionConfiguration)
+                    .ok_or_else(|| rt(format!("sesión no encontrada: {name}")))
+            },
+        )
+        .register_fn(
+            "GetOption",
+            |c: &mut SessionConfiguration, name: &str| -> R<Dynamic> {
+                let i = &c.0;
+                match name {
+                    "Hostname" => Ok(Dynamic::from(i.hostname.clone())),
+                    "Port" => Ok(Dynamic::from(i64::from(i.port))),
+                    "Username" => Ok(Dynamic::from(i.username.clone())),
+                    "Protocol" => Ok(Dynamic::from(i.protocol.clone())),
+                    _ => Err(rt(format!("opción no disponible: {name}"))),
+                }
+            },
+        )
         .register_get("Arguments", |c: &mut Crt| -> rhai::Array {
             c.0.args.iter().map(|a| Dynamic::from(a.clone())).collect()
         })
@@ -503,6 +579,7 @@ fn run_blocking(
         read: canon(&perms.read),
         write: canon(&perms.write),
         connect: perms.connect,
+        config: perms.config,
         limits,
         start,
         args,

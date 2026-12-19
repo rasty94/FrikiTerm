@@ -10,8 +10,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use friki_core::config::{Protocol, SessionConfig};
 use friki_core::transport::StreamWriter;
-use friki_script::ScriptHost;
+use friki_script::{ScriptHost, SessionInfo};
 use friki_term::Screen;
 use tokio::sync::{Notify, oneshot};
 use tokio::time::Instant;
@@ -124,11 +125,34 @@ fn find(buf: &[u8], needles: &[String]) -> Option<(usize, usize, usize)> {
 pub struct PaneHost {
     shared: Arc<Shared>,
     req: Arc<dyn Fn(HostReq) -> bool + Send + Sync>,
+    /// Sesiones guardadas, por nombre, reducidas a lo que ve el script (sin secretos).
+    sessions: Vec<(String, SessionInfo)>,
 }
 
 impl PaneHost {
     pub fn new(shared: Arc<Shared>, req: Arc<dyn Fn(HostReq) -> bool + Send + Sync>) -> Self {
-        Self { shared, req }
+        Self {
+            shared,
+            req,
+            sessions: Vec::new(),
+        }
+    }
+
+    /// Copia solo host, puerto, usuario y protocolo: contraseñas y claves no salen de aquí.
+    pub fn with_sessions(mut self, sessions: &[SessionConfig]) -> Self {
+        self.sessions = sessions
+            .iter()
+            .map(|s| {
+                let info = SessionInfo {
+                    hostname: s.host.clone(),
+                    port: s.port,
+                    username: s.user.clone().unwrap_or_default(),
+                    protocol: protocol_name(s.protocol).into(),
+                };
+                (s.name.clone(), info)
+            })
+            .collect();
+        self
     }
 
     /// Espera una coincidencia y devuelve (índice, texto anterior a ella).
@@ -220,6 +244,27 @@ impl ScriptHost for PaneHost {
 
     fn message(&self, text: &str) {
         let _ = (self.req)(HostReq::Message(text.to_string()));
+    }
+
+    fn session_info(&self, name: &str) -> Option<SessionInfo> {
+        self.sessions
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, info)| info.clone())
+    }
+}
+
+/// Nombre kebab-case del protocolo, el mismo que usa el TOML de sesiones.
+fn protocol_name(p: Protocol) -> &'static str {
+    match p {
+        Protocol::Ssh => "ssh",
+        Protocol::Telnet => "telnet",
+        Protocol::TelnetTls => "telnet-tls",
+        Protocol::Raw => "raw",
+        Protocol::Tn3270 => "tn3270",
+        Protocol::Serial => "serial",
+        Protocol::LocalShell => "local-shell",
+        Protocol::Rdp => "rdp",
     }
 }
 
