@@ -520,7 +520,7 @@ pub struct AppConfig {
     pub prefix: KeyChord,
     /// Acción → tecla tras el prefijo. Acciones: `quit`, `help`, `new-tab`, `close-pane`,
     /// `next-tab`, `prev-tab`, `split-horizontal`, `split-vertical`, `focus-next`,
-    /// `focus-prev`, `scroll-up`, `scroll-down`, `search`, `copy-mode`, `sessions`, `rename-tab`, `zmodem-send`, `kermit-send`, `kermit-recv`, `run-script`.
+    /// `focus-prev`, `scroll-up`, `scroll-down`, `search`, `copy-mode`, `sessions`, `rename-tab`, `zmodem-send`, `kermit-send`, `kermit-recv`, `run-script`, `language`.
     pub bindings: std::collections::BTreeMap<String, KeyChord>,
     /// Perfil de los destinos ad hoc (`user@host`), que no tienen fichero de sesión.
     pub default_terminal: TerminalProfile,
@@ -554,6 +554,7 @@ impl Default for AppConfig {
                 b("kermit-send", "y"),
                 b("kermit-recv", "shift+y"),
                 b("run-script", "r"),
+                b("language", "l"),
             ]
             .into_iter()
             .collect(),
@@ -561,6 +562,38 @@ impl Default for AppConfig {
             language: "auto".into(),
         }
     }
+}
+
+/// Fija `language` en `path` tocando solo esa línea: el resto del fichero (comentarios,
+/// otras opciones) queda tal cual. Si no existe la clave, se añade antes de la primera tabla.
+pub fn set_language_pref(path: &Path, lang: &str) -> Result<()> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.into()),
+    };
+    let new = format!("language = \"{lang}\"");
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let top = lines
+        .iter()
+        .position(|l| l.trim_start().starts_with('['))
+        .unwrap_or(lines.len());
+    let found = lines[..top].iter().position(|l| {
+        l.trim_start()
+            .strip_prefix("language")
+            .is_some_and(|r| r.trim_start().starts_with('='))
+    });
+    match found {
+        Some(i) => lines[i] = new,
+        None => lines.insert(top, new),
+    }
+    let tmp = path.with_extension("toml.tmp");
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    std::fs::write(&tmp, lines.join("\n") + "\n")?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
 }
 
 /// Lee `path`; inexistente = `AppConfig::default()`. Las acciones que falten en `bindings`
@@ -1823,6 +1856,30 @@ Host late
         assert_eq!(got.default_terminal.theme, "default");
         // Ficheros antiguos sin `language`: automático.
         assert_eq!(got.language, "auto");
+    }
+
+    #[test]
+    fn set_language_pref_conserva_el_resto() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("config.toml");
+        std::fs::write(
+            &p,
+            "# mi config\nprefix = \"ctrl+b\"\nlanguage = \"es\"\n\n[bindings]\nquit = \"w\"\n",
+        )
+        .unwrap();
+        set_language_pref(&p, "en").unwrap();
+        let txt = std::fs::read_to_string(&p).unwrap();
+        assert!(txt.starts_with("# mi config\n"));
+        let c = load_app_config(&p).unwrap();
+        assert_eq!((c.language.as_str(), c.prefix.as_str()), ("en", "ctrl+b"));
+        assert_eq!(c.bindings["quit"], "w");
+        // Sin clave: se añade antes de la primera tabla; sin fichero: se crea.
+        std::fs::write(&p, "[bindings]\nquit = \"w\"\n").unwrap();
+        set_language_pref(&p, "auto").unwrap();
+        assert_eq!(load_app_config(&p).unwrap().bindings["quit"], "w");
+        let q = d.path().join("nuevo.toml");
+        set_language_pref(&q, "es").unwrap();
+        assert_eq!(load_app_config(&q).unwrap().language, "es");
     }
 
     #[test]

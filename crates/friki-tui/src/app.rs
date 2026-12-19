@@ -12,7 +12,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crossterm::event::{
-    Event, KeyEvent, KeyModifiers, MouseButton as CtButton, MouseEvent, MouseEventKind,
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton as CtButton, MouseEvent,
+    MouseEventKind,
 };
 use friki_core::config::{
     AppConfig, Protocol, SessionConfig, load_app_config, load_sessions, resolve_target,
@@ -434,9 +435,27 @@ enum Mode {
     Split(Dir),
 }
 
+/// Opciones del selector de idioma: código de `language` en `config.toml` y clave del texto.
+const LANGS: [(&str, &str); 3] = [("auto", "lang.auto"), ("es", "Español"), ("en", "English")];
+
+/// `config.toml` junto a las sesiones (`app_config_file()` con las rutas por defecto).
+fn config_path(paths: &Paths) -> std::path::PathBuf {
+    paths
+        .sessions_dir
+        .parent()
+        .map_or_else(friki_core::paths::app_config_file, |d| {
+            d.join("config.toml")
+        })
+}
+
 enum Overlay {
     Help,
-    Picker { picker: Picker, mode: Mode },
+    /// Selector de idioma (índice de `LANGS`).
+    Language(usize),
+    Picker {
+        picker: Picker,
+        mode: Mode,
+    },
     Rename(Dialog),
 }
 
@@ -514,12 +533,7 @@ impl<'a> App<'a> {
         exit_with_last: bool,
         host_out: Box<dyn Write + Send>,
     ) -> Self {
-        let cfg_path = paths
-            .sessions_dir
-            .parent()
-            .map_or_else(friki_core::paths::app_config_file, |d| {
-                d.join("config.toml")
-            });
+        let cfg_path = config_path(paths);
         let mut config_warnings = vec![];
         let cfg = load_app_config(&cfg_path).unwrap_or_else(|e| {
             config_warnings.push(t!(
@@ -1198,6 +1212,18 @@ impl<'a> App<'a> {
         }
     }
 
+    /// Aplica el idioma en caliente y lo guarda en `config.toml` sin tocar lo demás.
+    fn set_language(&mut self, code: &str) {
+        friki_i18n::init(Some(code));
+        if let Err(e) = friki_core::config::set_language_pref(&config_path(self.paths), code) {
+            self.notice = Some(t!(
+                CATALOG,
+                "lang.save_error",
+                error = clean(&e.to_string())
+            ));
+        }
+    }
+
     async fn overlay_key(&mut self, k: KeyEvent) {
         match self.overlay.take() {
             Some(Overlay::Picker { mut picker, mode }) => match picker.handle_key(&k) {
@@ -1218,6 +1244,15 @@ impl<'a> App<'a> {
                     }
                 }
                 Some(_) => {}
+            },
+            Some(Overlay::Language(i)) => match k.code {
+                KeyCode::Esc => {}
+                KeyCode::Up => self.overlay = Some(Overlay::Language(i.saturating_sub(1))),
+                KeyCode::Down => {
+                    self.overlay = Some(Overlay::Language((i + 1).min(LANGS.len() - 1)))
+                }
+                KeyCode::Enter if k.kind != KeyEventKind::Release => self.set_language(LANGS[i].0),
+                _ => self.overlay = Some(Overlay::Language(i)),
             },
             Some(Overlay::Help) | None => {} // cualquier tecla cierra la ayuda
         }
@@ -1241,7 +1276,7 @@ impl<'a> App<'a> {
         match self.overlay.as_mut() {
             Some(Overlay::Picker { picker, .. }) => picker.paste(&text),
             Some(Overlay::Rename(d)) => d.paste(&text),
-            Some(Overlay::Help) => {}
+            Some(Overlay::Help | Overlay::Language(_)) => {}
             None => {
                 let Some(p) = self.panes.get_mut(&id) else {
                     return;
@@ -1325,6 +1360,11 @@ impl<'a> App<'a> {
         match a {
             Action::Quit => self.done = Some(Ok(0)),
             Action::Help => self.overlay = Some(Overlay::Help),
+            Action::Language => {
+                let cur = friki_i18n::lang().code();
+                let i = LANGS.iter().position(|(c, _)| *c == cur).unwrap_or(0);
+                self.overlay = Some(Overlay::Language(i));
+            }
             Action::NewTab | Action::Sessions => self.open_picker(Mode::Tab),
             Action::SplitHorizontal if has_tabs => self.open_picker(Mode::Split(Dir::Horizontal)),
             Action::SplitVertical if has_tabs => self.open_picker(Mode::Split(Dir::Vertical)),
@@ -1895,6 +1935,23 @@ impl<'a> App<'a> {
                     );
                 }
                 Some(Overlay::Rename(d)) => draw_dialog(f, d),
+                Some(Overlay::Language(i)) => {
+                    let mut v: Vec<String> = LANGS
+                        .iter()
+                        .enumerate()
+                        .map(|(n, (_, name))| {
+                            let name = if *name == "lang.auto" {
+                                t!(CATALOG, "lang.auto")
+                            } else {
+                                name.to_string()
+                            };
+                            format!("{} {name}", if n == *i { ">" } else { " " })
+                        })
+                        .collect();
+                    v.push(String::new());
+                    v.push(t!(CATALOG, "lang.hint"));
+                    popup(f, &t!(CATALOG, "lang.title"), lines(v), false);
+                }
                 None => {}
             }
         }
@@ -2805,6 +2862,44 @@ mod tests {
         assert!(n.contains("parcial") && n.contains(&partial), "{n}");
         assert!(f.pane().zm_quiet.is_some());
         assert_eq!(f.rec.bytes(), [0x18; 5]);
+    }
+
+    #[tokio::test]
+    async fn language_selector_saves_the_choice_without_touching_other_options() {
+        let mut f = fixture("lang");
+        let cfg = f
+            .app
+            .paths
+            .sessions_dir
+            .parent()
+            .unwrap()
+            .join("config.toml");
+        std::fs::write(
+            &cfg,
+            "# mío\nprefix = \"ctrl+b\"\n\n[bindings]\nquit = \"w\"\n",
+        )
+        .unwrap();
+        f.app.action(Action::Language).await;
+        assert!(matches!(f.app.overlay, Some(Overlay::Language(_))));
+        let key = |c| KeyEvent::new(c, KeyModifiers::NONE);
+        f.app.overlay = Some(Overlay::Language(0));
+        f.app.overlay_key(key(KeyCode::Down)).await;
+        assert!(matches!(f.app.overlay, Some(Overlay::Language(1))));
+        f.app.overlay_key(key(KeyCode::Enter)).await; // Español: el idioma de las demás pruebas
+        assert!(f.app.overlay.is_none());
+        let txt = std::fs::read_to_string(&cfg).unwrap();
+        assert!(
+            txt.starts_with("# mío\n") && txt.contains("language = \"es\""),
+            "{txt}"
+        );
+        let c = load_app_config(&cfg).unwrap();
+        assert_eq!(
+            (c.prefix.as_str(), c.bindings["quit"].as_str()),
+            ("ctrl+b", "w")
+        );
+        f.app.action(Action::Language).await;
+        f.app.overlay_key(key(KeyCode::Esc)).await;
+        assert!(f.app.overlay.is_none());
     }
 
     #[tokio::test]

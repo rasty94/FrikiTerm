@@ -30,12 +30,13 @@ pub enum Action {
     KermitSend,
     KermitRecv,
     RunScript,
+    Language,
     Help,
     Quit,
 }
 
 /// (nombre en `AppConfig.bindings`, acción); la descripción está en `keys.actions.<nombre>`.
-const ACTIONS: [(&str, Action); 20] = [
+const ACTIONS: [(&str, Action); 21] = [
     ("new-tab", Action::NewTab),
     ("close-pane", Action::ClosePane),
     ("next-tab", Action::NextTab),
@@ -54,6 +55,7 @@ const ACTIONS: [(&str, Action); 20] = [
     ("kermit-send", Action::KermitSend),
     ("kermit-recv", Action::KermitRecv),
     ("run-script", Action::RunScript),
+    ("language", Action::Language),
     ("help", Action::Help),
     ("quit", Action::Quit),
 ];
