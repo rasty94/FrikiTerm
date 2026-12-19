@@ -79,13 +79,11 @@ test.describe("Android", () => {
     await expect(page.getByRole("button", { name: /^Mostrar/ })).toHaveCount(0);
   });
 
-  test("sin SFTP: ni en la navegación ni en el menú del host", async ({ page }) => {
+  test("SFTP en la navegación y en el menú del host", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: "Llavero" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "SFTP", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: "SFTP", exact: true })).toBeVisible();
     await page.getByText("web-01").first().click({ button: "right" });
-    await expect(page.getByRole("menuitem").first()).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Abrir SFTP" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Abrir SFTP" })).toBeVisible();
   });
 });
 

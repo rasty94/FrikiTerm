@@ -242,8 +242,7 @@
       onclose={() => (menu = null)}
       items={[
         { label: "Conectar", run: () => connect(h) },
-        // shortcut: sin SFTP en Android hasta diseñar su panel local allí.
-        ...(h.protocol === "ssh" && !android ? [{ label: "Abrir SFTP", run: () => openSftp(h) }] : []),
+        ...(h.protocol === "ssh" ? [{ label: "Abrir SFTP", run: () => openSftp(h) }] : []),
         { label: "Duplicar", run: () => void duplicate(h) },
         { label: "Editar", run: () => (editor = { host: h }) },
         { label: "Eliminar", danger: true, run: () => void remove(h) },
