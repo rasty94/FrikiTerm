@@ -255,6 +255,7 @@
     <HostForm
       host={editor.host}
       {folders}
+      sesiones={app.hosts}
       onclose={() => (editor = null)}
       onsaved={async () => {
         editor = null;

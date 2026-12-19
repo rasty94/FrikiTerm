@@ -23,12 +23,15 @@
   let {
     host,
     folders,
+    sesiones,
     onclose,
     onsaved,
     ondelete,
   }: {
     host: SessionConfig | null;
     folders: string[];
+    /** Todas las sesiones guardadas: de ellas se elige la plantilla (menos esta). */
+    sesiones: SessionConfig[];
     onclose: () => void;
     onsaved: () => void;
     ondelete?: (h: SessionConfig) => void;
@@ -155,6 +158,8 @@
       tls_revocation: isTelnetTls
         ? { mode: revMode, crl_files: parseIdentityText(crlText) }
         : { mode: "off", crl_files: [] },
+      template: d.template || null,
+      is_template: !!d.is_template,
     };
     return isSsh ? withOtpLink(base, otpEntry, otpPrompt) : withOtpLink(base, "", "");
   });
@@ -324,6 +329,14 @@
         <datalist id="hf-folders">
           {#each folders as f (f)}<option value={f}></option>{/each}
         </datalist>
+
+        <label>Plantilla
+          <select bind:value={draft.template}>
+            <option value="">Ninguna</option>
+            {#each sesiones.filter((h) => h.name !== originalName) as h (h.name)}<option value={h.name}>{h.name}{h.is_template ? " (plantilla)" : ""}</option>{/each}
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" bind:checked={draft.is_template} /> Es plantilla (solo para listados y selectores)</label>
 
         {#if isSsh}
           <label>ProxyJump <input bind:value={draft.proxy_jump} placeholder="usuario@salto" autocomplete="off" /></label>
