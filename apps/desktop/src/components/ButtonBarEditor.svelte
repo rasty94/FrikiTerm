@@ -4,6 +4,7 @@
   import { reorder } from "../lib/layout";
   import type { ButtonBar, ButtonRef } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   // Copia de trabajo: nada llega a app.buttonBars hasta «Aplicar cambios».
   let draft = $state<ButtonBar[]>(structuredClone($state.snapshot(app.buttonBars)) as ButtonBar[]);
@@ -15,7 +16,7 @@
   const current = $derived(sel === null ? null : (draft[sel] ?? null));
 
   function addBar() {
-    draft.push({ name: `barra-${draft.length + 1}`, buttons: [] });
+    draft.push({ name: t("cmpButtonBarEditor.newName", { n: draft.length + 1 }), buttons: [] });
     sel = draft.length - 1;
     notice = null;
   }
@@ -30,7 +31,7 @@
   function addButton() {
     if (sel === null) return;
     // Sin snippets, el botón nace como texto propio.
-    draft[sel].buttons.push({ label: snippetNames[0] ?? "Botón", snippet: snippetNames[0] ?? "", text: "", newline: true } satisfies ButtonRef);
+    draft[sel].buttons.push({ label: snippetNames[0] ?? t("cmpButtonBarEditor.defaultLabel"), snippet: snippetNames[0] ?? "", text: "", newline: true } satisfies ButtonRef);
     notice = null;
   }
 
@@ -49,7 +50,7 @@
     notice = null;
     try {
       await saveButtonBars($state.snapshot(draft) as ButtonBar[]);
-      notice = "Barras de botones guardadas";
+      notice = t("cmpButtonBarEditor.saved");
     } catch (e) {
       error = errorMessage(e);
     }
@@ -59,12 +60,12 @@
 <div class="panel bbe">
   <header class="head">
     <div class="titles">
-      <h3>Barras de botones</h3>
-      <span class="sub">Grupos de botones bajo el terminal. Cada botón envía un snippet o un texto propio.</span>
+      <h3>{t("cmpButtonBarEditor.title")}</h3>
+      <span class="sub">{t("cmpButtonBarEditor.subtitle")}</span>
     </div>
     <div class="actions">
-      <button onclick={addBar}><Icon name="plus" />Nueva barra</button>
-      <button class="primary" onclick={save}><Icon name="save" />Aplicar cambios</button>
+      <button onclick={addBar}><Icon name="plus" />{t("cmpButtonBarEditor.newBar")}</button>
+      <button class="primary" onclick={save}><Icon name="save" />{t("cmpButtonBarEditor.apply")}</button>
     </div>
   </header>
 
@@ -73,48 +74,48 @@
 
   {#if current && sel !== null}
     <div class="bar-head">
-      <label class="field">Barra
+      <label class="field">{t("cmpButtonBarEditor.bar")}
         <select value={String(sel)} onchange={(e) => (sel = Number(e.currentTarget.value))}>
-          {#each draft as b, i (i)}<option value={String(i)}>{b.name || "(sin nombre)"}</option>{/each}
+          {#each draft as b, i (i)}<option value={String(i)}>{b.name || t("cmpButtonBarEditor.unnamed")}</option>{/each}
         </select>
       </label>
-      <label class="field grow">Nombre <input bind:value={draft[sel].name} /></label>
-      <button class="icon-btn danger-hover" onclick={removeBar} title="Borrar barra" aria-label="Borrar barra"><Icon name="trash" /></button>
+      <label class="field grow">{t("cmpButtonBarEditor.name")} <input bind:value={draft[sel].name} /></label>
+      <button class="icon-btn danger-hover" onclick={removeBar} title={t("cmpButtonBarEditor.deleteBar")} aria-label={t("cmpButtonBarEditor.deleteBar")}><Icon name="trash" /></button>
     </div>
 
     <ul class="buttons">
       {#each draft[sel].buttons as b, i (i)}
         <li class="row">
-          <label class="field">Etiqueta <input bind:value={b.label} /></label>
-          <label class="field">Envía
+          <label class="field">{t("cmpButtonBarEditor.label")} <input bind:value={b.label} /></label>
+          <label class="field">{t("cmpButtonBarEditor.sends")}
             <select bind:value={b.snippet}>
-              <option value="">Texto propio</option>
+              <option value="">{t("cmpButtonBarEditor.ownText")}</option>
               {#each snippetNames as n (n)}<option value={n}>{n}</option>{/each}
-              {#if b.snippet && !snippetNames.includes(b.snippet)}<option value={b.snippet}>{b.snippet} (no existe)</option>{/if}
+              {#if b.snippet && !snippetNames.includes(b.snippet)}<option value={b.snippet}>{b.snippet} {t("cmpButtonBarEditor.missing")}</option>{/if}
             </select>
           </label>
           {#if b.snippet === ""}
-            <label class="field grow">Texto
+            <label class="field grow">{t("cmpButtonBarEditor.text")}
               <input bind:value={b.text} placeholder="ls -la" autocomplete="off" spellcheck="false" aria-describedby="bbe-esc" />
             </label>
           {/if}
           <label class="check"><input type="checkbox" bind:checked={b.newline} /> Enter</label>
           <div class="ctl">
-            <button class="icon-btn" onclick={() => move(i, i - 1)} disabled={i === 0} title="Subir" aria-label="Subir botón"><Icon name="up" /></button>
-            <button class="icon-btn" onclick={() => move(i, i + 1)} disabled={i === draft[sel].buttons.length - 1} title="Bajar" aria-label="Bajar botón"><span class="flip"><Icon name="up" /></span></button>
-            <button class="icon-btn danger-hover" onclick={() => removeButton(i)} title="Quitar botón" aria-label="Quitar botón"><Icon name="trash" /></button>
+            <button class="icon-btn" onclick={() => move(i, i - 1)} disabled={i === 0} title={t("cmpButtonBarEditor.up")} aria-label={t("cmpButtonBarEditor.upButton")}><Icon name="up" /></button>
+            <button class="icon-btn" onclick={() => move(i, i + 1)} disabled={i === draft[sel].buttons.length - 1} title={t("cmpButtonBarEditor.down")} aria-label={t("cmpButtonBarEditor.downButton")}><span class="flip"><Icon name="up" /></span></button>
+            <button class="icon-btn danger-hover" onclick={() => removeButton(i)} title={t("cmpButtonBarEditor.removeButton")} aria-label={t("cmpButtonBarEditor.removeButton")}><Icon name="trash" /></button>
           </div>
         </li>
       {:else}
-        <li class="dim">Sin botones. Añade uno y elige un snippet o escribe su texto.</li>
+        <li class="dim">{t("cmpButtonBarEditor.noButtons")}</li>
       {/each}
     </ul>
-    <p id="bbe-esc" class="dim">En el texto propio: <code>\r</code> Enter, <code>\t</code> tabulador, <code>\e</code> Esc, <code>\x03</code> Ctrl+C (cualquier byte con <code>\xHH</code>), <code>\\</code> barra invertida.</p>
+    <p id="bbe-esc" class="dim">{@html t("cmpButtonBarEditor.escapes")}</p>
     <div>
-      <button onclick={addButton}><Icon name="plus" />Añadir botón</button>
+      <button onclick={addButton}><Icon name="plus" />{t("cmpButtonBarEditor.addButton")}</button>
     </div>
   {:else}
-    <p class="dim">Sin barras todavía. Crea una con «Nueva barra».</p>
+    <p class="dim">{t("cmpButtonBarEditor.noBars", { newBar: t("cmpButtonBarEditor.newBar") })}</p>
   {/if}
 </div>
 

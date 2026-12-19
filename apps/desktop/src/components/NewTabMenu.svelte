@@ -6,6 +6,7 @@
   import { isAndroid } from "../lib/shortcuts";
   import { filterHosts } from "../lib/search";
   import Icon from "./Icon.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { left, top, onclose }: { left: number; top: number; onclose: () => void } = $props();
 
@@ -18,8 +19,8 @@
 
   function connect(text: string) {
     const p = parseQuickSpec(text);
-    if (!p) return toast(isAndroid() ? "Formato: usuario@host:puerto" : "Formato: usuario@host:puerto (o rdp://usuario@host:puerto)", "info");
-    if (p.protocol === "rdp" && isAndroid()) return toast("RDP no está disponible en Android", "info");
+    if (!p) return toast(t(isAndroid() ? "cmpNewTabMenu.formatAndroid" : "cmpNewTabMenu.format"), "info");
+    if (p.protocol === "rdp" && isAndroid()) return toast(t("cmpNewTabMenu.rdpAndroid"), "info");
     openTab({ kind: "quick", spec: defaultSession({ host: p.host, port: p.port, user: p.user, protocol: p.protocol }) }, `${p.user ? `${p.user}@` : ""}${p.host}`);
     rememberQuick(text);
     onclose();
@@ -30,40 +31,40 @@
     // Los hosts pueden no estar cargados si aún no se visitó la vista Hosts.
     hostsList().then((h) => (app.hosts = h)).catch(() => {});
     const away = (e: Event) => {
-      const t = e.target as Element;
-      if (!root?.contains(t) && !t.closest?.("[data-newtab-btn]")) onclose();
+      const el = e.target as Element;
+      if (!root?.contains(el) && !el.closest?.("[data-newtab-btn]")) onclose();
     };
     window.addEventListener("pointerdown", away, true);
     return () => window.removeEventListener("pointerdown", away, true);
   });
 </script>
 
-<div class="menu" role="dialog" aria-label="Nueva pestaña" bind:this={root} style="left:{left}px;top:{top}px" onkeydown={(e) => e.key === "Escape" && onclose()} tabindex="-1">
+<div class="menu" role="dialog" aria-label={t("cmpNewTabMenu.newTab")} bind:this={root} style="left:{left}px;top:{top}px" onkeydown={(e) => e.key === "Escape" && onclose()} tabindex="-1">
   <button class="item" onclick={() => { openTab({ kind: "local" }, "Local"); onclose(); }}>
-    <Icon name="terminal" size={15} />Terminal local
+    <Icon name="terminal" size={15} />{t("cmpNewTabMenu.localTerminal")}
   </button>
 
   <div class="sep"></div>
   <form class="quick" onsubmit={(e) => { e.preventDefault(); connect(spec); }}>
     <span class="zap"><Icon name="zap" size={14} /></span>
-    <input bind:value={spec} bind:this={quickInput} placeholder="usuario@host:22" aria-label="Conexión rápida (usuario@host:puerto)" title={isAndroid() ? undefined : "SSH por defecto; con rdp:// abre Escritorio remoto (3389)"} />
-    <button class="primary sm">Conectar</button>
+    <input bind:value={spec} bind:this={quickInput} placeholder="usuario@host:22" aria-label={t("cmpNewTabMenu.quickLabel")} title={isAndroid() ? undefined : t("cmpNewTabMenu.quickTitle")} />
+    <button class="primary sm">{t("cmpNewTabMenu.connect")}</button>
   </form>
   {#if history.length}
-    <div class="hist" aria-label="Conexiones rápidas recientes">
-      {#each history as h (h)}<button class="chip" onclick={() => connect(h)} title="Conectar a {h}">{h}</button>{/each}
+    <div class="hist" aria-label={t("cmpNewTabMenu.recent")}>
+      {#each history as h (h)}<button class="chip" onclick={() => connect(h)} title={t("cmpHost.connectTo", { name: h })}>{h}</button>{/each}
     </div>
   {/if}
 
   <div class="sep"></div>
-  <label class="find"><Icon name="search" size={14} /><input type="search" bind:value={query} placeholder="Buscar host guardado…" aria-label="Buscar host guardado" /></label>
-  <ul class="hosts" aria-label="Hosts guardados">
+  <label class="find"><Icon name="search" size={14} /><input type="search" bind:value={query} placeholder={t("cmpNewTabMenu.searchHost")} aria-label={t("cmpNewTabMenu.searchHostLabel")} /></label>
+  <ul class="hosts" aria-label={t("cmpNewTabMenu.savedHosts")}>
     {#each hosts as h (h.name)}
       <li><button class="item" onclick={() => { openTab({ kind: "saved", name: h.name }, h.name); onclose(); }}>
         <Icon name="server" size={15} /><span class="nm">{h.name}</span><span class="sub">{h.user ? `${h.user}@` : ""}{h.host}</span>
       </button></li>
     {:else}
-      <li class="none">{app.hosts.length ? "Ningún host coincide" : "Sin hosts guardados"}</li>
+      <li class="none">{app.hosts.length ? t("cmpNewTabMenu.noMatch") : t("cmpNewTabMenu.noHosts")}</li>
     {/each}
   </ul>
 </div>

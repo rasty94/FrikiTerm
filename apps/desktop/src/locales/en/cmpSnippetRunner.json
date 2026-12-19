@@ -1,0 +1,9 @@
+{
+  "sent": "Sent to {n} session(s)",
+  "failed": "Failures: {failed} of {n} ({error})",
+  "title": "Send to sessions",
+  "noTabs": "No terminal tabs are open. Connect to a host to send it this snippet.",
+  "newline": "Append newline (Enter)",
+  "sending": "Sending…",
+  "send": "Send"
+}

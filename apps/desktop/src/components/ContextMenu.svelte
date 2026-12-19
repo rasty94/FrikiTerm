@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
   import type { IconName } from "../lib/icons";
+  import { t } from "../lib/i18n.svelte";
 
   export interface MenuItem {
     label: string;
@@ -13,17 +14,18 @@
   let { x, y, items, onclose }: { x: number; y: number; items: MenuItem[]; onclose: () => void } = $props();
 
   // ponytail: iconos por etiqueta para los menús existentes; los nuevos pueden pasar `icon`.
-  const DEFAULT_ICONS: Record<string, IconName> = {
-    Conectar: "terminal",
-    "Abrir SFTP": "folder",
-    Duplicar: "layers",
-    Editar: "pencil",
-    Eliminar: "trash",
-    Copiar: "copy",
-    Pegar: "clipboard",
-    "Buscar…": "search",
-    "Limpiar terminal": "eraser",
-  };
+  // La etiqueta llega ya traducida por quien abre el menú: se casa con la traducción de la clave.
+  const DEFAULT_ICONS: Record<string, IconName> = $derived({
+    [t("cmpContextMenu.connect")]: "terminal",
+    [t("cmpContextMenu.openSftp")]: "folder",
+    [t("cmpContextMenu.duplicate")]: "layers",
+    [t("cmpContextMenu.edit")]: "pencil",
+    [t("cmpContextMenu.delete")]: "trash",
+    [t("cmpContextMenu.copy")]: "copy",
+    [t("cmpContextMenu.paste")]: "clipboard",
+    [t("cmpContextMenu.find")]: "search",
+    [t("cmpContextMenu.clearTerminal")]: "eraser",
+  });
 
   let el = $state<HTMLUListElement>();
   // Tamaño medido tras montar: el menú se mantiene dentro de la ventana aunque se abra junto al borde.
@@ -72,7 +74,7 @@
 <ul
   class="menu"
   role="menu"
-  aria-label="Acciones"
+  aria-label={t("cmpContextMenu.actions")}
   bind:this={el}
   style="left:{left}px;top:{top}px"
   onkeydown={key}

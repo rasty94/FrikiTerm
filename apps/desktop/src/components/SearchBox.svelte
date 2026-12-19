@@ -1,12 +1,13 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import { t } from "../lib/i18n.svelte";
 
-  let { value = $bindable(""), input = $bindable(), placeholder = "Buscar hosts…" }: { value?: string; input?: HTMLInputElement; placeholder?: string } = $props();
+  let { value = $bindable(""), input = $bindable(), placeholder }: { value?: string; input?: HTMLInputElement; placeholder?: string } = $props();
 </script>
 
 <label class="search">
   <span class="ico"><Icon name="search" size={15} /></span>
-  <input type="search" bind:value bind:this={input} {placeholder} aria-label="Buscar hosts" />
+  <input type="search" bind:value bind:this={input} placeholder={placeholder ?? t("cmpSearchBox.placeholder")} aria-label={t("cmpSearchBox.label")} />
 </label>
 
 <style>

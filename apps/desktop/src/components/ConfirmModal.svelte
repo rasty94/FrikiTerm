@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { app } from "../lib/state.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let okBtn = $state<HTMLButtonElement>();
   const c = $derived(app.confirm);
@@ -21,7 +22,7 @@
     <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="cm-text">
       <p id="cm-text">{c.text}</p>
       <div class="actions">
-        <button onclick={() => done(false)}>Cancelar</button>
+        <button onclick={() => done(false)}>{t("common.cancel")}</button>
         <button class="primary" bind:this={okBtn} onclick={() => done(true)}>{c.ok}</button>
       </div>
     </div>

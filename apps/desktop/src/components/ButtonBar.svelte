@@ -2,6 +2,7 @@
   import { app, leaves, paneWriters, tabById } from "../lib/state.svelte";
   import { buttonBytes, buttonTargets, pickBar, sessionBar } from "../lib/buttonbar-logic";
   import type { ButtonRef } from "../lib/types";
+  import { t } from "../lib/i18n.svelte";
 
   // Última barra elegida: preferencia de interfaz, como el tema (localStorage).
   const LAST_KEY = "friki.buttonBar";
@@ -41,21 +42,21 @@
   }
 
   function tip(b: ButtonRef, ok: boolean): string {
-    if (!ok) return b.snippet ? `El snippet «${b.snippet}» ya no existe` : "El texto del botón no es válido";
-    if (targets.length === 0) return "No hay un panel de terminal abierto";
-    return `Enviar «${b.snippet || b.text}»${b.newline ? " y pulsar Enter" : ""}`;
+    if (!ok) return b.snippet ? t("cmpButtonBar.snippetGone", { name: b.snippet }) : t("cmpButtonBar.invalidText");
+    if (targets.length === 0) return t("cmpButtonBar.noPane");
+    return t(b.newline ? "cmpButtonBar.sendEnter" : "cmpButtonBar.send", { what: b.snippet || b.text || "" });
   }
 </script>
 
 {#if bar}
-  <div class="buttonbar" role="toolbar" aria-label="Barra de botones">
-    <select class="bar-select" aria-label="Barra de botones" value={bar.name} onchange={(e) => choose(e.currentTarget.value)}>
+  <div class="buttonbar" role="toolbar" aria-label={t("cmpButtonBar.label")}>
+    <select class="bar-select" aria-label={t("cmpButtonBar.label")} value={bar.name} onchange={(e) => choose(e.currentTarget.value)}>
       {#each app.buttonBars as b (b.name)}
         <option value={b.name}>{b.name}</option>
       {/each}
     </select>
     {#if bar.buttons.length === 0}
-      <span class="dim">Esta barra no tiene botones. Añádelos en Snippets.</span>
+      <span class="dim">{t("cmpButtonBar.empty")}</span>
     {:else}
       {#each bar.buttons as b, i (i)}
         {@const ok = buttonBytes(b, app.snippets) !== null}

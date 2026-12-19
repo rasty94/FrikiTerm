@@ -1,0 +1,17 @@
+{
+  "queued": "En cola",
+  "running": "Transfiriendo",
+  "retrying": "Reintentando",
+  "done": "Completada",
+  "failed": "Error",
+  "cancelled": "Cancelada",
+  "title": "Transferencias",
+  "active": "{n} activas",
+  "resumeAll": "Reanudar todo",
+  "pauseAll": "Pausar todo",
+  "clear": "Limpiar",
+  "job": "Trabajo {id}",
+  "cancel": "Cancelar",
+  "cancelNamed": "Cancelar {file}",
+  "empty": "Arrastra archivos entre paneles para transferirlos."
+}

@@ -1,0 +1,16 @@
+{
+  "formatAndroid": "Formato: usuario@host:puerto",
+  "format": "Formato: usuario@host:puerto (o rdp://usuario@host:puerto)",
+  "rdpAndroid": "RDP no está disponible en Android",
+  "newTab": "Nueva pestaña",
+  "localTerminal": "Terminal local",
+  "quickLabel": "Conexión rápida (usuario@host:puerto)",
+  "quickTitle": "SSH por defecto; con rdp:// abre Escritorio remoto (3389)",
+  "connect": "Conectar",
+  "recent": "Conexiones rápidas recientes",
+  "searchHost": "Buscar host guardado…",
+  "searchHostLabel": "Buscar host guardado",
+  "savedHosts": "Hosts guardados",
+  "noMatch": "Ningún host coincide",
+  "noHosts": "Sin hosts guardados"
+}

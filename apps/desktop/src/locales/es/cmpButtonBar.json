@@ -1,0 +1,9 @@
+{
+  "snippetGone": "El snippet «{name}» ya no existe",
+  "invalidText": "El texto del botón no es válido",
+  "noPane": "No hay un panel de terminal abierto",
+  "sendEnter": "Enviar «{what}» y pulsar Enter",
+  "send": "Enviar «{what}»",
+  "label": "Barra de botones",
+  "empty": "Esta barra no tiene botones. Añádelos en Snippets."
+}

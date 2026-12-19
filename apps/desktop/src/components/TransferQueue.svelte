@@ -4,10 +4,11 @@
   import { clearFinishedJobs, sessions, type Job } from "../lib/sessions.svelte";
   import { formatSize } from "../lib/sftp-logic";
   import Icon from "./Icon.svelte";
+  import { t } from "../lib/i18n.svelte";
 
-  const LABEL: Record<Job["status"], string> = {
-    queued: "En cola", running: "Transfiriendo", retrying: "Reintentando", done: "Completada", failed: "Error", cancelled: "Cancelada",
-  };
+  const LABEL: Record<Job["status"], string> = $derived({
+    queued: t("cmpTransferQueue.queued"), running: t("cmpTransferQueue.running"), retrying: t("cmpTransferQueue.retrying"), done: t("cmpTransferQueue.done"), failed: t("cmpTransferQueue.failed"), cancelled: t("cmpTransferQueue.cancelled"),
+  });
   const TONE: Record<Job["status"], string> = {
     queued: "", running: "accent", retrying: "warn", done: "ok", failed: "danger", cancelled: "",
   };
@@ -46,16 +47,16 @@
   }
 </script>
 
-<section class="queue panel" class:open aria-label="Transferencias">
+<section class="queue panel" class:open aria-label={t("cmpTransferQueue.title")}>
   <header>
     <button class="toggle" onclick={() => (open = !open)} aria-expanded={open}>
       <span class="chev"><Icon name="chevronRight" size={14} /></span>
-      Transferencias
-      <span class="badge" class:accent={active.length > 0}>{active.length} activas</span>
+      {t("cmpTransferQueue.title")}
+      <span class="badge" class:accent={active.length > 0}>{t("cmpTransferQueue.active", { n: active.length })}</span>
     </button>
     <div class="actions">
-      <button class="sm ghost" onclick={togglePauseAll} disabled={active.length === 0}><Icon name={paused ? "play" : "pause"} size={14} />{paused ? "Reanudar todo" : "Pausar todo"}</button>
-      <button class="sm ghost" onclick={clearFinishedJobs} disabled={!hasFinished}>Limpiar</button>
+      <button class="sm ghost" onclick={togglePauseAll} disabled={active.length === 0}><Icon name={paused ? "play" : "pause"} size={14} />{paused ? t("cmpTransferQueue.resumeAll") : t("cmpTransferQueue.pauseAll")}</button>
+      <button class="sm ghost" onclick={clearFinishedJobs} disabled={!hasFinished}>{t("cmpTransferQueue.clear")}</button>
     </div>
   </header>
 
@@ -66,14 +67,14 @@
         <li>
           <div class="row">
             <span class="fico"><Icon name="file" size={15} /></span>
-            <span class="file" title={j.file}>{j.file || `Trabajo ${j.id}`}</span>
+            <span class="file" title={j.file}>{j.file || t("cmpTransferQueue.job", { id: j.id })}</span>
             <span class="meta">
               {formatSize(j.done)}{j.total ? ` / ${formatSize(j.total)}` : ""}
               {#if j.error}<span class="err"> · {j.error}</span>{/if}
             </span>
             <span class="badge {TONE[j.status]}">{LABEL[j.status] ?? j.status}</span>
             {#if j.status === "queued" || j.status === "running" || j.status === "retrying"}
-              <button class="icon-btn danger-hover" title="Cancelar" aria-label="Cancelar {j.file}" onclick={() => cancel(j)}><Icon name="x" size={14} /></button>
+              <button class="icon-btn danger-hover" title={t("cmpTransferQueue.cancel")} aria-label={t("cmpTransferQueue.cancelNamed", { file: j.file })} onclick={() => cancel(j)}><Icon name="x" size={14} /></button>
             {/if}
           </div>
           {#if j.status !== "done" && j.status !== "cancelled"}
@@ -83,7 +84,7 @@
           {/if}
         </li>
       {:else}
-        <li class="empty">Arrastra archivos entre paneles para transferirlos.</li>
+        <li class="empty">{t("cmpTransferQueue.empty")}</li>
       {/each}
     </ul>
   {/if}
