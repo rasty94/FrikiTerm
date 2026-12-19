@@ -1,0 +1,18 @@
+{
+  "copyFailed": "No se pudo copiar al portapapeles local",
+  "clipTooBig": "El texto del portapapeles pasa de {mib} MiB y no se comparte con el servidor",
+  "endedReason": "Sesión terminada: {reason}",
+  "closed": "Sesión cerrada",
+  "onlySaved": "RDP solo se abre desde un host guardado o una conexión rápida",
+  "connecting": "Conectando",
+  "open": "Conectado",
+  "stateClosed": "Cerrada",
+  "failed": "Error",
+  "remoteDesktop": "Escritorio remoto {title}",
+  "remoteDesktopOf": "Escritorio remoto de {title}",
+  "connectingRemote": "Conectando con el escritorio remoto…",
+  "reconnect": "Reconectar",
+  "dynamicTitle": "La resolución sigue al tamaño de la ventana.",
+  "scaledTitle": "El servidor no admite cambiar la resolución en caliente: la imagen se escala a la ventana.",
+  "scaled": " · escalado"
+}

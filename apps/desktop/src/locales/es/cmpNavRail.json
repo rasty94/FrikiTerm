@@ -1,0 +1,14 @@
+{
+  "hosts": "Hosts",
+  "terminal": "Terminal",
+  "keychain": "Llavero",
+  "snippets": "Snippets",
+  "forwards": "Redirecciones",
+  "themeSystem": "Sistema",
+  "themeLight": "Claro",
+  "themeDark": "Oscuro",
+  "main": "Principal",
+  "settings": "Ajustes",
+  "themeChange": "Tema: {label}. Cambiar",
+  "theme": "Tema: {label}"
+}

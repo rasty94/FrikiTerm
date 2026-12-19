@@ -1,0 +1,18 @@
+{
+  "unknownHost": "Host desconocido",
+  "unknownHostPre": "El servidor ",
+  "unknownHostPost": " no figura en known_hosts ({algorithm}). Compruebe la huella antes de aceptar.",
+  "reject": "Rechazar",
+  "acceptOnce": "Aceptar una vez",
+  "acceptSave": "Aceptar y guardar",
+  "keyChanged": "La clave del servidor ha CAMBIADO",
+  "mitm": "Puede tratarse de un ataque de intermediario. No acepte salvo que sepa que el servidor fue reinstalado o su clave rotada.",
+  "oldFingerprint": "Huella anterior",
+  "newFingerprint": "Huella nueva",
+  "password": "Contraseña",
+  "remember": "Recordar",
+  "keyPassphrase": "Passphrase de la clave",
+  "passphrase": "Passphrase",
+  "interactive": "Autenticación interactiva",
+  "send": "Enviar"
+}

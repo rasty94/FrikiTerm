@@ -1,0 +1,13 @@
+{
+  "kindDir": "Carpeta",
+  "kindLink": "Enlace",
+  "kindOther": "Otro",
+  "kindFile": "Archivo",
+  "path": "Ruta",
+  "parent": "Carpeta superior",
+  "name": "Nombre",
+  "size": "Tamaño",
+  "modified": "Modificado",
+  "loading": "Cargando…",
+  "empty": "Carpeta vacía"
+}

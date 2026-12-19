@@ -8,6 +8,7 @@
   import { askConfirm } from "../lib/state.svelte";
   import type { OtpAlgorithm, OtpCode, OtpEntry } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   /** Código recibido y cuándo (ms). Su caducidad se calcula en el reloj local. */
   interface Shown {
@@ -88,20 +89,20 @@
     notice = null;
     try {
       await navigator.clipboard.writeText(s.code.code);
-      notice = `Código de ${e.label} copiado`;
+      notice = t("cmpOtpList.copied", { label: e.label });
     } catch (err) {
       error = errorMessage(err);
     }
   }
 
   async function remove(e: OtpEntry) {
-    if (!(await askConfirm(`¿Borrar la entrada OTP «${e.label}»? Su secreto se borra también del llavero.`, "Eliminar"))) return;
+    if (!(await askConfirm(t("cmpOtpList.confirmDelete", { label: e.label }), t("cmpOtpList.delete")))) return;
     error = null;
     notice = null;
     try {
       await otpRemove(e.id);
       delete shown[e.id];
-      notice = `Entrada «${e.label}» borrada`;
+      notice = t("cmpOtpList.deleted", { label: e.label });
       await load();
     } catch (err) {
       error = errorMessage(err);
@@ -122,7 +123,7 @@
     try {
       const req = mode === "uri" ? { kind: "uri" as const, uri: uri.trim() } : manualRequest(form);
       const added = await otpAdd(req);
-      notice = `Entrada «${added.label}» añadida`;
+      notice = t("cmpOtpList.added", { label: added.label });
       label = "";
       issuer = "";
       await load();
@@ -138,8 +139,8 @@
 </script>
 
 <section class="otp" aria-labelledby="otp-title">
-  <h2 id="otp-title">Códigos OTP (MFA)</h2>
-  <p class="sub">Los secretos viven en el llavero del sistema. Aquí solo se ven los códigos del momento.</p>
+  <h2 id="otp-title">{t("cmpOtpList.title")}</h2>
+  <p class="sub">{t("cmpOtpList.sub")}</p>
 
   {#if error}<p class="alert" role="alert"><Icon name="alert" />{error}</p>{/if}
   {#if notice}<p class="alert ok" role="status"><Icon name="check" />{notice}</p>{/if}
@@ -162,45 +163,45 @@
         </div>
         <div class="acts">
           {#if e.kind.type === "hotp"}
-            <button type="button" onclick={() => fetchCode(e.id)} aria-label="Generar código de {e.label}">Generar</button>
+            <button type="button" onclick={() => fetchCode(e.id)} aria-label={t("cmpOtpList.generateFor", { label: e.label })}>{t("cmpOtpList.generate")}</button>
           {/if}
-          <button type="button" onclick={() => copy(e)} disabled={!s} aria-label="Copiar código de {e.label}">Copiar</button>
-          <button type="button" class="icon-btn danger-hover" onclick={() => remove(e)} aria-label="Eliminar {e.label}" title="Eliminar">
+          <button type="button" onclick={() => copy(e)} disabled={!s} aria-label={t("cmpOtpList.copyFor", { label: e.label })}>{t("cmpOtpList.copy")}</button>
+          <button type="button" class="icon-btn danger-hover" onclick={() => remove(e)} aria-label={t("cmpOtpList.deleteNamed", { label: e.label })} title={t("cmpOtpList.delete")}>
             <Icon name="trash" size={14} />
           </button>
         </div>
       </li>
     {:else}
-      <li class="empty">No hay entradas OTP. Añade una abajo con su URI o a mano.</li>
+      <li class="empty">{t("cmpOtpList.empty")}</li>
     {/each}
   </ul>
 
   <form class="panel add" onsubmit={add}>
-    <h3>Añadir entrada</h3>
-    <div class="seg" role="radiogroup" aria-label="Forma de añadir">
-      <button type="button" role="radio" aria-checked={mode === "uri"} onclick={() => (mode = "uri")}>Pegar URI otpauth://</button>
-      <button type="button" role="radio" aria-checked={mode === "manual"} onclick={() => (mode = "manual")}>Manual</button>
+    <h3>{t("cmpOtpList.addEntry")}</h3>
+    <div class="seg" role="radiogroup" aria-label={t("cmpOtpList.addMode")}>
+      <button type="button" role="radio" aria-checked={mode === "uri"} onclick={() => (mode = "uri")}>{t("cmpOtpList.pasteUri")}</button>
+      <button type="button" role="radio" aria-checked={mode === "manual"} onclick={() => (mode = "manual")}>{t("cmpOtpList.manual")}</button>
     </div>
     {#if mode === "uri"}
-      <label class="field">URI otpauth:// (contiene el secreto)
-        <input type="password" bind:value={uri} autocomplete="off" spellcheck="false" placeholder="otpauth://totp/Emisor:cuenta?secret=…" />
+      <label class="field">{t("cmpOtpList.uriLabel")}
+        <input type="password" bind:value={uri} autocomplete="off" spellcheck="false" placeholder={t("cmpOtpList.uriPh")} />
       </label>
     {:else}
       <div class="two">
-        <label class="field">Etiqueta <input bind:value={label} autocomplete="off" /></label>
-        <label class="field">Emisor (opcional) <input bind:value={issuer} autocomplete="off" /></label>
-        <label class="field">Secreto (Base32) <input type="password" bind:value={secret} autocomplete="off" spellcheck="false" /></label>
-        <label class="field">Dígitos
+        <label class="field">{t("cmpOtpList.label")} <input bind:value={label} autocomplete="off" /></label>
+        <label class="field">{t("cmpOtpList.issuer")} <input bind:value={issuer} autocomplete="off" /></label>
+        <label class="field">{t("cmpOtpList.secret")} <input type="password" bind:value={secret} autocomplete="off" spellcheck="false" /></label>
+        <label class="field">{t("cmpOtpList.digits")}
           <select bind:value={digits}>
             <option value={6}>6</option>
             <option value={7}>7</option>
             <option value={8}>8</option>
           </select>
         </label>
-        <label class="field">Periodo (segundos)
+        <label class="field">{t("cmpOtpList.period")}
           <input type="number" min="1" max="300" bind:value={period} />
         </label>
-        <label class="field">Algoritmo
+        <label class="field">{t("cmpOtpList.algorithm")}
           <select bind:value={algorithm}>
             {#each OTP_ALGORITHMS as a (a)}
               <option value={a}>{a.toUpperCase()}</option>
@@ -210,7 +211,7 @@
       </div>
     {/if}
     <div class="foot">
-      <button type="submit" class="primary" disabled={adding}>{adding ? "Añadiendo…" : "Añadir"}</button>
+      <button type="submit" class="primary" disabled={adding}>{adding ? t("cmpOtpList.adding") : t("cmpOtpList.add")}</button>
     </div>
   </form>
 </section>
