@@ -80,6 +80,12 @@ pub struct SessionConfig {
     /// Carpeta lógica en el gestor de sesiones, con `/` como separador (`"clientes/acme"`).
     /// Vacía = raíz. No forma parte del nombre del fichero (TODO.md §8).
     pub folder: String,
+    /// Nombre de otra sesión de la que se heredan los campos que este fichero no escribe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
+    /// Plantilla: solo sirve para que listados y selectores la distingan; se conecta igual.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub is_template: bool,
     /// Protocolo de la sesión (fase 4). Ausente en el TOML = SSH.
     pub protocol: Protocol,
     /// Solo con `Protocol::Serial`; `host`/`port` se ignoran.
@@ -307,6 +313,8 @@ impl Default for SessionConfig {
             log: None,
             terminal: TerminalProfile::default(),
             folder: String::new(),
+            template: None,
+            is_template: false,
             protocol: Protocol::Ssh,
             serial: SerialConfig::default(),
             local_command: None,
@@ -635,8 +643,17 @@ pub fn parse_proxy(s: &str) -> std::result::Result<(ProxyKind, String, u16), Str
     Ok((kind, host.to_string(), port))
 }
 
-/// Lee todos los `*.toml` de `dir` (inexistente = lista vacía), ordenados por nombre.
-pub fn load_sessions(dir: &Path) -> Result<Vec<SessionConfig>> {
+/// Profundidad máxima de la cadena `template` (sesión, plantilla, plantilla de la plantilla…).
+pub const MAX_TEMPLATE_DEPTH: usize = 8;
+
+/// Claves que no se heredan: identifican a la sesión o la marcan como plantilla.
+const NO_HEREDADAS: &[&str] = &["name", "template", "is_template", "version"];
+
+/// Un TOML de sesión ya migrado pero sin resolver plantillas: (nombre, ruta, tabla).
+type Crudo = (String, PathBuf, toml::Table);
+
+/// Lee los `*.toml` de `dir` (inexistente = lista vacía), ordenados por nombre, sin resolver plantillas.
+fn leer_crudos(dir: &Path) -> Result<Vec<Crudo>> {
     let rd = match std::fs::read_dir(dir) {
         Ok(rd) => rd,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -653,16 +670,93 @@ pub fn load_sessions(dir: &Path) -> Result<Vec<SessionConfig>> {
     let mut out = Vec::with_capacity(files.len());
     for p in files {
         let text = std::fs::read_to_string(&p)?;
-        let mut s: SessionConfig = parse_versioned(&text, &p)?;
-        if s.name.is_empty() {
-            s.name = p
-                .file_stem()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
+        let tabla: toml::Table = parse_versioned(&text, &p)?;
+        let nombre = tabla
+            .get("name")
+            .and_then(toml::Value::as_str)
+            .filter(|n| !n.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                p.file_stem()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            });
+        out.push((nombre, p, tabla));
+    }
+    Ok(out)
+}
+
+/// Mezcla `sobre` en `base` clave a clave; las sub-tablas (`[terminal]`…) se mezclan a su vez.
+fn superponer(base: &mut toml::Table, sobre: &toml::Table) {
+    for (k, v) in sobre {
+        match (base.get_mut(k), v) {
+            (Some(toml::Value::Table(b)), toml::Value::Table(s)) => superponer(b, s),
+            _ => {
+                base.insert(k.clone(), v.clone());
+            }
         }
+    }
+}
+
+/// Tabla de `nombre` con su cadena de plantillas superpuesta: lo que escribe la sesión gana.
+/// `cadena` son las sesiones ya visitadas, para detectar ciclos.
+fn tabla_efectiva(crudos: &[Crudo], nombre: &str, cadena: &mut Vec<String>) -> Result<toml::Table> {
+    let Some((_, path, propia)) = crudos.iter().find(|c| c.0 == nombre) else {
+        return Err(Error::Parse {
+            path: nombre.to_string(),
+            msg: "sesión no encontrada".into(),
+        });
+    };
+    let perr = |msg: String| Error::Parse {
+        path: path.display().to_string(),
+        msg,
+    };
+    cadena.push(nombre.to_string());
+    let mut tabla = toml::Table::new();
+    if let Some(t) = propia.get("template").and_then(toml::Value::as_str) {
+        if cadena.iter().any(|c| c.as_str() == t) {
+            return Err(perr(format!(
+                "herencia circular de plantillas: {} -> {t}",
+                cadena.join(" -> ")
+            )));
+        }
+        if cadena.len() >= MAX_TEMPLATE_DEPTH {
+            return Err(perr(format!(
+                "cadena de plantillas más profunda que {MAX_TEMPLATE_DEPTH}"
+            )));
+        }
+        if !crudos.iter().any(|c| c.0 == t) {
+            return Err(perr(format!("la plantilla `{t}` no existe")));
+        }
+        tabla = tabla_efectiva(crudos, t, cadena)?;
+        tabla.retain(|k, _| !NO_HEREDADAS.contains(&k));
+    }
+    cadena.pop();
+    superponer(&mut tabla, propia);
+    Ok(tabla)
+}
+
+fn a_sesion(tabla: toml::Table, path: &Path) -> Result<SessionConfig> {
+    toml::Value::Table(tabla)
+        .try_into()
+        .map_err(|e: toml::de::Error| Error::Parse {
+            path: path.display().to_string(),
+            msg: e.to_string(),
+        })
+}
+
+/// Lee todos los `*.toml` de `dir` (inexistente = lista vacía), ordenados por nombre.
+/// Las sesiones con `template` heredan de su plantilla (ver [`tabla_efectiva`]).
+pub fn load_sessions(dir: &Path) -> Result<Vec<SessionConfig>> {
+    let crudos = leer_crudos(dir)?;
+    let mut out = Vec::with_capacity(crudos.len());
+    for (nombre, path, _) in &crudos {
+        let tabla = tabla_efectiva(&crudos, nombre, &mut Vec::new())?;
+        let mut s = a_sesion(tabla, path)?;
+        s.name = nombre.clone();
         if let Some(px) = s.proxy.as_deref().filter(|p| !p.trim().is_empty()) {
             parse_proxy(px).map_err(|msg| Error::Parse {
-                path: p.display().to_string(),
+                path: path.display().to_string(),
                 msg,
             })?;
         }
@@ -696,22 +790,37 @@ pub fn delete_session(dir: &Path, name: &str) -> Result<()> {
 /// Escribe `<dir>/<name>.toml` de forma atómica y devuelve la ruta.
 pub fn save_session(dir: &Path, session: &SessionConfig) -> Result<PathBuf> {
     let path = session_path(dir, &session.name)?;
-    let folder = normalize_folder(&session.folder).ok_or_else(|| Error::Parse {
+    let perr = |msg: String| Error::Parse {
         path: path.display().to_string(),
-        msg: format!("carpeta no válida: `{}`", session.folder),
-    })?;
+        msg,
+    };
+    let folder = normalize_folder(&session.folder)
+        .ok_or_else(|| perr(format!("carpeta no válida: `{}`", session.folder)))?;
     if let Some(px) = session.proxy.as_deref().filter(|p| !p.trim().is_empty()) {
-        parse_proxy(px).map_err(|msg| Error::Parse {
-            path: path.display().to_string(),
-            msg,
-        })?;
+        parse_proxy(px).map_err(perr)?;
     }
     let mut session = session.clone();
     session.folder = folder;
-    let text = toml::to_string_pretty(&session).map_err(|e| Error::Parse {
-        path: path.display().to_string(),
-        msg: e.to_string(),
-    })?;
+    let text = match session.template.clone() {
+        None => toml::to_string_pretty(&session).map_err(|e| perr(e.to_string()))?,
+        Some(t) => {
+            // Con plantilla se escriben solo los campos que difieren de ella, para no aplanar
+            // la herencia. Antes se valida la cadena que resultaría (ciclos, plantilla ausente).
+            let mut crudos = leer_crudos(dir)?;
+            crudos.retain(|c| c.0 != session.name);
+            let propia = toml::Table::try_from(&session).map_err(|e| perr(e.to_string()))?;
+            crudos.push((session.name.clone(), path.clone(), propia.clone()));
+            tabla_efectiva(&crudos, &session.name, &mut Vec::new())?;
+            let base = a_sesion(tabla_efectiva(&crudos, &t, &mut Vec::new())?, &path)?;
+            let base = toml::Table::try_from(&base).map_err(|e| perr(e.to_string()))?;
+            // shortcut: un campo opcional que la sesión deja vacío (None, se omite al escribir)
+            // vuelve a heredar el de la plantilla, y las sub-tablas se escriben enteras si
+            // difieren. Upgrade: si la UI permite borrar un campo heredado, escribir un valor vacío.
+            let mut escrita = propia;
+            escrita.retain(|k, v| NO_HEREDADAS.contains(&k) || base.get(k) != Some(&*v));
+            toml::to_string_pretty(&escrita).map_err(|e| perr(e.to_string()))?
+        }
+    };
     crate::fsutil::write_atomic(&path, text.as_bytes())?;
     Ok(path)
 }
@@ -1869,5 +1978,112 @@ Host late
         };
         let (texto, avisos) = export_ssh_config(&[a]);
         assert!(!texto.contains("evil") && avisos.len() == 1);
+    }
+
+    /// Escribe `<dir>/<nombre>.toml` a mano, como lo haría el usuario.
+    fn escribe(dir: &Path, nombre: &str, toml: &str) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join(format!("{nombre}.toml")), toml).unwrap();
+    }
+
+    #[test]
+    fn plantilla_simple_hereda_lo_que_el_fichero_no_escribe() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path();
+        escribe(
+            dir,
+            "base",
+            "host = \"base.example\"\nport = 2200\nterm = \"linux\"\nis_template = true\n",
+        );
+        escribe(dir, "web", "template = \"base\"\nhost = \"web.example\"\n");
+        let got = load_sessions(dir).unwrap();
+        let web = got.iter().find(|s| s.name == "web").unwrap();
+        assert_eq!(web.host, "web.example");
+        assert_eq!(web.port, 2200);
+        assert_eq!(web.term, "linux");
+        assert_eq!(web.template.as_deref(), Some("base"));
+        assert!(!web.is_template);
+        let base = got.iter().find(|s| s.name == "base").unwrap();
+        assert!(base.is_template && base.template.is_none());
+    }
+
+    #[test]
+    fn plantilla_en_cadena_y_sobrescritura() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path();
+        escribe(
+            dir,
+            "a",
+            "port = 2200\nterm = \"linux\"\n[terminal]\ntheme = \"solarized\"\n",
+        );
+        escribe(
+            dir,
+            "b",
+            "template = \"a\"\nterm = \"vt100\"\n[terminal]\nscrollback = 500\n",
+        );
+        escribe(
+            dir,
+            "c",
+            "template = \"b\"\nhost = \"c.example\"\nport = 22\n",
+        );
+        let got = load_sessions(dir).unwrap();
+        let c = got.iter().find(|s| s.name == "c").unwrap();
+        assert_eq!(
+            (c.host.as_str(), c.port, c.term.as_str()),
+            ("c.example", 22, "vt100")
+        );
+        assert_eq!(c.terminal.theme, "solarized", "sub-tabla heredada de a");
+        assert_eq!(c.terminal.scrollback, 500, "sub-tabla de b");
+    }
+
+    #[test]
+    fn plantilla_ciclo_y_profundidad_son_error_claro() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path();
+        escribe(dir, "x", "template = \"y\"\n");
+        escribe(dir, "y", "template = \"x\"\n");
+        let msg = load_sessions(dir).unwrap_err().to_string();
+        assert!(
+            msg.contains("circular") && msg.contains("x -> y -> x"),
+            "{msg}"
+        );
+
+        let d2 = tempfile::tempdir().unwrap();
+        escribe(d2.path(), "s0", "port = 1\n");
+        for i in 1..=MAX_TEMPLATE_DEPTH {
+            escribe(
+                d2.path(),
+                &format!("s{i}"),
+                &format!("template = \"s{}\"\n", i - 1),
+            );
+        }
+        let msg = load_sessions(d2.path()).unwrap_err().to_string();
+        assert!(msg.contains("más profunda"), "{msg}");
+    }
+
+    #[test]
+    fn plantilla_inexistente_nombra_la_plantilla() {
+        let d = tempfile::tempdir().unwrap();
+        escribe(d.path(), "web", "template = \"fantasma\"\nhost = \"h\"\n");
+        let msg = load_sessions(d.path()).unwrap_err().to_string();
+        assert!(msg.contains("`fantasma` no existe"), "{msg}");
+    }
+
+    #[test]
+    fn guardar_con_plantilla_no_aplana_la_herencia() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("sessions");
+        escribe(&dir, "base", "host = \"base.example\"\nport = 2200\n");
+        let mut web = s("web");
+        web.host = "base.example".into();
+        web.port = 2200;
+        web.template = Some("base".into());
+        save_session(&dir, &web).unwrap();
+        let texto = std::fs::read_to_string(dir.join("web.toml")).unwrap();
+        assert!(
+            !texto.contains("port") && !texto.contains("host"),
+            "{texto}"
+        );
+        assert_eq!(load_sessions(&dir).unwrap()[1], web);
     }
 }

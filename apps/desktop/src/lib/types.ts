@@ -78,6 +78,9 @@ export interface SessionConfig {
   log: LogConfig | null;
   terminal: TerminalProfile;
   folder: string;
+  /** Nombre de la sesión de la que se heredan los campos que no escribe. */
+  template?: string | null;
+  is_template?: boolean;
   protocol: Protocol;
   serial: SerialConfig;
   local_command: string | null;

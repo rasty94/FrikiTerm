@@ -366,7 +366,13 @@ fn describe(s: &SessionConfig) -> String {
         .as_deref()
         .map(|u| format!("{u}@"))
         .unwrap_or_default();
-    format!("{}\t{user}{}:{}", s.name, s.host, s.port)
+    let plantilla = s
+        .template
+        .as_deref()
+        .map(|t| format!("\tplantilla={t}"))
+        .unwrap_or_default();
+    let marca = if s.is_template { "\t[plantilla]" } else { "" };
+    format!("{}\t{user}{}:{}{plantilla}{marca}", s.name, s.host, s.port)
 }
 
 fn sessions(action: SessionsAction) -> anyhow::Result<()> {
