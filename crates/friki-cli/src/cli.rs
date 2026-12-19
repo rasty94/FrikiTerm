@@ -89,7 +89,7 @@ fn port(s: &str) -> Result<u16, String> {
 
 /// `[bind:]puerto:host:puerto_host` (OpenSSH). Devuelve (bind, puerto, host, puerto_host).
 fn parse_spec(s: &str) -> Result<(String, u16, String, u16), String> {
-    let err = || format!("`{s}`: se esperaba [bind:]puerto:host:puerto_host");
+    let err = || friki_i18n::t!(crate::i18n::CATALOG, "msg.expected_forward_spec", spec = s);
     let t = split_colon(s).ok_or_else(err)?;
     let (bind, rest) = match t.as_slice() {
         [_, _, _] => (String::new(), &t[..]),
@@ -127,13 +127,17 @@ fn parse_encoding(s: &str) -> Result<String, String> {
     if friki_core::config::charset_valido(s) {
         Ok(s.to_string())
     } else {
-        Err(format!("juego de caracteres no soportado: {s}"))
+        Err(friki_i18n::t!(
+            crate::i18n::CATALOG,
+            "msg.unsupported_charset",
+            label = s
+        ))
     }
 }
 
 /// `[bind:]puerto` (SOCKS5).
 pub fn parse_dynamic(s: &str) -> Result<Forward, String> {
-    let err = || format!("`{s}`: se esperaba [bind:]puerto");
+    let err = || friki_i18n::t!(crate::i18n::CATALOG, "msg.expected_dynamic_spec", spec = s);
     match split_colon(s).ok_or_else(err)?.as_slice() {
         [p] => Ok(Forward::Dynamic {
             bind: String::new(),
@@ -152,7 +156,11 @@ pub fn parse_jump(s: &str) -> Result<String, String> {
     if s.split(',')
         .any(|hop| config::resolve_target(&[], hop).is_none())
     {
-        return Err(format!("`{s}`: se esperaba [user@]host[:port][,…]"));
+        return Err(friki_i18n::t!(
+            crate::i18n::CATALOG,
+            "msg.expected_jump_spec",
+            spec = s
+        ));
     }
     Ok(s.to_string())
 }
@@ -518,7 +526,10 @@ fn parse_revocation(s: &str) -> Result<config::RevocationMode, String> {
     match s {
         "soft" => Ok(config::RevocationMode::Soft),
         "strict" => Ok(config::RevocationMode::Strict),
-        _ => Err("usa soft o strict".into()),
+        _ => Err(friki_i18n::t!(
+            crate::i18n::CATALOG,
+            "msg.use_soft_or_strict"
+        )),
     }
 }
 
@@ -589,7 +600,7 @@ fn parse_parity(s: &str) -> Result<config::Parity, String> {
         "none" => Ok(config::Parity::None),
         "odd" => Ok(config::Parity::Odd),
         "even" => Ok(config::Parity::Even),
-        _ => Err("paridad: none, odd o even".into()),
+        _ => Err(friki_i18n::t!(crate::i18n::CATALOG, "msg.parity_values")),
     }
 }
 
@@ -598,7 +609,7 @@ fn parse_flow(s: &str) -> Result<config::FlowControl, String> {
         "none" => Ok(config::FlowControl::None),
         "software" => Ok(config::FlowControl::Software),
         "hardware" => Ok(config::FlowControl::Hardware),
-        _ => Err("control de flujo: none, software o hardware".into()),
+        _ => Err(friki_i18n::t!(crate::i18n::CATALOG, "msg.flow_values")),
     }
 }
 

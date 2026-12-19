@@ -50,7 +50,7 @@ pub fn split_remote(spec: &str) -> Option<(&str, &str)> {
 }
 
 fn need_remote(spec: &str) -> anyhow::Result<(&str, &str)> {
-    split_remote(spec).ok_or_else(|| usage(format!("se esperaba destino:ruta, no `{spec}`")))
+    split_remote(spec).ok_or_else(|| usage(m!("expected_target_path", spec = spec)))
 }
 
 /// Ruta remota vacía = directorio de entrada.
@@ -63,7 +63,7 @@ fn base_name(path: &str) -> anyhow::Result<&str> {
     if safe_name(name) {
         Ok(name)
     } else {
-        Err(usage(format!("no se puede deducir un nombre de `{path}`")))
+        Err(usage(m!("no_name_for", path = path)))
     }
 }
 
@@ -86,11 +86,11 @@ fn url_fs(spec: &str, write: bool) -> anyhow::Result<(Fs, String)> {
         #[cfg(not(feature = "s3"))]
         {
             let _ = rest;
-            return Err(usage("S3 no está compilado (feature `s3`)"));
+            return Err(usage(m!("s3_not_built")));
         }
     }
     if write {
-        return Err(usage("HTTP/S es de solo lectura"));
+        return Err(usage(m!("http_read_only")));
     }
     #[cfg(feature = "http")]
     {
@@ -102,7 +102,7 @@ fn url_fs(spec: &str, write: bool) -> anyhow::Result<(Fs, String)> {
         Ok((fs, path.to_string()))
     }
     #[cfg(not(feature = "http"))]
-    Err(usage("HTTP/S no está compilado (feature `http`)"))
+    Err(usage(m!("http_not_built")))
 }
 
 async fn open_sftp(conn: &Connection) -> anyhow::Result<Fs> {
@@ -144,7 +144,7 @@ fn local_rel(p: &Path) -> anyhow::Result<(PathBuf, String)> {
 /// Un `LocalFs` sirve una sola raíz: todas las rutas locales deben compartirla.
 fn same_root(root: &mut Option<PathBuf>, r: PathBuf) -> anyhow::Result<()> {
     match root {
-        Some(prev) if *prev != r => Err(usage("las rutas locales están en unidades distintas")),
+        Some(prev) if *prev != r => Err(usage(m!("local_paths_different_drives"))),
         Some(_) => Ok(()),
         None => {
             *root = Some(r);
@@ -200,8 +200,12 @@ async fn progress(
                     );
                 } else {
                     eprintln!(
-                        "\r\x1b[Kfriki: reintento {attempt}: {}",
-                        sanitize_remote(&error)
+                        "\r\x1b[K{}",
+                        m!(
+                            "retrying",
+                            attempt = attempt,
+                            error = sanitize_remote(&error)
+                        )
                     );
                 }
             }
@@ -210,7 +214,7 @@ async fn progress(
                 if json {
                     println!("{}", json!({"event":"finished","bytes":bytes}));
                 } else if tty {
-                    eprintln!("\r\x1b[K{bytes} bytes transferidos");
+                    eprintln!("\r\x1b[K{}", m!("bytes_transferred", bytes = bytes));
                 }
             }
             QueueEvent::Failed { id, error, kind } => {
@@ -218,7 +222,10 @@ async fn progress(
                 if json {
                     println!("{}", json!({"event":"failed","error":error}));
                 } else {
-                    eprintln!("\r\x1b[Kfriki: error: {}", sanitize_remote(&error));
+                    eprintln!(
+                        "\r\x1b[K{}",
+                        m!("transfer_error", error = sanitize_remote(&error))
+                    );
                 }
                 first.get_or_insert((error, kind));
             }
@@ -242,13 +249,13 @@ async fn run_jobs(local: Fs, remote: Fs, jobs: Vec<Job>, json: bool) -> anyhow::
         println!("{}", json!({"event":"done","ok":ok,"failed":failed}));
     }
     if failed > 0 {
-        let (msg, kind) =
-            first.unwrap_or_else(|| ("transferencia fallida".into(), ErrorKind::Other));
+        let (msg, kind) = first.unwrap_or_else(|| (m!("transfer_failed"), ErrorKind::Other));
         return Err(CodedError(
             failure_code(kind),
-            format!(
-                "{failed} transferencia(s) fallida(s): {}",
-                sanitize_remote(&msg)
+            m!(
+                "transfers_failed",
+                failed = failed,
+                msg = sanitize_remote(&msg)
             ),
         )
         .into());
@@ -279,9 +286,9 @@ async fn download_fs(
 ) -> anyhow::Result<()> {
     let into_dir = local.is_none_or(Path::is_dir);
     if rpaths.len() > 1 && !into_dir {
-        return Err(usage(format!(
-            "`{}` debe ser un directorio",
-            local.map_or_else(String::new, |l| l.display().to_string())
+        return Err(usage(m!(
+            "must_be_directory",
+            path = local.map_or_else(String::new, |l| l.display().to_string())
         )));
     }
     let mut jobs = Vec::new();
@@ -296,7 +303,7 @@ async fn download_fs(
         };
         // Dos orígenes con el mismo nombre base escribirían el mismo `.friki-part` a la vez.
         if !destinos.insert(dest.clone()) {
-            return Err(usage(format!("destino duplicado `{}`", dest.display())));
+            return Err(usage(m!("duplicate_dest", path = dest.display())));
         }
         let (r, dst) = local_rel(&dest)?;
         same_root(&mut root, r)?;
@@ -321,7 +328,7 @@ async fn upload_fs(
             .await?
             .is_some_and(|e| e.kind == Kind::Dir);
     if locals.len() > 1 && !is_dir {
-        return Err(usage(format!("`{rpath}` debe ser un directorio remoto")));
+        return Err(usage(m!("must_be_remote_directory", path = rpath)));
     }
     let mut jobs = Vec::new();
     let mut root = None;
@@ -331,7 +338,7 @@ async fn upload_fs(
                 .file_name()
                 .and_then(|n| n.to_str())
                 .filter(|n| safe_name(n))
-                .ok_or_else(|| usage(format!("no se puede subir `{}`", l.display())))?;
+                .ok_or_else(|| usage(m!("cannot_upload", path = l.display())))?;
             join(rpath, name)
         } else {
             rpath.to_string()
@@ -371,7 +378,7 @@ async fn scp_down(
     let dir = match local {
         None => PathBuf::from("."),
         Some(l) if l.is_dir() => l.to_path_buf(),
-        Some(_) => return Err(usage("con --scp el destino local debe ser un directorio")),
+        Some(_) => return Err(usage(m!("scp_dest_must_be_dir"))),
     };
     let mut total = 0;
     for r in rpaths {
@@ -388,7 +395,7 @@ fn scp_done(bytes: u64, json: bool) {
             json!({"event":"done","ok":1,"failed":0,"bytes":bytes})
         );
     } else if std::io::stderr().is_terminal() {
-        eprintln!("{bytes} bytes transferidos");
+        eprintln!("{}", m!("bytes_transferred", bytes = bytes));
     }
 }
 
@@ -429,7 +436,7 @@ pub async fn get(args: GetArgs) -> anyhow::Result<i32> {
 
 pub async fn put(args: PutArgs) -> anyhow::Result<i32> {
     let Some((remote, locals)) = args.paths.split_last() else {
-        return Err(usage("faltan argumentos"));
+        return Err(usage(m!("missing_args")));
     };
     if is_url(remote) {
         let (fs, rpath) = url_fs(remote, true)?;
@@ -450,7 +457,7 @@ pub async fn put(args: PutArgs) -> anyhow::Result<i32> {
 
 pub async fn cp(args: CpArgs) -> anyhow::Result<i32> {
     let Some((dst, srcs)) = args.paths.split_last() else {
-        return Err(usage("faltan argumentos"));
+        return Err(usage(m!("missing_args")));
     };
     let (rec, json, scp) = (args.recursive, args.json, args.scp);
     if scp && (is_url(dst) || srcs.iter().any(|s| is_url(s))) {
@@ -458,7 +465,7 @@ pub async fn cp(args: CpArgs) -> anyhow::Result<i32> {
     }
     if is_url(dst) {
         if srcs.iter().any(|s| split_remote(s).is_some()) {
-            return Err(usage("solo un lado puede ser remoto"));
+            return Err(usage(m!("only_one_remote_side")));
         }
         let (fs, rpath) = url_fs(dst, true)?;
         let locals: Vec<PathBuf> = srcs.iter().map(PathBuf::from).collect();
@@ -474,7 +481,7 @@ pub async fn cp(args: CpArgs) -> anyhow::Result<i32> {
     }
     if let Some((target, rpath)) = split_remote(dst) {
         if srcs.iter().any(|s| split_remote(s).is_some()) {
-            return Err(usage("solo un lado puede ser remoto"));
+            return Err(usage(m!("only_one_remote_side")));
         }
         let locals: Vec<PathBuf> = srcs.iter().map(PathBuf::from).collect();
         let conn = connect_target(target, args.conn).await?;
@@ -495,9 +502,7 @@ pub async fn cp(args: CpArgs) -> anyhow::Result<i32> {
         .collect::<anyhow::Result<Vec<_>>>()?;
     let target = parsed[0].0;
     if parsed.iter().any(|(t, _)| *t != target) {
-        return Err(usage(
-            "los orígenes remotos deben estar en el mismo destino",
-        ));
+        return Err(usage(m!("remote_sources_same_target")));
     }
     let rpaths: Vec<&str> = parsed.iter().map(|(_, p)| *p).collect();
     let local = Some(PathBuf::from(dst));
@@ -650,7 +655,7 @@ async fn sync_run(args: SyncArgs, remote: Fs, rroot: &str) -> anyhow::Result<()>
     }
     // Raíz de origen remota inexistente: error claro antes de planificar (y de borrar nada).
     if mode == SyncMode::Download && remote.stat(rroot).await?.is_none() {
-        return Err(friki_xfer::Error::NotFound(format!("origen remoto {rroot}")).into());
+        return Err(friki_xfer::Error::NotFound(m!("remote_source", path = rroot)).into());
     }
     let local: Fs = Arc::new(LocalFs::new(dir));
     let opts = SyncOptions {
@@ -692,15 +697,13 @@ async fn sync_run(args: SyncArgs, remote: Fs, rroot: &str) -> anyhow::Result<()>
     match delete_gate(n_del, args.yes, std::io::stdin().is_terminal()) {
         Gate::Go => {}
         Gate::Refuse => {
-            return Err(usage(format!(
-                "el plan borra {n_del} elementos; confirma con --yes"
-            )));
+            return Err(usage(m!("plan_deletes_confirm_yes", count = n_del)));
         }
         Gate::Ask => {
-            let q = format!("el plan borra {n_del} elementos. ¿Continuar? [s/N] ");
+            let q = m!("plan_deletes_ask", count = n_del);
             let ok = crate::ask(&q, true).await;
             if !ok.is_some_and(|r| matches!(r.trim(), "s" | "S" | "y" | "Y")) {
-                return Err(usage("cancelado por el usuario"));
+                return Err(usage(m!("cancelled_by_user")));
             }
         }
     }
@@ -749,7 +752,7 @@ async fn sync_run(args: SyncArgs, remote: Fs, rroot: &str) -> anyhow::Result<()>
     if !conflicts.is_empty() {
         return Err(CodedError(
             EXIT_OTHER,
-            format!("conflictos sin resolver: {}", conflicts.join(", ")),
+            m!("unresolved_conflicts", list = conflicts.join(", ")),
         )
         .into());
     }
@@ -780,11 +783,9 @@ fn check_plaintext(c: &FtpConn) -> anyhow::Result<()> {
     if c.tls {
         return Ok(());
     }
-    eprintln!("friki: aviso: FTP sin cifrar; usa --tls si el servidor lo admite");
+    crate::warn(&m!("ftp_unencrypted_warning"));
     if c.user != "anonymous" && !c.insecure_plaintext {
-        return Err(usage(
-            "credenciales en claro: añade --tls o --insecure-plaintext",
-        ));
+        return Err(usage(m!("ftp_plaintext_credentials")));
     }
     Ok(())
 }
@@ -792,17 +793,17 @@ fn check_plaintext(c: &FtpConn) -> anyhow::Result<()> {
 async fn ftp_open(c: &FtpConn) -> anyhow::Result<Fs> {
     check_plaintext(c)?;
     let (host, port) =
-        split_host_port(&c.host).ok_or_else(|| usage(format!("destino no válido: {}", c.host)))?;
+        split_host_port(&c.host).ok_or_else(|| usage(m!("invalid_target", target = c.host)))?;
     let password = match std::env::var("FRIKI_FTP_PASSWORD") {
         Ok(p) => Zeroizing::new(p),
         Err(_) if c.user == "anonymous" => Zeroizing::new("anonymous@".to_string()),
         Err(_) if std::io::stdin().is_terminal() => {
             crate::ask(&format!("{}@{} password: ", c.user, c.host), false)
                 .await
-                .ok_or_else(|| usage("contraseña FTP no introducida"))?
+                .ok_or_else(|| usage(m!("ftp_password_missing")))?
         }
         Err(_) => {
-            return Err(usage("define FRIKI_FTP_PASSWORD o usa una terminal"));
+            return Err(usage(m!("ftp_set_password_env")));
         }
     };
     let opts = FtpOptions {
