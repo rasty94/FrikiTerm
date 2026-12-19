@@ -11,6 +11,7 @@ use crate::Result;
 use crate::config::SessionConfig;
 
 mod putty;
+mod rdp;
 mod securecrt;
 
 /// Sesiones importadas y avisos legibles.
@@ -21,14 +22,17 @@ pub type Report = (Vec<SessionConfig>, Vec<String>);
 pub enum Source {
     Putty,
     SecureCrt,
+    /// Ficheros `.rdp` de Escritorio remoto (uno o una carpeta).
+    Rdp,
 }
 
 impl Source {
-    /// Nombre en la CLI y en la interfaz: `putty`, `securecrt`.
+    /// Nombre en la CLI y en la interfaz: `putty`, `securecrt`, `rdp`.
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
             "putty" => Some(Self::Putty),
             "securecrt" => Some(Self::SecureCrt),
+            "rdp" => Some(Self::Rdp),
             _ => None,
         }
     }
@@ -39,5 +43,6 @@ pub fn import(source: Source, path: &Path) -> Result<Report> {
     match source {
         Source::Putty => putty::import(path),
         Source::SecureCrt => securecrt::import(path),
+        Source::Rdp => rdp::import(path),
     }
 }
