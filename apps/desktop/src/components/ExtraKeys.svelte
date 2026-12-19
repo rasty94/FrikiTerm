@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app, leaves, paneInputs, tabById } from "../lib/state.svelte";
+  import { t } from "../lib/i18n.svelte";
   import { EXTRA_KEYS, EXTRA_SYMBOLS, keySeq, type ExtraKey } from "../lib/extrakeys";
 
   // Van al panel activo como si fueran del teclado: la difusión y el Ctrl fijado los aplica TerminalPane.
@@ -17,13 +18,13 @@
 </script>
 
 {#if leafId !== null}
-  <div class="extrakeys" role="toolbar" aria-label="Teclas extra">
-    <button type="button" class="k" class:on={app.ctrlLatch} aria-pressed={app.ctrlLatch} title="Ctrl para la siguiente tecla" onpointerdown={keepFocus} onclick={() => (app.ctrlLatch = !app.ctrlLatch)}>Ctrl</button>
+  <div class="extrakeys" role="toolbar" aria-label={t("cmpExtraKeys.label")}>
+    <button type="button" class="k" class:on={app.ctrlLatch} aria-pressed={app.ctrlLatch} title={t("cmpExtraKeys.ctrlTitle")} onpointerdown={keepFocus} onclick={() => (app.ctrlLatch = !app.ctrlLatch)}>Ctrl</button>
     {#each EXTRA_KEYS as k (k.key)}
       <button type="button" class="k" aria-label={k.name} title={k.name} onpointerdown={keepFocus} onclick={() => key(k.key)}>{k.label}</button>
     {/each}
     {#each EXTRA_SYMBOLS as s (s)}
-      <button type="button" class="k" aria-label={`Escribir ${s}`} onpointerdown={keepFocus} onclick={() => pane()?.input(s)}>{s}</button>
+      <button type="button" class="k" aria-label={t("cmpExtraKeys.type", { s })} onpointerdown={keepFocus} onclick={() => pane()?.input(s)}>{s}</button>
     {/each}
   </div>
 {/if}

@@ -4,6 +4,7 @@
   import { promptAnswer } from "../lib/api";
   import type { PromptAnswer } from "../lib/types";
   import { errMsg } from "../lib/session";
+  import { t } from "../lib/i18n.svelte";
 
   const cur = $derived(app.prompts[0]);
   let secret = $state("");
@@ -74,55 +75,55 @@
   <div class="scrim">
     <div class="modal" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="pm-title" bind:this={dialog} onkeydown={trap}>
       {#if p.kind === "hostKeyUnknown"}
-        <h2 id="pm-title">Host desconocido</h2>
-        <p>El servidor <strong>{p.host}:{p.port}</strong> no figura en known_hosts ({p.algorithm}). Compruebe la huella antes de aceptar.</p>
+        <h2 id="pm-title">{t("cmpPromptModal.unknownHost")}</h2>
+        <p>{t("cmpPromptModal.unknownHostPre")}<strong>{p.host}:{p.port}</strong>{t("cmpPromptModal.unknownHostPost", { algorithm: p.algorithm })}</p>
         <code class="fp">{p.fingerprint}</code>
         <div class="actions">
-          <button type="button" onclick={cancel}>Rechazar</button>
-          <button type="button" onclick={() => send({ kind: "hostKey", decision: "acceptOnce" })}>Aceptar una vez</button>
-          <button type="button" class="primary" onclick={() => send({ kind: "hostKey", decision: "acceptAndSave" })}>Aceptar y guardar</button>
+          <button type="button" onclick={cancel}>{t("cmpPromptModal.reject")}</button>
+          <button type="button" onclick={() => send({ kind: "hostKey", decision: "acceptOnce" })}>{t("cmpPromptModal.acceptOnce")}</button>
+          <button type="button" class="primary" onclick={() => send({ kind: "hostKey", decision: "acceptAndSave" })}>{t("cmpPromptModal.acceptSave")}</button>
         </div>
       {:else if p.kind === "hostKeyChanged"}
-        <h2 id="pm-title" class="danger-title">La clave del servidor ha CAMBIADO</h2>
-        <p class="warn">Puede tratarse de un ataque de intermediario. No acepte salvo que sepa que el servidor fue reinstalado o su clave rotada.</p>
+        <h2 id="pm-title" class="danger-title">{t("cmpPromptModal.keyChanged")}</h2>
+        <p class="warn">{t("cmpPromptModal.mitm")}</p>
         <p><strong>{p.host}:{p.port}</strong> ({p.algorithm})</p>
-        <p>Huella anterior</p>
+        <p>{t("cmpPromptModal.oldFingerprint")}</p>
         <code class="fp">{p.previousFingerprint}</code>
-        <p>Huella nueva</p>
+        <p>{t("cmpPromptModal.newFingerprint")}</p>
         <code class="fp">{p.fingerprint}</code>
         <div class="actions">
-          <button type="button" class="primary" onclick={cancel}>Rechazar</button>
-          <button type="button" class="danger" onclick={() => send({ kind: "hostKey", decision: "acceptOnce" })}>Aceptar una vez</button>
+          <button type="button" class="primary" onclick={cancel}>{t("cmpPromptModal.reject")}</button>
+          <button type="button" class="danger" onclick={() => send({ kind: "hostKey", decision: "acceptOnce" })}>{t("cmpPromptModal.acceptOnce")}</button>
         </div>
       {:else if p.kind === "password"}
         <form onsubmit={submitSecret}>
-          <h2 id="pm-title">Contraseña</h2>
+          <h2 id="pm-title">{t("cmpPromptModal.password")}</h2>
           <p>{p.user}@{p.host}</p>
-          <label class="field">Contraseña
+          <label class="field">{t("cmpPromptModal.password")}
             <input type="password" bind:value={secret} autocomplete="off" />
           </label>
-          <label class="check"><input type="checkbox" bind:checked={remember} /> Recordar</label>
+          <label class="check"><input type="checkbox" bind:checked={remember} /> {t("cmpPromptModal.remember")}</label>
           <div class="actions">
-            <button type="button" onclick={cancel}>Cancelar</button>
-            <button class="primary">Aceptar</button>
+            <button type="button" onclick={cancel}>{t("common.cancel")}</button>
+            <button class="primary">{t("common.ok")}</button>
           </div>
         </form>
       {:else if p.kind === "passphrase"}
         <form onsubmit={submitSecret}>
-          <h2 id="pm-title">Passphrase de la clave</h2>
+          <h2 id="pm-title">{t("cmpPromptModal.keyPassphrase")}</h2>
           <p><code>{p.keyPath}</code></p>
-          <label class="field">Passphrase
+          <label class="field">{t("cmpPromptModal.passphrase")}
             <input type="password" bind:value={secret} autocomplete="off" />
           </label>
-          <label class="check"><input type="checkbox" bind:checked={remember} /> Recordar</label>
+          <label class="check"><input type="checkbox" bind:checked={remember} /> {t("cmpPromptModal.remember")}</label>
           <div class="actions">
-            <button type="button" onclick={cancel}>Cancelar</button>
-            <button class="primary">Aceptar</button>
+            <button type="button" onclick={cancel}>{t("common.cancel")}</button>
+            <button class="primary">{t("common.ok")}</button>
           </div>
         </form>
       {:else}
         <form onsubmit={submitMulti}>
-          <h2 id="pm-title">{p.name || "Autenticación interactiva"}</h2>
+          <h2 id="pm-title">{p.name || t("cmpPromptModal.interactive")}</h2>
           {#if p.instructions}<p>{p.instructions}</p>{/if}
           {#each p.prompts as q, i (i)}
             <label class="field">{q.text}
@@ -130,8 +131,8 @@
             </label>
           {/each}
           <div class="actions">
-            <button type="button" onclick={cancel}>Cancelar</button>
-            <button class="primary">Enviar</button>
+            <button type="button" onclick={cancel}>{t("common.cancel")}</button>
+            <button class="primary">{t("cmpPromptModal.send")}</button>
           </div>
         </form>
       {/if}

@@ -1,0 +1,16 @@
+{
+  "formatAndroid": "Format: user@host:port",
+  "format": "Format: user@host:port (or rdp://user@host:port)",
+  "rdpAndroid": "RDP is not available on Android",
+  "newTab": "New tab",
+  "localTerminal": "Local terminal",
+  "quickLabel": "Quick connect (user@host:port)",
+  "quickTitle": "SSH by default; with rdp:// it opens Remote Desktop (3389)",
+  "connect": "Connect",
+  "recent": "Recent quick connections",
+  "searchHost": "Search saved host…",
+  "searchHostLabel": "Search saved host",
+  "savedHosts": "Saved hosts",
+  "noMatch": "No host matches",
+  "noHosts": "No saved hosts"
+}

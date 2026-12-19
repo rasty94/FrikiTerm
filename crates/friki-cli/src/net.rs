@@ -8,21 +8,24 @@ use crate::{CodedError, EXIT_NETWORK, UsageError, connect, load_target, sanitize
 /// Servidor TFTP en primer plano hasta Ctrl+C.
 pub async fn tftp_server(args: TftpServerArgs) -> anyhow::Result<i32> {
     if !args.root.is_dir() {
-        return Err(UsageError(format!("{} no es un directorio", args.root.display())).into());
+        return Err(UsageError(m!("not_a_directory", path = args.root.display())).into());
     }
     let net_err = |e: std::io::Error| CodedError(EXIT_NETWORK, format!("TFTP {}: {e}", args.bind));
     let sock = tokio::net::UdpSocket::bind(args.bind)
         .await
         .map_err(net_err)?;
     eprintln!(
-        "TFTP en {} sirviendo {} ({})",
-        args.bind,
-        args.root.display(),
-        if args.allow_write {
-            "lectura y escritura"
-        } else {
-            "solo lectura"
-        }
+        "{}",
+        m!(
+            "tftp_serving",
+            bind = args.bind,
+            root = args.root.display(),
+            mode = if args.allow_write {
+                m!("tftp_mode_rw")
+            } else {
+                m!("tftp_mode_ro")
+            }
+        )
     );
     let cfg = friki_tftp::Config {
         root: args.root.clone(),
@@ -113,16 +116,19 @@ pub async fn fwd(args: FwdArgs) -> anyhow::Result<i32> {
     args.conn.apply(&mut cfg);
     let forwards = std::mem::take(&mut cfg.forwards);
     if forwards.is_empty() {
-        return Err(UsageError("fwd necesita al menos un -L, -R o -D".into()).into());
+        return Err(UsageError(m!("fwd_needs_one")).into());
     }
     crate::sin_agente(&mut cfg);
     let conn = connect(&cfg).await?;
     for f in &forwards {
         let h = conn.start_forward(f).await?;
-        println!("{} activa (escuchando en {})", describe(f), h.listen);
+        println!(
+            "{}",
+            m!("forward_active", forward = describe(f), listen = h.listen)
+        );
     }
     for aviso in conn.warnings() {
-        eprintln!("friki: aviso: {}", sanitize_remote(&aviso));
+        crate::warn(&aviso);
     }
     tokio::signal::ctrl_c().await?;
     let _ = conn.disconnect().await;
@@ -153,7 +159,7 @@ pub async fn serial(args: SerialArgs) -> anyhow::Result<i32> {
 }
 
 pub async fn telnet(args: TelnetArgs) -> anyhow::Result<i32> {
-    let usage = || UsageError(format!("destino no válido: {}", args.host));
+    let usage = || UsageError(m!("invalid_target", target = args.host));
     let (host, port) = split_host_port(&args.host).ok_or_else(usage)?;
     let cfg = SessionConfig {
         name: host.clone(),

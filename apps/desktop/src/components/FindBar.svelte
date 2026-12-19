@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import { onMount } from "svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { onfind, onclose }: { onfind: (q: string, dir: 1 | -1, incremental: boolean) => boolean; onclose: () => void } = $props();
   let q = $state("");
@@ -26,14 +27,14 @@
   <input
     bind:this={input}
     bind:value={q}
-    placeholder="Buscar…"
-    aria-label="Buscar en el terminal"
+    placeholder={t("cmpFindBar.placeholder")}
+    aria-label={t("cmpFindBar.label")}
     class:miss
     oninput={() => (miss = q !== "" && !onfind(q, 1, true))}
     onkeydown={key}
   />
-  <button class="icon-btn" aria-label="Anterior (Mayús+Intro)" title="Anterior (Mayús+Intro)" onclick={() => (miss = q !== "" && !onfind(q, -1, false))}><Icon name="chevronUp" /></button>
-  <button class="icon-btn" aria-label="Siguiente (Intro)" title="Siguiente (Intro)" onclick={() => (miss = q !== "" && !onfind(q, 1, false))}><Icon name="chevronDown" /></button>
+  <button class="icon-btn" aria-label={t("cmpFindBar.prev")} title={t("cmpFindBar.prev")} onclick={() => (miss = q !== "" && !onfind(q, -1, false))}><Icon name="chevronUp" /></button>
+  <button class="icon-btn" aria-label={t("cmpFindBar.next")} title={t("cmpFindBar.next")} onclick={() => (miss = q !== "" && !onfind(q, 1, false))}><Icon name="chevronDown" /></button>
   <button class="icon-btn" aria-label="Cerrar búsqueda (Esc)" title="Cerrar (Esc)" onclick={onclose}><Icon name="x" /></button>
 </div>
 

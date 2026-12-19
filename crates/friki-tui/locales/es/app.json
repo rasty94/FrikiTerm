@@ -1,0 +1,14 @@
+{
+  "forward_error": "redirección {forward}: {error}",
+  "reconnect_failed": "reconexión fallida tras {max} intentos: {reason}",
+  "session_ended": "[sesión terminada: código {code}]",
+  "session_lost": "[sesión perdida: {error}]",
+  "config_error": "configuración: {error}",
+  "sessions_error": "sesiones guardadas: {error}",
+  "reconnecting": "\r\n[reconectando... intento {n} de {max}]\r\n",
+  "connection_warnings": "Avisos de la conexión",
+  "rename_title": "Renombrar pestaña",
+  "rename_label": "Nombre: ",
+  "help_title": "Ayuda",
+  "picker_title": "Abrir sesión"
+}

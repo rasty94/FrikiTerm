@@ -1,5 +1,6 @@
 //! Diálogos de la TUI: estado puro, sin E/S. El bucle principal los dibuja y les pasa teclas.
 
+use crate::i18n::{CATALOG, t};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use friki_ssh::{HostKeyDecision, Zeroizing};
 use std::time::{Duration, Instant};
@@ -117,7 +118,7 @@ impl Dialog {
         Self::new(
             Kind::ConfirmYes,
             title.into(),
-            vec![question.into(), "Escriba yes y Enter; Esc cancela.".into()],
+            vec![question.into(), t!(CATALOG, "dialog.confirm_yes_hint")],
             vec![field("> ", true)],
         )
     }
@@ -125,14 +126,27 @@ impl Dialog {
     pub fn unknown_host(host: &str, port: u16, algorithm: &str, fingerprint: &str) -> Self {
         Self::new(
             Kind::Trust,
-            "Clave de host desconocida".into(),
+            t!(CATALOG, "dialog.unknown_host.title"),
             vec![
-                format!("Host:      {}:{port}", clean(host)),
-                format!("Algoritmo: {}", clean(algorithm)),
-                format!("Huella:    {}", clean(fingerprint)),
+                t!(
+                    CATALOG,
+                    "dialog.unknown_host.host",
+                    host = clean(host),
+                    port = port
+                ),
+                t!(
+                    CATALOG,
+                    "dialog.unknown_host.algorithm",
+                    algorithm = clean(algorithm)
+                ),
+                t!(
+                    CATALOG,
+                    "dialog.unknown_host.fingerprint",
+                    fingerprint = clean(fingerprint)
+                ),
                 String::new(),
-                "Escriba yes y Enter para guardar y continuar,".into(),
-                "once y Enter para aceptar solo esta vez. Esc cancela.".into(),
+                t!(CATALOG, "dialog.unknown_host.hint1"),
+                t!(CATALOG, "dialog.unknown_host.hint2"),
             ],
             vec![field("> ", true)],
         )
@@ -147,16 +161,33 @@ impl Dialog {
     ) -> Self {
         let mut d = Self::new(
             Kind::Changed,
-            "AVISO: LA CLAVE DEL HOST HA CAMBIADO".into(),
+            t!(CATALOG, "dialog.changed_host.title"),
             vec![
-                "Podría tratarse de un ataque de intermediario (MITM).".into(),
-                format!("Host:      {}:{port}", clean(host)),
-                format!("Algoritmo: {}", clean(algorithm)),
-                format!("Huella nueva:    {}", clean(fingerprint)),
-                format!("Huella anterior: {}", clean(previous)),
+                t!(CATALOG, "dialog.changed_host.mitm"),
+                t!(
+                    CATALOG,
+                    "dialog.unknown_host.host",
+                    host = clean(host),
+                    port = port
+                ),
+                t!(
+                    CATALOG,
+                    "dialog.unknown_host.algorithm",
+                    algorithm = clean(algorithm)
+                ),
+                t!(
+                    CATALOG,
+                    "dialog.changed_host.new_fingerprint",
+                    fingerprint = clean(fingerprint)
+                ),
+                t!(
+                    CATALOG,
+                    "dialog.changed_host.old_fingerprint",
+                    fingerprint = clean(previous)
+                ),
                 String::new(),
-                "Esc cancela. Para aceptar solo esta vez escriba yes y pulse Enter.".into(),
-                "La clave nueva no se guarda.".into(),
+                t!(CATALOG, "dialog.changed_host.hint1"),
+                t!(CATALOG, "dialog.changed_host.hint2"),
             ],
             vec![field("> ", true)],
         );
@@ -167,18 +198,23 @@ impl Dialog {
     pub fn password(user: &str, host: &str) -> Self {
         Self::new(
             Kind::Input { multi: false },
-            format!("Contraseña de {}@{}", clean(user), clean(host)),
+            t!(
+                CATALOG,
+                "dialog.password.title",
+                user = clean(user),
+                host = clean(host)
+            ),
             vec![],
-            vec![field("Contraseña: ", false)],
+            vec![field(&t!(CATALOG, "dialog.password.label"), false)],
         )
     }
 
     pub fn passphrase(key_path: &str) -> Self {
         Self::new(
             Kind::Input { multi: false },
-            format!("Passphrase de {}", clean(key_path)),
+            t!(CATALOG, "dialog.passphrase.title", path = clean(key_path)),
             vec![],
-            vec![field("Passphrase: ", false)],
+            vec![field(&t!(CATALOG, "dialog.passphrase.label"), false)],
         )
     }
 
@@ -191,22 +227,22 @@ impl Dialog {
         instructions: &str,
         prompts: &[(String, bool)],
     ) -> Self {
-        let mut body = vec!["Texto enviado por el servidor (no es de confianza):".to_string()];
+        let mut body = vec![t!(CATALOG, "dialog.kbd.untrusted")];
         if !name.is_empty() {
-            body.push(format!("  servidor> nombre: {}", clean(name)));
+            body.push(t!(CATALOG, "dialog.kbd.name", name = clean(name)));
         }
         body.extend(
             instructions
                 .lines()
-                .map(|l| format!("  servidor> {}", clean(l))),
+                .map(|l| t!(CATALOG, "dialog.kbd.line", line = clean(l))),
         );
         let fields = prompts
             .iter()
-            .map(|(t, echo)| field(&format!("[servidor] {}", clean(t)), *echo))
+            .map(|(t, echo)| field(&t!(CATALOG, "dialog.kbd.prompt", text = clean(t)), *echo))
             .collect();
         Self::new(
             Kind::Input { multi: true },
-            format!("El servidor {} pregunta", clean(host)),
+            t!(CATALOG, "dialog.kbd.title", host = clean(host)),
             body,
             fields,
         )
@@ -215,10 +251,8 @@ impl Dialog {
     pub fn paste_confirm(lines: usize) -> Self {
         Self::new(
             Kind::Confirm,
-            "Pegar".into(),
-            vec![format!(
-                "Pegar {lines} líneas sin bracketed paste? s/n (Esc cancela)"
-            )],
+            t!(CATALOG, "dialog.paste.title"),
+            vec![t!(CATALOG, "dialog.paste.question", lines = lines)],
             vec![],
         )
     }
@@ -235,7 +269,7 @@ impl Dialog {
     pub fn notice(title: &str, lines: &[String], alert: bool) -> Self {
         let mut body: Vec<String> = lines.iter().map(|l| clean(l)).collect();
         body.push(String::new());
-        body.push("Enter para cerrar.".into());
+        body.push(t!(CATALOG, "dialog.notice_close"));
         let mut d = Self::new(Kind::Notice, title.into(), body, vec![]);
         d.alert = alert;
         d
@@ -307,7 +341,7 @@ impl Dialog {
             }
             Kind::Confirm => match ev.code {
                 _ if cancel => Some(Answer::Confirm(false)),
-                KeyCode::Char('s' | 'S') => Some(Answer::Confirm(true)),
+                KeyCode::Char('s' | 'S' | 'y' | 'Y') => Some(Answer::Confirm(true)),
                 KeyCode::Char('n' | 'N') => Some(Answer::Confirm(false)),
                 _ => None,
             },

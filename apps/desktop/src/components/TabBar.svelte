@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import NewTabMenu from "./NewTabMenu.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let adding = $state<{ left: number; top: number } | null>(null);
   let plus = $state<HTMLButtonElement>();
@@ -21,8 +22,8 @@
     }
   });
   const active = $derived(tabById(app.activeTab));
-  const stateOf = (t: (typeof app.tabs)[number]) =>
-    (leavesOf(t.root).find((l) => l.id === t.activeLeaf) ?? leavesOf(t.root)[0])?.status.state ?? "closed";
+  const stateOf = (tb: (typeof app.tabs)[number]) =>
+    (leavesOf(tb.root).find((l) => l.id === tb.activeLeaf) ?? leavesOf(tb.root)[0])?.status.state ?? "closed";
 
   // Renombrar (doble clic), reordenar (arrastrar) y menú contextual de pestaña.
   let renaming = $state<number | null>(null);
@@ -48,47 +49,47 @@
   function ctxItems(id: number) {
     const bc = tabById(id)?.broadcast;
     return [
-      { label: "Renombrar", run: () => startRename(id) },
-      { label: "Duplicar pestaña", run: () => duplicateTab(id) },
-      { label: bc ? "Desactivar «Enviar a todos»" : "Activar «Enviar a todos»", run: () => toggleBroadcast(id) },
-      { label: "Cerrar", run: () => void requestCloseTab(id), danger: true },
-      ...(app.tabs.length > 1 ? [{ label: "Cerrar las demás", run: () => void closeOtherTabs(id), danger: true }] : []),
+      { label: t("cmpTabBar.rename"), run: () => startRename(id) },
+      { label: t("cmpTabBar.duplicate"), run: () => duplicateTab(id) },
+      { label: bc ? t("cmpTabBar.broadcastOff") : t("cmpTabBar.broadcastOn"), run: () => toggleBroadcast(id) },
+      { label: t("cmpTabBar.close"), run: () => void requestCloseTab(id), danger: true },
+      ...(app.tabs.length > 1 ? [{ label: t("cmpTabBar.closeOthers"), run: () => void closeOtherTabs(id), danger: true }] : []),
     ];
   }
 </script>
 
 <div class="bar">
   <div class="tabs" role="tablist">
-    {#each app.tabs as t, i (t.id)}
+    {#each app.tabs as tb, i (tb.id)}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
-        class="tab" class:on={t.id === app.activeTab} class:over={over === i && dragFrom !== i} class:dragging={dragFrom === i}
-        draggable={renaming !== t.id}
-        ondragstart={(e) => { dragFrom = i; e.dataTransfer?.setData("text/plain", t.title); }}
+        class="tab" class:on={tb.id === app.activeTab} class:over={over === i && dragFrom !== i} class:dragging={dragFrom === i}
+        draggable={renaming !== tb.id}
+        ondragstart={(e) => { dragFrom = i; e.dataTransfer?.setData("text/plain", tb.title); }}
         ondragover={(e) => { if (dragFrom !== null) { e.preventDefault(); over = i; } }}
         ondrop={(e) => { e.preventDefault(); onDrop(i); }}
         ondragend={() => (dragFrom = over = null)}
-        oncontextmenu={(e) => { e.preventDefault(); ctx = { x: e.clientX, y: e.clientY, id: t.id }; }}
+        oncontextmenu={(e) => { e.preventDefault(); ctx = { x: e.clientX, y: e.clientY, id: tb.id }; }}
       >
-        <span class="dot {stateOf(t)}" aria-hidden="true"></span>
-        {#if renaming === t.id}
-          <input class="rename" bind:value={draft} maxlength="60" aria-label="Nombre de la pestaña"
+        <span class="dot {stateOf(tb)}" aria-hidden="true"></span>
+        {#if renaming === tb.id}
+          <input class="rename" bind:value={draft} maxlength="60" aria-label={t("cmpTabBar.tabName")}
             onkeydown={(e) => { if (e.key === "Enter") endRename(true); else if (e.key === "Escape") endRename(false); }} onblur={() => endRename(true)} />
         {:else}
-          <button role="tab" class="label" aria-selected={t.id === app.activeTab} onclick={() => (app.activeTab = t.id)} ondblclick={() => startRename(t.id)} title="{t.title} (doble clic para renombrar)">{t.title}</button>
+          <button role="tab" class="label" aria-selected={tb.id === app.activeTab} onclick={() => (app.activeTab = tb.id)} ondblclick={() => startRename(tb.id)} title={t("cmpTabBar.renameHint", { title: tb.title })}>{tb.title}</button>
         {/if}
-        {#if t.broadcast}<span class="bc" title="Enviar a todos activo" role="img" aria-label="Enviar a todos activo"><Icon name="broadcast" size={13} /></span>{/if}
-        <button class="icon-btn close" aria-label="Cerrar {t.title}" title="Cerrar pestaña" onclick={() => requestCloseTab(t.id)}><Icon name="x" size={13} /></button>
+        {#if tb.broadcast}<span class="bc" title={t("cmpTabBar.broadcastActive")} role="img" aria-label={t("cmpTabBar.broadcastActive")}><Icon name="broadcast" size={13} /></span>{/if}
+        <button class="icon-btn close" aria-label={t("cmpTabBar.closeNamed", { title: tb.title })} title={t("cmpTabBar.closeTab")} onclick={() => requestCloseTab(tb.id)}><Icon name="x" size={13} /></button>
       </div>
     {/each}
-    <button class="icon-btn plus" data-newtab-btn bind:this={plus} aria-label="Nueva pestaña" title="Nueva pestaña" aria-expanded={adding !== null} aria-haspopup="dialog" onclick={() => (adding ? (adding = null) : openMenu())}><Icon name="plus" /></button>
+    <button class="icon-btn plus" data-newtab-btn bind:this={plus} aria-label={t("cmpNewTabMenu.newTab")} title={t("cmpNewTabMenu.newTab")} aria-expanded={adding !== null} aria-haspopup="dialog" onclick={() => (adding ? (adding = null) : openMenu())}><Icon name="plus" /></button>
   </div>
   {#if active}
     <div class="splits">
-      <button class="icon-btn bcbtn" class:on={active.broadcast} aria-pressed={active.broadcast} onclick={() => toggleBroadcast(active.id)} title="Enviar a todos los paneles de la pestaña" aria-label="Enviar a todos"><Icon name="broadcast" /></button>
-      <button class="icon-btn" onclick={() => splitPane(active.id, active.activeLeaf, "row")} title="Dividir a la derecha" aria-label="Dividir a la derecha"><Icon name="splitRight" /></button>
-      <button class="icon-btn" onclick={() => splitPane(active.id, active.activeLeaf, "col")} title="Dividir abajo" aria-label="Dividir abajo"><Icon name="splitDown" /></button>
-      <button class="icon-btn danger-hover" onclick={() => closePane(active.id, active.activeLeaf)} title="Cerrar panel activo" aria-label="Cerrar panel activo"><Icon name="x" /></button>
+      <button class="icon-btn bcbtn" class:on={active.broadcast} aria-pressed={active.broadcast} onclick={() => toggleBroadcast(active.id)} title={t("cmpTabBar.broadcastAll")} aria-label={t("cmpTabBar.broadcast")}><Icon name="broadcast" /></button>
+      <button class="icon-btn" onclick={() => splitPane(active.id, active.activeLeaf, "row")} title={t("cmpTabBar.splitRight")} aria-label={t("cmpTabBar.splitRight")}><Icon name="splitRight" /></button>
+      <button class="icon-btn" onclick={() => splitPane(active.id, active.activeLeaf, "col")} title={t("cmpTabBar.splitDown")} aria-label={t("cmpTabBar.splitDown")}><Icon name="splitDown" /></button>
+      <button class="icon-btn danger-hover" onclick={() => closePane(active.id, active.activeLeaf)} title={t("cmpTabBar.closePane")} aria-label={t("cmpTabBar.closePane")}><Icon name="x" /></button>
     </div>
   {/if}
 </div>

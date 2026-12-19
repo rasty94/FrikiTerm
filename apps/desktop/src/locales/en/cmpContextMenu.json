@@ -1,0 +1,12 @@
+{
+  "connect": "Connect",
+  "openSftp": "Open SFTP",
+  "duplicate": "Duplicate",
+  "edit": "Edit",
+  "delete": "Delete",
+  "copy": "Copy",
+  "paste": "Paste",
+  "find": "Find…",
+  "clearTerminal": "Clear terminal",
+  "actions": "Actions"
+}

@@ -1,0 +1,18 @@
+{
+  "unknownHost": "Unknown host",
+  "unknownHostPre": "The server ",
+  "unknownHostPost": " is not in known_hosts ({algorithm}). Check the fingerprint before accepting.",
+  "reject": "Reject",
+  "acceptOnce": "Accept once",
+  "acceptSave": "Accept and save",
+  "keyChanged": "The server key has CHANGED",
+  "mitm": "This could be a man-in-the-middle attack. Do not accept unless you know the server was reinstalled or its key rotated.",
+  "oldFingerprint": "Previous fingerprint",
+  "newFingerprint": "New fingerprint",
+  "password": "Password",
+  "remember": "Remember",
+  "keyPassphrase": "Key passphrase",
+  "passphrase": "Passphrase",
+  "interactive": "Interactive authentication",
+  "send": "Submit"
+}

@@ -1,11 +1,384 @@
 {
   "about": "Cliente SSH de terminal",
-  "exec": { "about": "Ejecuta un comando remoto sin TUI y devuelve su estado." },
-  "keygen": {
-    "about": "Genera un par de claves Ed25519.",
+  "args": {
+    "lang": "Idioma de la interfaz (por defecto, `language` de config.toml o el del sistema)"
+  },
+  "cp": {
+    "about": "Copia estilo scp entre local y `destino:ruta` (SFTP; `--scp` fuerza SCP)",
     "args": {
-      "file": "Ruta de la clave privada (por defecto `~/.ssh/id_ed25519`).",
-      "comment": "Comentario de la clave pública."
+      "connect_timeout": "Segundos máximos para conectar y autenticar (sobrescribe el de la sesión)",
+      "encoding": "Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Reenvía el agente SSH al remoto",
+      "forward_x11": "Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado",
+      "fwd_dynamic": "Proxy SOCKS5 dinámico `[bind:]puerto`; repetible",
+      "fwd_local": "Redirección local `[bind:]puerto:host:puerto_host`; repetible",
+      "fwd_remote": "Redirección remota `[bind:]puerto:host:puerto_host`; repetible",
+      "gssapi": "Autenticación GSSAPI/Kerberos (requiere compilar con `gssapi`)",
+      "gssapi_delegate": "Delega las credenciales Kerberos al servidor (con --gssapi)",
+      "identity": "Fichero de clave privada; repetible",
+      "jump": "Saltos ProxyJump: `[user@]host[:port][,…]`",
+      "keepalive": "Segundos sin tráfico antes de enviar un keepalive; 0 lo desactiva (como ServerAliveInterval)",
+      "keepalive_max": "Keepalives sin respuesta tras los que se cierra la conexión (como ServerAliveCountMax)",
+      "legacy_algorithms": "Permite algoritmos heredados (requiere compilar con la feature `legacy`)",
+      "paths": "Orígenes y destino; exactamente un lado es `destino:ruta`",
+      "pkcs11": "Módulo PKCS#11 de la smartcard/HSM (requiere compilar con `pkcs11`)",
+      "port": "Puerto (sobrescribe el de la sesión)",
+      "proxy": "Proxy de salida para el primer TCP: `http://host:puerto` (CONNECT) o `socks5://host:puerto`. Sin credenciales. Con `--jump` se aplica al primer salto",
+      "reconnect": "Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`",
+      "require_strict_kex": "Aborta si el servidor no anuncia strict KEX (Terrapin)",
+      "scp": "Usa el protocolo SCP en vez de SFTP",
+      "user": "Usuario (sobrescribe el de la sesión)"
+    }
+  },
+  "exec": {
+    "about": "Ejecuta un comando remoto sin TUI y devuelve su estado",
+    "args": {
+      "command": "Comando remoto; se une con espacios",
+      "connect_timeout": "Segundos máximos para conectar y autenticar (sobrescribe el de la sesión)",
+      "encoding": "Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Reenvía el agente SSH al remoto",
+      "forward_x11": "Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado",
+      "fwd_dynamic": "Proxy SOCKS5 dinámico `[bind:]puerto`; repetible",
+      "fwd_local": "Redirección local `[bind:]puerto:host:puerto_host`; repetible",
+      "fwd_remote": "Redirección remota `[bind:]puerto:host:puerto_host`; repetible",
+      "gssapi": "Autenticación GSSAPI/Kerberos (requiere compilar con `gssapi`)",
+      "gssapi_delegate": "Delega las credenciales Kerberos al servidor (con --gssapi)",
+      "identity": "Fichero de clave privada; repetible",
+      "json": "Imprime `{\"stdout\",\"stderr\",\"exit_status\",\"exit_signal\"}` en vez de la salida cruda",
+      "jump": "Saltos ProxyJump: `[user@]host[:port][,…]`",
+      "keepalive": "Segundos sin tráfico antes de enviar un keepalive; 0 lo desactiva (como ServerAliveInterval)",
+      "keepalive_max": "Keepalives sin respuesta tras los que se cierra la conexión (como ServerAliveCountMax)",
+      "legacy_algorithms": "Permite algoritmos heredados (requiere compilar con la feature `legacy`)",
+      "pkcs11": "Módulo PKCS#11 de la smartcard/HSM (requiere compilar con `pkcs11`)",
+      "port": "Puerto (sobrescribe el de la sesión)",
+      "proxy": "Proxy de salida para el primer TCP: `http://host:puerto` (CONNECT) o `socks5://host:puerto`. Sin credenciales. Con `--jump` se aplica al primer salto",
+      "reconnect": "Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`",
+      "require_strict_kex": "Aborta si el servidor no anuncia strict KEX (Terrapin)",
+      "target": "Sesión guardada o `[user@]host[:port]`",
+      "user": "Usuario (sobrescribe el de la sesión)"
+    }
+  },
+  "ftp": {
+    "about": "FTP y FTPS",
+    "get": {
+      "about": "Descarga un fichero (o `-r` un directorio)",
+      "args": {
+        "crl": "Fichero CRL (PEM o DER); repetible. Exige `--revocation`",
+        "host": "`host[:puerto]`",
+        "insecure_plaintext": "Permite usuario y contraseña en claro (sin `--tls`) para un usuario no anónimo",
+        "revocation": "`soft`: rechaza lo revocado y avisa de lo que ninguna CRL cubre; `strict`: rechaza también eso",
+        "tls": "FTPS explícito (AUTH TLS)"
+      }
+    },
+    "ls": {
+      "about": "Lista un directorio",
+      "args": {
+        "crl": "Fichero CRL (PEM o DER); repetible. Exige `--revocation`",
+        "host": "`host[:puerto]`",
+        "insecure_plaintext": "Permite usuario y contraseña en claro (sin `--tls`) para un usuario no anónimo",
+        "path": "Ruta remota",
+        "revocation": "`soft`: rechaza lo revocado y avisa de lo que ninguna CRL cubre; `strict`: rechaza también eso",
+        "tls": "FTPS explícito (AUTH TLS)"
+      }
+    },
+    "put": {
+      "about": "Sube un fichero (o `-r` un directorio)",
+      "args": {
+        "crl": "Fichero CRL (PEM o DER); repetible. Exige `--revocation`",
+        "host": "`host[:puerto]`",
+        "insecure_plaintext": "Permite usuario y contraseña en claro (sin `--tls`) para un usuario no anónimo",
+        "remote": "Ruta remota (por defecto, el nombre del fichero)",
+        "revocation": "`soft`: rechaza lo revocado y avisa de lo que ninguna CRL cubre; `strict`: rechaza también eso",
+        "tls": "FTPS explícito (AUTH TLS)"
+      }
+    }
+  },
+  "fwd": {
+    "about": "Mantiene redirecciones de puertos (-L/-R/-D) sin TUI hasta Ctrl+C",
+    "args": {
+      "connect_timeout": "Segundos máximos para conectar y autenticar (sobrescribe el de la sesión)",
+      "encoding": "Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Reenvía el agente SSH al remoto",
+      "forward_x11": "Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado",
+      "fwd_dynamic": "Proxy SOCKS5 dinámico `[bind:]puerto`; repetible",
+      "fwd_local": "Redirección local `[bind:]puerto:host:puerto_host`; repetible",
+      "fwd_remote": "Redirección remota `[bind:]puerto:host:puerto_host`; repetible",
+      "gssapi": "Autenticación GSSAPI/Kerberos (requiere compilar con `gssapi`)",
+      "gssapi_delegate": "Delega las credenciales Kerberos al servidor (con --gssapi)",
+      "identity": "Fichero de clave privada; repetible",
+      "jump": "Saltos ProxyJump: `[user@]host[:port][,…]`",
+      "keepalive": "Segundos sin tráfico antes de enviar un keepalive; 0 lo desactiva (como ServerAliveInterval)",
+      "keepalive_max": "Keepalives sin respuesta tras los que se cierra la conexión (como ServerAliveCountMax)",
+      "legacy_algorithms": "Permite algoritmos heredados (requiere compilar con la feature `legacy`)",
+      "pkcs11": "Módulo PKCS#11 de la smartcard/HSM (requiere compilar con `pkcs11`)",
+      "port": "Puerto (sobrescribe el de la sesión)",
+      "proxy": "Proxy de salida para el primer TCP: `http://host:puerto` (CONNECT) o `socks5://host:puerto`. Sin credenciales. Con `--jump` se aplica al primer salto",
+      "reconnect": "Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`",
+      "require_strict_kex": "Aborta si el servidor no anuncia strict KEX (Terrapin)",
+      "target": "Sesión guardada o `[user@]host[:port]`",
+      "user": "Usuario (sobrescribe el de la sesión)"
+    }
+  },
+  "get": {
+    "about": "Descarga `destino:ruta` por SFTP",
+    "args": {
+      "connect_timeout": "Segundos máximos para conectar y autenticar (sobrescribe el de la sesión)",
+      "encoding": "Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Reenvía el agente SSH al remoto",
+      "forward_x11": "Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado",
+      "fwd_dynamic": "Proxy SOCKS5 dinámico `[bind:]puerto`; repetible",
+      "fwd_local": "Redirección local `[bind:]puerto:host:puerto_host`; repetible",
+      "fwd_remote": "Redirección remota `[bind:]puerto:host:puerto_host`; repetible",
+      "gssapi": "Autenticación GSSAPI/Kerberos (requiere compilar con `gssapi`)",
+      "gssapi_delegate": "Delega las credenciales Kerberos al servidor (con --gssapi)",
+      "identity": "Fichero de clave privada; repetible",
+      "json": "Eventos de progreso como JSON (uno por línea) en stdout",
+      "jump": "Saltos ProxyJump: `[user@]host[:port][,…]`",
+      "keepalive": "Segundos sin tráfico antes de enviar un keepalive; 0 lo desactiva (como ServerAliveInterval)",
+      "keepalive_max": "Keepalives sin respuesta tras los que se cierra la conexión (como ServerAliveCountMax)",
+      "legacy_algorithms": "Permite algoritmos heredados (requiere compilar con la feature `legacy`)",
+      "local": "Fichero o directorio local (por defecto, el directorio actual)",
+      "pkcs11": "Módulo PKCS#11 de la smartcard/HSM (requiere compilar con `pkcs11`)",
+      "port": "Puerto (sobrescribe el de la sesión)",
+      "proxy": "Proxy de salida para el primer TCP: `http://host:puerto` (CONNECT) o `socks5://host:puerto`. Sin credenciales. Con `--jump` se aplica al primer salto",
+      "reconnect": "Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`",
+      "recursive": "Descarga directorios completos",
+      "remote": "`destino:ruta`",
+      "require_strict_kex": "Aborta si el servidor no anuncia strict KEX (Terrapin)",
+      "user": "Usuario (sobrescribe el de la sesión)"
+    }
+  },
+  "keygen": {
+    "about": "Genera un par de claves Ed25519",
+    "args": {
+      "comment": "Comentario de la clave pública",
+      "file": "Ruta de la clave privada (por defecto `~/.ssh/id_ed25519`)",
+      "no_passphrase": "No pedir passphrase"
+    }
+  },
+  "known-hosts": {
+    "about": "Gestiona el fichero known_hosts propio",
+    "import": {
+      "about": "Añade las entradas de un known_hosts de OpenSSH sin duplicar las existentes",
+      "args": {
+        "path": "Por defecto `~/.ssh/known_hosts`"
+      }
+    }
+  },
+  "ls": {
+    "about": "Lista un directorio remoto por SFTP: `destino:ruta`",
+    "args": {
+      "connect_timeout": "Segundos máximos para conectar y autenticar (sobrescribe el de la sesión)",
+      "encoding": "Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Reenvía el agente SSH al remoto",
+      "forward_x11": "Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado",
+      "fwd_dynamic": "Proxy SOCKS5 dinámico `[bind:]puerto`; repetible",
+      "fwd_local": "Redirección local `[bind:]puerto:host:puerto_host`; repetible",
+      "fwd_remote": "Redirección remota `[bind:]puerto:host:puerto_host`; repetible",
+      "gssapi": "Autenticación GSSAPI/Kerberos (requiere compilar con `gssapi`)",
+      "gssapi_delegate": "Delega las credenciales Kerberos al servidor (con --gssapi)",
+      "identity": "Fichero de clave privada; repetible",
+      "jump": "Saltos ProxyJump: `[user@]host[:port][,…]`",
+      "keepalive": "Segundos sin tráfico antes de enviar un keepalive; 0 lo desactiva (como ServerAliveInterval)",
+      "keepalive_max": "Keepalives sin respuesta tras los que se cierra la conexión (como ServerAliveCountMax)",
+      "legacy_algorithms": "Permite algoritmos heredados (requiere compilar con la feature `legacy`)",
+      "pkcs11": "Módulo PKCS#11 de la smartcard/HSM (requiere compilar con `pkcs11`)",
+      "port": "Puerto (sobrescribe el de la sesión)",
+      "proxy": "Proxy de salida para el primer TCP: `http://host:puerto` (CONNECT) o `socks5://host:puerto`. Sin credenciales. Con `--jump` se aplica al primer salto",
+      "reconnect": "Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`",
+      "remote": "`destino:ruta` (ruta vacía = directorio personal)",
+      "require_strict_kex": "Aborta si el servidor no anuncia strict KEX (Terrapin)",
+      "user": "Usuario (sobrescribe el de la sesión)"
+    }
+  },
+  "pubkey-install": {
+    "about": "Instala una clave pública en `~/.ssh/authorized_keys` (como ssh-copy-id)",
+    "args": {
+      "auth_identity": "Clave privada para autenticarse; repetible",
+      "pubkey": "Clave pública a instalar (por defecto la primera de ~/.ssh/id_*.pub)",
+      "target": "Sesión guardada o `[user@]host[:port]`"
+    }
+  },
+  "put": {
+    "about": "Sube ficheros a `destino:ruta` por SFTP",
+    "args": {
+      "connect_timeout": "Segundos máximos para conectar y autenticar (sobrescribe el de la sesión)",
+      "encoding": "Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Reenvía el agente SSH al remoto",
+      "forward_x11": "Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado",
+      "fwd_dynamic": "Proxy SOCKS5 dinámico `[bind:]puerto`; repetible",
+      "fwd_local": "Redirección local `[bind:]puerto:host:puerto_host`; repetible",
+      "fwd_remote": "Redirección remota `[bind:]puerto:host:puerto_host`; repetible",
+      "gssapi": "Autenticación GSSAPI/Kerberos (requiere compilar con `gssapi`)",
+      "gssapi_delegate": "Delega las credenciales Kerberos al servidor (con --gssapi)",
+      "identity": "Fichero de clave privada; repetible",
+      "jump": "Saltos ProxyJump: `[user@]host[:port][,…]`",
+      "keepalive": "Segundos sin tráfico antes de enviar un keepalive; 0 lo desactiva (como ServerAliveInterval)",
+      "keepalive_max": "Keepalives sin respuesta tras los que se cierra la conexión (como ServerAliveCountMax)",
+      "legacy_algorithms": "Permite algoritmos heredados (requiere compilar con la feature `legacy`)",
+      "paths": "Ficheros locales seguidos de `destino:ruta`",
+      "pkcs11": "Módulo PKCS#11 de la smartcard/HSM (requiere compilar con `pkcs11`)",
+      "port": "Puerto (sobrescribe el de la sesión)",
+      "proxy": "Proxy de salida para el primer TCP: `http://host:puerto` (CONNECT) o `socks5://host:puerto`. Sin credenciales. Con `--jump` se aplica al primer salto",
+      "reconnect": "Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`",
+      "require_strict_kex": "Aborta si el servidor no anuncia strict KEX (Terrapin)",
+      "user": "Usuario (sobrescribe el de la sesión)"
+    }
+  },
+  "script": {
+    "about": "Ejecuta un script Rhai sin TUI sobre una sesión SSH",
+    "args": {
+      "allow_connect": "Permite `crt.Session.Connect/Disconnect`",
+      "allow_read": "Directorio que el script puede leer; repetible",
+      "allow_write": "Directorio donde el script puede escribir; repetible",
+      "args": "Argumentos del script (`crt.Arguments`), tras `--`",
+      "connect_timeout": "Segundos máximos para conectar y autenticar (sobrescribe el de la sesión)",
+      "encoding": "Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "file": "Fichero `.rhai`",
+      "forward_agent": "Reenvía el agente SSH al remoto",
+      "forward_x11": "Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado",
+      "fwd_dynamic": "Proxy SOCKS5 dinámico `[bind:]puerto`; repetible",
+      "fwd_local": "Redirección local `[bind:]puerto:host:puerto_host`; repetible",
+      "fwd_remote": "Redirección remota `[bind:]puerto:host:puerto_host`; repetible",
+      "gssapi": "Autenticación GSSAPI/Kerberos (requiere compilar con `gssapi`)",
+      "gssapi_delegate": "Delega las credenciales Kerberos al servidor (con --gssapi)",
+      "identity": "Fichero de clave privada; repetible",
+      "jump": "Saltos ProxyJump: `[user@]host[:port][,…]`",
+      "keepalive": "Segundos sin tráfico antes de enviar un keepalive; 0 lo desactiva (como ServerAliveInterval)",
+      "keepalive_max": "Keepalives sin respuesta tras los que se cierra la conexión (como ServerAliveCountMax)",
+      "legacy_algorithms": "Permite algoritmos heredados (requiere compilar con la feature `legacy`)",
+      "pkcs11": "Módulo PKCS#11 de la smartcard/HSM (requiere compilar con `pkcs11`)",
+      "port": "Puerto (sobrescribe el de la sesión)",
+      "proxy": "Proxy de salida para el primer TCP: `http://host:puerto` (CONNECT) o `socks5://host:puerto`. Sin credenciales. Con `--jump` se aplica al primer salto",
+      "reconnect": "Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`",
+      "require_strict_kex": "Aborta si el servidor no anuncia strict KEX (Terrapin)",
+      "target": "Sesión SSH sobre la que corre (sin ella, el script no tiene pantalla)",
+      "user": "Usuario (sobrescribe el de la sesión)"
+    }
+  },
+  "serial": {
+    "about": "Abre un puerto serie en la TUI, o con `list` lista los disponibles",
+    "args": {
+      "device": "Dispositivo (`/dev/ttyUSB0`, `COM3`) o `list` para listar los puertos"
+    }
+  },
+  "sessions": {
+    "about": "Gestiona las sesiones guardadas",
+    "add": {
+      "about": "Guarda una sesión nueva",
+      "args": {
+        "target": "`[user@]host[:port]`"
+      }
+    },
+    "export-ssh-config": {
+      "about": "Escribe las sesiones SSH como bloques `Host` de `ssh_config` (sin secretos)",
+      "args": {
+        "force": "Permite sobrescribir el fichero de salida si ya existe (p. ej. `~/.ssh/config`)",
+        "output": "Fichero de salida; por defecto, la salida estándar"
+      }
+    },
+    "import": {
+      "about": "Importa sesiones de PuTTY o SecureCRT (sin sobrescribir las existentes)",
+      "args": {
+        "dry_run": "Lista lo que se importaría sin guardar nada",
+        "from": "Herramienta de origen",
+        "path": "PuTTY: fichero `.reg` exportado. SecureCRT: carpeta `Sessions`"
+      }
+    },
+    "import-ssh-config": {
+      "about": "Importa los bloques `Host` concretos de un `ssh_config`",
+      "args": {
+        "force": "Sobrescribe sesiones con el mismo nombre",
+        "path": "Por defecto `~/.ssh/config`"
+      }
+    },
+    "list": {
+      "about": "Lista las sesiones guardadas"
+    }
+  },
+  "shell": {
+    "about": "Abre un shell local (o la orden dada) en la TUI",
+    "args": {
+      "command": "Orden a ejecutar (por defecto `$SHELL`)"
+    }
+  },
+  "ssh": {
+    "about": "Abre una sesión interactiva en la TUI",
+    "args": {
+      "connect_timeout": "Segundos máximos para conectar y autenticar (sobrescribe el de la sesión)",
+      "encoding": "Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Reenvía el agente SSH al remoto",
+      "forward_x11": "Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado",
+      "fwd_dynamic": "Proxy SOCKS5 dinámico `[bind:]puerto`; repetible",
+      "fwd_local": "Redirección local `[bind:]puerto:host:puerto_host`; repetible",
+      "fwd_remote": "Redirección remota `[bind:]puerto:host:puerto_host`; repetible",
+      "gssapi": "Autenticación GSSAPI/Kerberos (requiere compilar con `gssapi`)",
+      "gssapi_delegate": "Delega las credenciales Kerberos al servidor (con --gssapi)",
+      "identity": "Fichero de clave privada; repetible",
+      "jump": "Saltos ProxyJump: `[user@]host[:port][,…]`",
+      "keepalive": "Segundos sin tráfico antes de enviar un keepalive; 0 lo desactiva (como ServerAliveInterval)",
+      "keepalive_max": "Keepalives sin respuesta tras los que se cierra la conexión (como ServerAliveCountMax)",
+      "legacy_algorithms": "Permite algoritmos heredados (requiere compilar con la feature `legacy`)",
+      "pkcs11": "Módulo PKCS#11 de la smartcard/HSM (requiere compilar con `pkcs11`)",
+      "port": "Puerto (sobrescribe el de la sesión)",
+      "proxy": "Proxy de salida para el primer TCP: `http://host:puerto` (CONNECT) o `socks5://host:puerto`. Sin credenciales. Con `--jump` se aplica al primer salto",
+      "reconnect": "Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`",
+      "require_strict_kex": "Aborta si el servidor no anuncia strict KEX (Terrapin)",
+      "target": "Sesión guardada o `[user@]host[:port]`",
+      "user": "Usuario (sobrescribe el de la sesión)"
+    }
+  },
+  "sync": {
+    "about": "Sincroniza una carpeta local con una remota por SFTP",
+    "args": {
+      "both": "En ambos sentidos (gana la fecha más reciente)",
+      "connect_timeout": "Segundos máximos para conectar y autenticar (sobrescribe el de la sesión)",
+      "delete": "Borra en el destino lo que no está en el origen",
+      "down": "Remoto a local",
+      "dry_run": "Imprime el plan y no cambia nada",
+      "encoding": "Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "exclude": "Ignora lo que cumpla el glob; repetible",
+      "forward_agent": "Reenvía el agente SSH al remoto",
+      "forward_x11": "Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado",
+      "fwd_dynamic": "Proxy SOCKS5 dinámico `[bind:]puerto`; repetible",
+      "fwd_local": "Redirección local `[bind:]puerto:host:puerto_host`; repetible",
+      "fwd_remote": "Redirección remota `[bind:]puerto:host:puerto_host`; repetible",
+      "gssapi": "Autenticación GSSAPI/Kerberos (requiere compilar con `gssapi`)",
+      "gssapi_delegate": "Delega las credenciales Kerberos al servidor (con --gssapi)",
+      "identity": "Fichero de clave privada; repetible",
+      "include": "Solo ficheros que cumplan el glob; repetible",
+      "jump": "Saltos ProxyJump: `[user@]host[:port][,…]`",
+      "keepalive": "Segundos sin tráfico antes de enviar un keepalive; 0 lo desactiva (como ServerAliveInterval)",
+      "keepalive_max": "Keepalives sin respuesta tras los que se cierra la conexión (como ServerAliveCountMax)",
+      "legacy_algorithms": "Permite algoritmos heredados (requiere compilar con la feature `legacy`)",
+      "local": "Directorio local",
+      "pkcs11": "Módulo PKCS#11 de la smartcard/HSM (requiere compilar con `pkcs11`)",
+      "port": "Puerto (sobrescribe el de la sesión)",
+      "proxy": "Proxy de salida para el primer TCP: `http://host:puerto` (CONNECT) o `socks5://host:puerto`. Sin credenciales. Con `--jump` se aplica al primer salto",
+      "reconnect": "Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`",
+      "remote": "`destino:ruta` del directorio remoto",
+      "require_strict_kex": "Aborta si el servidor no anuncia strict KEX (Terrapin)",
+      "user": "Usuario (sobrescribe el de la sesión)",
+      "yes": "No pedir confirmación con más de 20 borrados"
+    }
+  },
+  "telnet": {
+    "about": "Abre una sesión Telnet en la TUI",
+    "args": {
+      "crl": "Fichero CRL (PEM o DER); repetible. Exige `--revocation`",
+      "host": "`host[:puerto]` (23, o 992 con `--tls`)",
+      "revocation": "`soft`: rechaza lo revocado y avisa de lo que ninguna CRL cubre; `strict`: rechaza también eso",
+      "tls": "Telnet sobre TLS con verificación de certificado"
+    }
+  },
+  "tftp-server": {
+    "about": "Sirve un directorio por TFTP (firmware y configuraciones para equipos de red)",
+    "args": {
+      "allow_write": "Admite subidas (por defecto solo lectura)",
+      "bind": "Dirección de escucha; para todas las interfaces, `0.0.0.0:69` explícito",
+      "max_size": "Tamaño máximo de una subida, en bytes (por defecto 1 GiB)",
+      "overwrite": "Con `--allow-write`, permite sustituir ficheros existentes",
+      "root": "Directorio servido; ninguna ruta puede salir de él"
     }
   }
 }

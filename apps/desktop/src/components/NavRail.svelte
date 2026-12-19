@@ -3,23 +3,24 @@
   import type { IconName } from "../lib/icons";
   import type { ThemePref } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import { t } from "../lib/i18n.svelte";
 
-  const items: { name: ViewName; label: string; icon: IconName }[] = [
-    { name: "hosts", label: "Hosts", icon: "server" },
-    { name: "terminal", label: "Terminal", icon: "terminal" },
+  const items: { name: ViewName; label: string; icon: IconName }[] = $derived([
+    { name: "hosts", label: t("cmpNavRail.hosts"), icon: "server" },
+    { name: "terminal", label: t("cmpNavRail.terminal"), icon: "terminal" },
     { name: "sftp", label: "SFTP", icon: "folder" },
-    { name: "keychain", label: "Llavero", icon: "key" },
-    { name: "snippets", label: "Snippets", icon: "braces" },
-    { name: "forwards", label: "Redirecciones", icon: "arrows" },
-  ];
+    { name: "keychain", label: t("cmpNavRail.keychain"), icon: "key" },
+    { name: "snippets", label: t("cmpNavRail.snippets"), icon: "braces" },
+    { name: "forwards", label: t("cmpNavRail.forwards"), icon: "arrows" },
+  ]);
 
   // Mismo vocabulario que el selector de Ajustes; el ciclo es sistema -> claro -> oscuro -> sistema.
   const THEME_NEXT: Record<ThemePref, ThemePref> = { system: "light", light: "dark", dark: "system" };
-  const THEME: Record<ThemePref, { label: string; icon: IconName }> = {
-    system: { label: "Sistema", icon: "monitor" },
-    light: { label: "Claro", icon: "sun" },
-    dark: { label: "Oscuro", icon: "moon" },
-  };
+  const THEME: Record<ThemePref, { label: string; icon: IconName }> = $derived({
+    system: { label: t("cmpNavRail.themeSystem"), icon: "monitor" },
+    light: { label: t("cmpNavRail.themeLight"), icon: "sun" },
+    dark: { label: t("cmpNavRail.themeDark"), icon: "moon" },
+  });
   const theme = $derived(THEME[app.settings.theme]);
 
   function cycleTheme() {
@@ -41,17 +42,17 @@
   </button>
 {/snippet}
 
-<nav class="rail" aria-label="Principal">
+<nav class="rail" aria-label={t("cmpNavRail.main")}>
   <div class="mark" aria-hidden="true"><Icon name="terminal" size={18} /></div>
   {#each items as it (it.name)}
     {@render item(it.name, it.label, it.icon)}
   {/each}
   <div class="bottom">
-    {@render item("settings", "Ajustes", "sliders")}
+    {@render item("settings", t("cmpNavRail.settings"), "sliders")}
     <button
       class="item theme"
-      aria-label={`Tema: ${theme.label}. Cambiar`}
-      title={`Tema: ${theme.label}`}
+      aria-label={t("cmpNavRail.themeChange", { label: theme.label })}
+      title={t("cmpNavRail.theme", { label: theme.label })}
       onclick={cycleTheme}
     >
       <span class="tile"><Icon name={theme.icon} size={17} /></span>

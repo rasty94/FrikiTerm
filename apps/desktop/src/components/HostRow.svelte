@@ -4,6 +4,7 @@
   import { ago, initialsOf } from "../lib/hostMeta";
   import Icon from "./Icon.svelte";
   import OsBadge from "./OsBadge.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { host, title, meta, onconnect, onedit, oncontext }: { host: SessionConfig; title?: string; meta?: HostMeta; onconnect: () => void; onedit: () => void; oncontext: (e: MouseEvent) => void } = $props();
 
@@ -13,7 +14,7 @@
 </script>
 
 <li class="row" oncontextmenu={(e) => { e.preventDefault(); oncontext(e); }}>
-  <button class="open" data-nav data-name={host.name} onclick={onconnect} title={title ?? `Conectar a ${host.name}`}>
+  <button class="open" data-nav data-name={host.name} onclick={onconnect} title={title ?? t("cmpHost.connectTo", { name: host.name })}>
     <span class="avatar" style:--h={hue} aria-hidden="true">{initialsOf(host.name)}</span>
     <span class="text">
       <span class="name">{host.name}</span>
@@ -24,7 +25,7 @@
     <OsBadge os={meta?.os} />
     <span class="badge proto">{host.protocol}</span>
   </button>
-  <button class="icon-btn edit" aria-label="Editar {host.name}" title="Editar" onclick={onedit}>
+  <button class="icon-btn edit" aria-label={t("cmpHost.editNamed", { name: host.name })} title={t("cmpHost.edit")} onclick={onedit}>
     <Icon name="pencil" size={15} />
   </button>
 </li>
