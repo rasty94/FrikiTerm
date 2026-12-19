@@ -168,13 +168,18 @@ fn start_server(dir: &std::path::Path) -> Server {
 
 /// Como `start_server`, con portapapeles en el servidor si se da su estado.
 fn start_server_with(dir: &std::path::Path, clip: Option<ServerClip>) -> Server {
+    start_server_on(dir, clip, "127.0.0.1")
+}
+
+/// Como `start_server_with`, escuchando en `ip` (`0.0.0.0` para que llegue un contenedor en Linux).
+fn start_server_on(dir: &std::path::Path, clip: Option<ServerClip>, ip: &str) -> Server {
     friki_rdp::init_crypto();
     let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
     let (cert_path, key_path) = (dir.join("cert.pem"), dir.join("key.pem"));
     std::fs::write(&cert_path, cert.cert.pem()).unwrap();
     std::fs::write(&key_path, cert.signing_key.serialize_pem()).unwrap();
     // Puerto libre: se reserva y se suelta justo antes de que el servidor lo abra.
-    let addr = std::net::TcpListener::bind("127.0.0.1:0")
+    let addr = std::net::TcpListener::bind((ip, 0))
         .unwrap()
         .local_addr()
         .unwrap();
@@ -744,7 +749,8 @@ impl AuthPrompter for SinPreguntas {
 /// RDP por un bastión: el canal `direct-tcpip` de un sshd de pruebas lleva al servidor falso. La
 /// huella del RDP se guarda con el nombre del host RDP, no con la dirección local del túnel.
 /// Requiere `eval "$(scripts/test-sshd.sh up)"`; el servidor falso escucha en el host, y el
-/// contenedor lo alcanza como `host.docker.internal` (Docker Desktop).
+/// contenedor lo alcanza como `host.docker.internal` (Docker Desktop, o `--add-host` con
+/// `host-gateway` en Linux, ver `scripts/test-sshd.sh`).
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "requiere OpenSSH de pruebas (scripts/test-sshd.sh up)"]
 async fn nla_por_bastion_ssh() {
@@ -760,7 +766,8 @@ async fn nla_por_bastion_ssh() {
         return;
     };
     let dir = tempfile::tempdir().unwrap();
-    let (addr, _keys, server) = start_server(dir.path());
+    // En Linux el contenedor llega por la pasarela del puente, no por el loopback del host.
+    let (addr, _keys, server) = start_server_on(dir.path(), None, "0.0.0.0");
     tokio::time::sleep(Duration::from_millis(200)).await;
 
     let rdp_host = "host.docker.internal";

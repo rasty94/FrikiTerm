@@ -81,7 +81,8 @@ up() {
     pass=$(openssl rand -hex 16)
 
     log "arrancando $NAME y $NAME_NOSTRICT"
-    docker run -d --init --name "$NAME" \
+    # host.docker.internal: en Linux no existe sin esto (lo usa la prueba RDP por bastión).
+    docker run -d --init --name "$NAME" --add-host host.docker.internal:host-gateway \
         -p 127.0.0.1:2222:2222 -p 127.0.0.1:2223:2223 \
         -p 127.0.0.1:2230:2230 -p 127.0.0.1:2231:2231 -p 127.0.0.1:2232:2232 \
         -p 127.0.0.1:2233:2233 -p 127.0.0.1:2234:2234 \

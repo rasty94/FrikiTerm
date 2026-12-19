@@ -162,7 +162,8 @@ pub async fn local_root(app: AppHandle, _state: State<'_, AppState>) -> Result<S
             .download_dir()
             .map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))?
             .join("FrikiTerm");
-        std::fs::create_dir_all(&dir).map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))?;
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))?;
         return Ok(dir.to_string_lossy().into_owned());
     }
     Ok(home()?.to_string_lossy().into_owned())
