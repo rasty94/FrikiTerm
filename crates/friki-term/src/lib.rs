@@ -368,9 +368,10 @@ impl Terminal {
     /// Juego de caracteres del remoto (etiqueta de `SessionConfig::encoding`). Reinicia el
     /// decodificador: llamarlo al conectar, no a mitad de flujo.
     pub fn set_encoding(&mut self, label: &str) -> std::result::Result<(), String> {
-        let enc = friki_core::config::encoding_for(label)
-            .ok_or_else(|| format!("juego de caracteres `{label}` no soportado"))?;
-        self.charset = charset::Charset::new(enc);
+        if !friki_core::config::charset_valido(label) {
+            return Err(format!("juego de caracteres `{label}` no soportado"));
+        }
+        self.charset = charset::Charset::for_label(label);
         Ok(())
     }
 

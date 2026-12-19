@@ -120,9 +120,11 @@ pub fn parse_remote(s: &str) -> Result<Forward, String> {
 
 /// Etiqueta de juego de caracteres que entienda `friki-core` (validada al parsear).
 fn parse_encoding(s: &str) -> Result<String, String> {
-    friki_core::config::encoding_for(s)
-        .map(|_| s.to_string())
-        .ok_or_else(|| format!("juego de caracteres no soportado: {s}"))
+    if friki_core::config::charset_valido(s) {
+        Ok(s.to_string())
+    } else {
+        Err(format!("juego de caracteres no soportado: {s}"))
+    }
 }
 
 /// `[bind:]puerto` (SOCKS5).

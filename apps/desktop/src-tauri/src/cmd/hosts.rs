@@ -99,7 +99,7 @@ pub fn validate(h: &SessionConfig) -> Result<(), CmdError> {
     if red && h.host.trim().is_empty() {
         return Err(CmdError::invalid("falta el host"));
     }
-    if friki_core::config::encoding_for(&h.encoding).is_none() {
+    if !friki_core::config::charset_valido(&h.encoding) {
         return Err(CmdError::invalid(format!(
             "juego de caracteres no soportado: '{}'",
             h.encoding

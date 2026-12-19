@@ -193,6 +193,18 @@ pub fn encoding_for(label: &str) -> Option<&'static encoding_rs::Encoding> {
     (enc.output_encoding() == enc && enc.is_ascii_compatible()).then_some(enc)
 }
 
+/// CP437 (IBM PC) no está en `encoding_rs`: su tabla vive en `friki-term`; aquí solo se acepta la etiqueta.
+pub fn is_cp437(label: &str) -> bool {
+    ["cp437", "ibm437", "437"]
+        .iter()
+        .any(|l| l.eq_ignore_ascii_case(label))
+}
+
+/// Etiqueta válida como juego de caracteres de sesión: WHATWG soportada o CP437.
+pub fn charset_valido(label: &str) -> bool {
+    is_cp437(label) || encoding_for(label).is_some()
+}
+
 fn is_true(v: &bool) -> bool {
     *v
 }
@@ -673,12 +685,12 @@ pub fn parse_proxy(s: &str) -> std::result::Result<(ProxyKind, String, u16), Str
 }
 
 fn check_encoding(label: &str) -> std::result::Result<(), String> {
-    match encoding_for(label) {
-        Some(_) => Ok(()),
-        None => Err(format!(
-            "juego de caracteres `{label}` no soportado (etiquetas WHATWG como utf-8, iso-8859-1, shift_jis, koi8-r)"
-        )),
+    if charset_valido(label) {
+        return Ok(());
     }
+    Err(format!(
+        "juego de caracteres `{label}` no soportado (etiquetas WHATWG como utf-8, iso-8859-1, shift_jis, koi8-r, o cp437)"
+    ))
 }
 
 /// Profundidad máxima de la cadena `template` (sesión, plantilla, plantilla de la plantilla…).
