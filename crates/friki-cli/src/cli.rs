@@ -329,9 +329,9 @@ pub enum SessionsAction {
     /// Importa sesiones de PuTTY, SecureCRT o ficheros .rdp de Escritorio remoto (sin sobrescribir las existentes).
     Import {
         /// Herramienta de origen.
-        #[arg(long, value_parser = ["putty", "securecrt", "rdp"])]
+        #[arg(long, value_parser = ["putty", "securecrt", "rdp", "mremoteng", "remmina"])]
         from: String,
-        /// PuTTY: fichero `.reg` exportado. SecureCRT: carpeta `Sessions`. rdp: un fichero `.rdp` o una carpeta con ellos.
+        /// PuTTY: fichero `.reg` exportado. SecureCRT: carpeta `Sessions`. rdp: un fichero `.rdp` o una carpeta con ellos. mRemoteNG: `confCons.xml`. Remmina: fichero `.remmina` o carpeta.
         path: PathBuf,
         /// Lista lo que se importaría sin guardar nada.
         #[arg(long)]

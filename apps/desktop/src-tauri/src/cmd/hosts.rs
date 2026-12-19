@@ -67,7 +67,7 @@ pub async fn hosts_import_ssh_config() -> Result<ImportReport, CmdError> {
     )
 }
 
-/// Importa hosts de PuTTY o SecureCRT (`source`: `putty` | `securecrt` | `rdp`). Sin `path` abre el diálogo:
+/// Importa hosts de otras herramientas (`source`: `putty` | `securecrt` | `rdp` | `mremoteng` | `remmina`). Sin `path` abre el diálogo:
 /// una carpeta para SecureCRT y un fichero para PuTTY. Si se cancela, no importa nada.
 #[tauri::command]
 pub async fn hosts_import(
@@ -83,13 +83,20 @@ pub async fn hosts_import(
         "putty" => (friki_core::import::Source::Putty, false),
         "securecrt" => (friki_core::import::Source::SecureCrt, true),
         "rdp" => (friki_core::import::Source::Rdp, false),
+        "mremoteng" => (friki_core::import::Source::MRemoteNg, false),
+        // Carpeta (como SecureCRT); para un solo `.remmina`, `path` explícito.
+        "remmina" => (friki_core::import::Source::Remmina, true),
         otro => return Err(CmdError::invalid(t!("hosts.bad_source", otro = otro))),
+    };
+    use friki_core::import::Source;
+    let filtro = match fuente {
+        Source::Rdp => Some((t!("hosts.rdp_filter"), "rdp")),
+        Source::MRemoteNg => Some(("XML".to_string(), "xml")),
+        _ => None,
     };
     let ruta = match path {
         Some(p) => PathBuf::from(p),
-        None => match pick_import_path(&app, carpeta, fuente == friki_core::import::Source::Rdp)
-            .await?
-        {
+        None => match pick_import_path(&app, carpeta, filtro).await? {
             Some(p) => p,
             None => {
                 return Ok(ImportReport {
@@ -107,7 +114,7 @@ pub async fn hosts_import(
 async fn pick_import_path(
     app: &tauri::AppHandle,
     carpeta: bool,
-    solo_rdp: bool,
+    filtro: Option<(String, &'static str)>,
 ) -> Result<Option<PathBuf>, CmdError> {
     use tauri_plugin_dialog::{DialogExt, FilePath};
     use tokio::sync::oneshot;
@@ -116,8 +123,8 @@ async fn pick_import_path(
         let _ = tx.send(p.and_then(|p| p.into_path().ok()));
     };
     let mut dialog = app.dialog().file();
-    if solo_rdp {
-        dialog = dialog.add_filter(t!("hosts.rdp_filter"), &["rdp"]);
+    if let Some((nombre, ext)) = filtro {
+        dialog = dialog.add_filter(nombre, &[ext]);
     }
     if carpeta {
         dialog.pick_folder(cb);
@@ -132,7 +139,7 @@ async fn pick_import_path(
 async fn pick_import_path(
     _app: &tauri::AppHandle,
     _carpeta: bool,
-    _solo_rdp: bool,
+    _filtro: Option<(String, &'static str)>,
 ) -> Result<Option<PathBuf>, CmdError> {
     Ok(None)
 }

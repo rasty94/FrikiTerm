@@ -28,7 +28,7 @@ cargo run -p friki-cli -- sessions import-ssh-config
 | `script f.rhai [--target destino] [--allow-read d] [--allow-write d] [--allow-connect] [-- args]` | Script Rhai sin TUI; `crt.Quit(n)` fija el código de salida |
 | `telnet host[:puerto] [--tls]` · `serial dispositivo [--baud N …]` · `serial list` · `shell [orden]` | Otros protocolos en la TUI |
 | `sessions list\|add\|import-ssh-config\|export-ssh-config` · `known-hosts import` · `keygen` | Sesiones, known_hosts y claves |
-| `sessions import --from putty\|securecrt\|rdp RUTA [--dry-run]` | Importa sesiones de PuTTY (`.reg`), SecureCRT (carpeta `Sessions`) o Escritorio remoto (`.rdp` o carpeta de ellos) sin sobrescribir; `--dry-run` lista sin guardar |
+| `sessions import --from putty\|securecrt\|rdp\|mremoteng\|remmina RUTA [--dry-run]` | Importa sesiones de PuTTY (`.reg`), SecureCRT (carpeta `Sessions`), Escritorio remoto (`.rdp` o carpeta de ellos), mRemoteNG (`confCons.xml`) o Remmina (`.remmina` o carpeta, sin recursión) sin sobrescribir; `--dry-run` lista sin guardar |
 
 Opciones de conexión comunes: `-p`, `-l`, `-i`, `-J [user@]host[:puerto][,…]`, `--proxy http://host:puerto|socks5://host:puerto` (proxy de salida HTTP CONNECT o SOCKS5 sin autenticación ni credenciales; con `-J` se aplica al primer salto), `-L/-R [bind:]puerto:host:puerto`, `-D [bind:]puerto`, `-A`, `--require-strict-kex`, `--legacy-algorithms`. Las transferencias aceptan `--json` (eventos JSON por línea en stdout) y muestran barra de progreso en stderr si es un TTY.
 
