@@ -534,3 +534,24 @@ async fn docker_telnetd_echo() {
     }
     panic!("sin respuesta: {:?}", String::from_utf8_lossy(&seen));
 }
+
+#[tokio::test]
+async fn sin_tls_avisa_en_telnet_y_no_en_raw() {
+    for raw in [false, true] {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            s.write_all(b"z").await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        });
+        let (_w, mut r) = connect("127.0.0.1", port, &opts(false, raw), 80, 24)
+            .await
+            .unwrap();
+        let Some(StreamEvent::Data(first)) = r.next_event().await else {
+            panic!("sin datos");
+        };
+        let aviso = String::from_utf8_lossy(&first).contains("sin TLS");
+        assert_eq!(aviso, !raw, "raw={raw}: {first:?}");
+    }
+}

@@ -74,13 +74,12 @@ async fn connect_with(
     let _ = tcp.set_nodelay(true);
     match roots {
         // Sin TLS, todo (incluidas contraseñas) viaja en claro: se avisa en la propia sesión.
-        None => Ok(start(
-            tcp,
-            opts,
-            cols,
-            rows,
-            Some("Telnet sin TLS: el tráfico, incluidas las contraseñas, viaja en claro"),
-        )),
+        // En RAW y TN3270 no: el aviso se mezclaría con los datos (en TN3270, binarios).
+        None => {
+            let notice = (!opts.raw)
+                .then_some("Telnet sin TLS: el tráfico, incluidas las contraseñas, viaja en claro");
+            Ok(start(tcp, opts, cols, rows, notice))
+        }
         Some(roots) => {
             // rustls >= 0.23.47 marca `ring::default_provider` como obsoleto (sin criptografía
             // post-cuántica); sspi (friki-rdp) obliga a esa versión. Se sigue usando ring a propósito.
