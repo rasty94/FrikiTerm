@@ -1,0 +1,9 @@
+{
+  "no_roots": "no system root certificates",
+  "connect_timeout": "connection timed out",
+  "plain_notice": "Telnet without TLS: traffic, including passwords, travels in cleartext",
+  "tls_timeout": "TLS handshake timed out",
+  "poisoned": "Telnet session poisoned",
+  "queue_full": "write queue full",
+  "closed": "connection closed"
+}

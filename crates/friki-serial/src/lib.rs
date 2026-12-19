@@ -1,5 +1,8 @@
 //! Sesiones por puerto serie (TODO.md §4).
 
+mod i18n;
+use i18n::{CATALOG, t};
+
 use std::io::{self, Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
@@ -42,12 +45,12 @@ fn map_config(cfg: &SerialConfig) -> io::Result<Mapped> {
         6 => DataBits::Six,
         7 => DataBits::Seven,
         8 => DataBits::Eight,
-        _ => return Err(invalid("bits de datos: 5 a 8")),
+        _ => return Err(invalid(&t!(CATALOG, "serial.data_bits"))),
     };
     let stop = match cfg.stop_bits {
         1 => StopBits::One,
         2 => StopBits::Two,
-        _ => return Err(invalid("bits de parada: 1 o 2")),
+        _ => return Err(invalid(&t!(CATALOG, "serial.stop_bits"))),
     };
     let parity = match cfg.parity {
         Parity::None => serialport::Parity::None,
@@ -83,10 +86,10 @@ impl StreamWriter for Writer {
         use std::sync::mpsc::TrySendError;
         self.0.try_send(data.to_vec()).map_err(|e| match e {
             TrySendError::Full(_) => {
-                io::Error::new(io::ErrorKind::WouldBlock, "cola de escritura llena")
+                io::Error::new(io::ErrorKind::WouldBlock, t!(CATALOG, "serial.queue_full"))
             }
             TrySendError::Disconnected(_) => {
-                io::Error::new(io::ErrorKind::BrokenPipe, "puerto cerrado")
+                io::Error::new(io::ErrorKind::BrokenPipe, t!(CATALOG, "serial.port_closed"))
             }
         })
     }
@@ -131,7 +134,7 @@ pub async fn open(cfg: &SerialConfig) -> io::Result<Stream> {
         let mut buf = [0u8; 4096];
         loop {
             let ev = match reader.read(&mut buf) {
-                Ok(0) => StreamEvent::Lost("dispositivo cerrado".into()),
+                Ok(0) => StreamEvent::Lost(t!(CATALOG, "serial.device_closed")),
                 Ok(n) => StreamEvent::Data(buf[..n].to_vec()),
                 Err(e)
                     if matches!(

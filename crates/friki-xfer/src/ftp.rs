@@ -4,6 +4,7 @@
 //! `open_read`/`open_write` abre su propia conexión, así las transferencias no bloquean
 //! el resto de operaciones ni se pisan entre sí.
 
+use crate::i18n::{CATALOG, t};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use std::task::{Context, Poll};
 use std::time::{Duration, UNIX_EPOCH};
 
 use friki_core::config::TlsRevocation;
-use friki_core::tls::{Degraded, SOFT_NOTICE, revocation_verifier};
+use friki_core::tls::{Degraded, revocation_verifier, soft_notice};
 use suppaftp::list::{File, ListParser, PosixPexQuery};
 use suppaftp::tokio::{AsyncRustlsConnector, ImplAsyncFtpStream, TransferStream};
 use suppaftp::types::FileType as TransferType;
@@ -62,9 +63,7 @@ fn native_roots() -> Result<RootCertStore> {
     let native = rustls_native_certs::load_native_certs();
     let (added, _) = roots.add_parsable_certificates(native.certs);
     if added == 0 {
-        return Err(Error::Protocol(
-            "no hay certificados raíz del sistema para verificar FTPS".into(),
-        ));
+        return Err(Error::Protocol(t!(CATALOG, "xfer.ftp.no_roots")));
     }
     Ok(roots)
 }
@@ -115,7 +114,7 @@ async fn connect(opts: &FtpOptions, password: &str) -> Result<Stream> {
             .map_err(map_err)?;
         // Nada se degrada en silencio (TODO.md §14); no hay logger en la biblioteca, va a stderr.
         if degraded.is_some_and(|d| d.load(std::sync::atomic::Ordering::Relaxed)) {
-            eprintln!("[friki] {SOFT_NOTICE}");
+            eprintln!("[friki] {}", soft_notice());
         }
     }
     s.login(opts.user.as_str(), password)
@@ -168,7 +167,11 @@ fn map_err(e: FtpError) -> Error {
 /// CR/LF en una ruta permitiría inyectar comandos FTP.
 fn check(path: &str) -> Result<()> {
     if path.contains(['\r', '\n', '\0']) {
-        return Err(Error::Protocol(format!("ruta no válida: {path:?}")));
+        return Err(Error::Protocol(t!(
+            CATALOG,
+            "xfer.ftp.bad_path",
+            path = format!("{path:?}")
+        )));
     }
     Ok(())
 }

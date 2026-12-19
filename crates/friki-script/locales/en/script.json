@@ -1,0 +1,30 @@
+{
+  "error": {
+    "compile": "compile: {e}",
+    "runtime": "runtime: {e}",
+    "denied": "permission denied: {e}",
+    "limit": "limit exceeded: {e}"
+  },
+  "timeout_number": "the timeout must be a number of seconds",
+  "string_or_array": "expected a string or an array of strings",
+  "array_strings_only": "the array only accepts strings",
+  "max_runtime": "maximum run time",
+  "connect_disconnect": "connect/disconnect",
+  "read_config": "reading configuration",
+  "bad_filename": "invalid file name",
+  "not_found": "does not exist: {path}",
+  "not_regular": "{path}: not a regular file",
+  "write_to": "writing to",
+  "read_of": "reading",
+  "session_not_found": "session not found: {name}",
+  "option_unavailable": "option not available: {name}",
+  "file_too_big": "file too large",
+  "text_too_big": "text too large",
+  "not_utf8": "{path}: not UTF-8",
+  "cancelled": "cancelled",
+  "terminated": "script terminated",
+  "at_line": "{d} (line {l})",
+  "max_ops": "maximum operations",
+  "compile_line": "line {line}: {e}",
+  "task": "script task: {e}"
+}

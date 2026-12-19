@@ -6,6 +6,7 @@
 //! SecureFX, más `roots(id,key)`. `parentid` apunta a `roots.id` (lista plana por clave),
 //! `name` guarda la ruta completa y `attrs` es `"<kind>;<mode>"`.
 
+use crate::i18n::{CATALOG, t};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -73,7 +74,7 @@ impl DirCache {
     fn conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>> {
         self.conn
             .lock()
-            .map_err(|_| Error::Protocol("caché envenenada".into()))
+            .map_err(|_| Error::Protocol(t!(CATALOG, "xfer.cache.poisoned")))
     }
 
     /// Estado guardado de `root` (clave: etiqueta del fs + raíz).

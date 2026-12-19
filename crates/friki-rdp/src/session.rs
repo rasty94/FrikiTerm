@@ -36,6 +36,7 @@ use zeroize::Zeroizing;
 
 use crate::clip::{self, FromBackend, LocalText};
 use crate::display;
+use crate::i18n::{CATALOG, t};
 use crate::keymap;
 use crate::quality::{Governor, Measures, Profile, Tuning, initial_profile};
 use crate::rects::{Rect, coalesce, encode_batch};
@@ -43,14 +44,14 @@ use crate::trust::{self, CertTrust};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("no se pudo conectar: {0}")]
+    #[error("{}", t!(CATALOG, "rdp.error.connect", e = .0))]
     Connect(String),
     /// Usuario o contraseña rechazados (fallo de CredSSP/NLA): la app puede volver a pedirla.
-    #[error("autenticación rechazada: {0}")]
+    #[error("{}", t!(CATALOG, "rdp.error.auth", e = .0))]
     Auth(String),
-    #[error("certificado del servidor rechazado")]
+    #[error("{}", t!(CATALOG, "rdp.error.cert_rejected"))]
     CertRejected,
-    #[error("error del protocolo RDP: {0}")]
+    #[error("{}", t!(CATALOG, "rdp.error.protocol", e = .0))]
     Protocol(String),
     #[error("{0}")]
     Unsupported(String),
@@ -253,8 +254,11 @@ fn checked_size(w: u16, h: u16) -> Result<(u16, u16), Error> {
         || !dim.contains(&u32::from(h))
         || u32::from(w) * u32::from(h) > MAX_AREA
     {
-        return Err(Error::Protocol(format!(
-            "el servidor anunció un tamaño de escritorio no admitido ({w}x{h})"
+        return Err(Error::Protocol(t!(
+            CATALOG,
+            "rdp.bad_desktop",
+            w = w,
+            h = h
         )));
     }
     Ok((w, h))
@@ -405,7 +409,7 @@ async fn dial(p: &Params) -> Result<TcpStream, Error> {
         TcpStream::connect((p.host.as_str(), p.port)),
     )
     .await
-    .map_err(|_| Error::Connect("tiempo de espera agotado".into()))?
+    .map_err(|_| Error::Connect(t!(CATALOG, "rdp.timeout")))?
     .map_err(|e| Error::Connect(e.to_string()))?;
     tcp.set_nodelay(true).ok();
     Ok(tcp)
@@ -443,7 +447,7 @@ async fn connect<A: CertAsker, S: Transport>(
         ironrdp_tokio::connect_begin(&mut framed, &mut connector),
     )
     .await
-    .map_err(|_| Error::Connect("tiempo de espera agotado en la negociación".into()))?
+    .map_err(|_| Error::Connect(t!(CATALOG, "rdp.timeout_negotiation")))?
     .map_err(connect_error)?;
 
     // La validación de la cadena TLS se sustituye por la huella (TOFU), y se hace antes de
@@ -461,7 +465,7 @@ async fn connect<A: CertAsker, S: Transport>(
     };
     check_cert(p, asker, &der).await?;
     let server_public_key = ironrdp_tls::extract_tls_server_public_key(&cert)
-        .ok_or_else(|| Error::Protocol("el certificado no trae clave pública".into()))?
+        .ok_or_else(|| Error::Protocol(t!(CATALOG, "rdp.cert_no_key")))?
         .to_owned();
 
     let upgraded = ironrdp_tokio::mark_as_upgraded(should_upgrade, &mut connector);
@@ -479,12 +483,10 @@ async fn connect<A: CertAsker, S: Transport>(
         ),
     )
     .await
-    .map_err(|_| Error::Connect("tiempo de espera agotado autenticando".into()))?
+    .map_err(|_| Error::Connect(t!(CATALOG, "rdp.timeout_auth")))?
     .map_err(connect_error)?
     .into_connected()
-    .map_err(|_| {
-        Error::Unsupported("el servidor pidió una redirección de sesión (no soportada)".into())
-    })?;
+    .map_err(|_| Error::Unsupported(t!(CATALOG, "rdp.redirect")))?;
     Ok((outcome, framed, clip))
 }
 
@@ -626,16 +628,12 @@ async fn reactivate<S: Transport>(
                         pointer_software_rendering,
                         static_channel_chunk_size,
                     ) {
-                        return Err(Error::Protocol(
-                            "tamaño de fragmento de canal no válido".into(),
-                        ));
+                        return Err(Error::Protocol(t!(CATALOG, "rdp.bad_chunk")));
                     }
                     return Ok((desktop_size.width, desktop_size.height));
                 }
                 ConnectionActivationState::Redirected { .. } => {
-                    return Err(Error::Unsupported(
-                        "el servidor pidió una redirección de sesión (no soportada)".into(),
-                    ));
+                    return Err(Error::Unsupported(t!(CATALOG, "rdp.redirect")));
                 }
                 _ => {}
             }
@@ -643,7 +641,7 @@ async fn reactivate<S: Transport>(
     };
     tokio::time::timeout(Duration::from_secs(30), steps)
         .await
-        .map_err(|_| Error::Protocol("tiempo de espera agotado al cambiar la resolución".into()))?
+        .map_err(|_| Error::Protocol(t!(CATALOG, "rdp.timeout_resize")))?
 }
 
 /// Medidas acumuladas entre dos muestras.
@@ -749,7 +747,7 @@ pub async fn run_over<A: CertAsker, S: Transport>(
         });
         tokio::select! {
             pdu = framed.read_pdu() => {
-                let (action, payload) = pdu.map_err(|e| Error::Protocol(format!("lectura: {e}")))?;
+                let (action, payload) = pdu.map_err(|e| Error::Protocol(t!(CATALOG, "rdp.read", e = e)))?;
                 win.bytes += payload.len() as u64;
                 let t = Instant::now();
                 let mut gu: Vec<InclusiveRectangle> = Vec::new();

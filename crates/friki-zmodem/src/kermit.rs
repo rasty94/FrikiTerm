@@ -3,6 +3,7 @@
 //! Parada y espera (sin ventanas ni paquetes largos). Detección automática: ninguna, la
 //! transferencia se lanza desde la TUI (la firma `SOH .. S` no es lo bastante fiable).
 
+use crate::i18n::{CATALOG, t};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -323,12 +324,12 @@ fn remote_err(d: &[u8]) -> io::Error {
         .collect();
     io::Error::new(
         io::ErrorKind::ConnectionAborted,
-        format!("error del remoto: {msg}"),
+        t!(CATALOG, "zmodem.remote_error", msg = msg),
     )
 }
 
 fn timed_out() -> io::Error {
-    io::Error::new(io::ErrorKind::TimedOut, "el remoto no responde")
+    io::Error::new(io::ErrorKind::TimedOut, t!(CATALOG, "zmodem.remote_silent"))
 }
 
 struct Session<'a, S> {
@@ -568,9 +569,10 @@ async fn recv_inner<S: AsyncRead + AsyncWrite + Unpin + Send>(
                     out.pop();
                 }
                 if out.len() >= MAX_FILES {
-                    return Err(proto("demasiados ficheros en el lote"));
+                    return Err(proto(t!(CATALOG, "zmodem.too_many_batch")));
                 }
-                let raw = decode(&data, &s.link).ok_or_else(|| proto("nombre corrupto"))?;
+                let raw = decode(&data, &s.link)
+                    .ok_or_else(|| proto(t!(CATALOG, "zmodem.corrupt_name")))?;
                 let name = sanitize_name(&raw);
                 let (file, path) = create_unique(dest, &name).await?;
                 out.push(path.clone());
@@ -606,10 +608,10 @@ async fn recv_inner<S: AsyncRead + AsyncWrite + Unpin + Send>(
                 let Some(k) = cur.as_mut() else { continue };
                 let after = k.written + bytes.len() as u64;
                 if k.total.is_some_and(|t| after > t) {
-                    return Err(too_large("el fichero supera el tamaño anunciado"));
+                    return Err(too_large(t!(CATALOG, "zmodem.over_announced")));
                 }
                 if done_total.saturating_add(after) > max_total {
-                    return Err(too_large("se supera el tope total de bytes"));
+                    return Err(too_large(t!(CATALOG, "zmodem.over_total")));
                 }
                 k.file.write_all(&bytes).await?;
                 k.written = after;
@@ -635,7 +637,7 @@ async fn recv_inner<S: AsyncRead + AsyncWrite + Unpin + Send>(
                 s.c.write(&packet(&s.link, seq, b'Y', b"")).await?;
                 return Ok(());
             }
-            _ => return Err(proto("paquete Kermit inesperado")),
+            _ => return Err(proto(t!(CATALOG, "zmodem.unexpected_kermit"))),
         }
         last = packet(&s.link, seq, b'Y', &reply);
         s.c.write(&last).await?;

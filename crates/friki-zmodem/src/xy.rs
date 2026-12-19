@@ -1,5 +1,6 @@
 //! Xmodem (checksum y CRC, bloques de 128 y 1024) y Ymodem (bloque 0 + lote).
 
+use crate::i18n::{CATALOG, t};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -101,7 +102,7 @@ async fn start<S: AsyncRead + AsyncWrite + Unpin + Send>(
     }
     Err(io::Error::new(
         io::ErrorKind::TimedOut,
-        "el emisor no responde",
+        t!(CATALOG, "zmodem.sender_silent"),
     ))
 }
 
@@ -142,7 +143,7 @@ async fn recv_data<S: AsyncRead + AsyncWrite + Unpin + Send>(
                 recvd += d.len() as u64;
                 if recvd > budget {
                     c.cancel().await;
-                    return Err(crate::too_large("se supera el tope total de bytes"));
+                    return Err(crate::too_large(t!(CATALOG, "zmodem.over_total")));
                 }
                 match limit {
                     Some(lim) => {
@@ -170,13 +171,13 @@ async fn recv_data<S: AsyncRead + AsyncWrite + Unpin + Send>(
             Blk::Data(seq, _) if seq == expected.wrapping_sub(1) => c.write(&[ACK]).await?,
             Blk::Data(..) => {
                 c.cancel().await;
-                return Err(proto("número de bloque fuera de secuencia"));
+                return Err(proto(t!(CATALOG, "zmodem.block_out_of_seq")));
             }
             Blk::Bad => {
                 errors += 1;
                 if errors > RETRIES {
                     c.cancel().await;
-                    return Err(proto("demasiados bloques erróneos"));
+                    return Err(proto(t!(CATALOG, "zmodem.too_many_bad_blocks")));
                 }
                 c.write(&[NAK]).await?;
             }
@@ -234,7 +235,7 @@ pub(crate) async fn receive<S: AsyncRead + AsyncWrite + Unpin + Send>(
     loop {
         if out.len() >= MAX_FILES {
             c.cancel().await;
-            return Err(proto("demasiados ficheros en el lote"));
+            return Err(proto(t!(CATALOG, "zmodem.too_many_batch")));
         }
         let mut errors = 0;
         let hdr = loop {
@@ -244,7 +245,7 @@ pub(crate) async fn receive<S: AsyncRead + AsyncWrite + Unpin + Send>(
                     errors += 1;
                     if errors > RETRIES {
                         c.cancel().await;
-                        return Err(proto("bloque 0 no válido"));
+                        return Err(proto(t!(CATALOG, "zmodem.bad_block0")));
                     }
                     c.write(&[NAK]).await?;
                 }
@@ -327,7 +328,7 @@ async fn send_block<S: AsyncRead + AsyncWrite + Unpin + Send>(
     c.cancel().await;
     Err(io::Error::new(
         io::ErrorKind::TimedOut,
-        "demasiados reintentos",
+        t!(CATALOG, "zmodem.too_many_retries"),
     ))
 }
 
@@ -342,7 +343,10 @@ async fn send_eot<S: AsyncRead + AsyncWrite + Unpin + Send>(c: &mut Conn<'_, S>)
             Err(e) => return Err(e),
         }
     }
-    Err(io::Error::new(io::ErrorKind::TimedOut, "EOT sin confirmar"))
+    Err(io::Error::new(
+        io::ErrorKind::TimedOut,
+        t!(CATALOG, "zmodem.eot_unacked"),
+    ))
 }
 
 async fn wait_c<S: AsyncRead + AsyncWrite + Unpin + Send>(c: &mut Conn<'_, S>) -> io::Result<()> {

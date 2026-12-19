@@ -4,12 +4,15 @@
 #[doc(hidden)]
 pub mod proto; // pub solo para los objetivos de fuzzing
 
+mod i18n;
+use i18n::{CATALOG, t};
+
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
 use friki_core::config::TlsRevocation;
-use friki_core::tls::{SOFT_NOTICE, revocation_verifier};
+use friki_core::tls::{revocation_verifier, soft_notice};
 use friki_core::transport::{Stream, StreamEvent, StreamReader, StreamWriter};
 use proto::{Parser, Session};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -53,7 +56,7 @@ fn native_roots() -> io::Result<RootCertStore> {
     let loaded = rustls_native_certs::load_native_certs();
     store.add_parsable_certificates(loaded.certs);
     if store.is_empty() {
-        return Err(io::Error::other("sin certificados raíz del sistema"));
+        return Err(io::Error::other(t!(CATALOG, "telnet.no_roots")));
     }
     Ok(store)
 }
@@ -70,14 +73,18 @@ async fn connect_with(
     let limit = Duration::from_secs(opts.connect_timeout_secs.max(1));
     let tcp = tokio::time::timeout(limit, TcpStream::connect((host, port)))
         .await
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "tiempo de conexión agotado"))??;
+        .map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::TimedOut,
+                t!(CATALOG, "telnet.connect_timeout"),
+            )
+        })??;
     let _ = tcp.set_nodelay(true);
     match roots {
         // Sin TLS, todo (incluidas contraseñas) viaja en claro: se avisa en la propia sesión.
         // En RAW y TN3270 no: el aviso se mezclaría con los datos (en TN3270, binarios).
         None => {
-            let notice = (!opts.raw)
-                .then_some("Telnet sin TLS: el tráfico, incluidas las contraseñas, viaja en claro");
+            let notice = (!opts.raw).then(|| t!(CATALOG, "telnet.plain_notice"));
             Ok(start(tcp, opts, cols, rows, notice))
         }
         Some(roots) => {
@@ -112,12 +119,12 @@ async fn connect_with(
                 tokio::time::timeout(limit, TlsConnector::from(Arc::new(cfg)).connect(name, tcp))
                     .await
                     .map_err(|_| {
-                        io::Error::new(io::ErrorKind::TimedOut, "handshake TLS agotado")
+                        io::Error::new(io::ErrorKind::TimedOut, t!(CATALOG, "telnet.tls_timeout"))
                     })??;
             // Nada se degrada en silencio: el modo suave deja constancia en la propia sesión.
             let notice = degraded
                 .is_some_and(|d| d.load(std::sync::atomic::Ordering::Relaxed))
-                .then_some(SOFT_NOTICE);
+                .then(soft_notice);
             Ok(start(tls, opts, cols, rows, notice))
         }
     }
@@ -133,17 +140,17 @@ struct Writer {
 }
 
 fn poisoned() -> io::Error {
-    io::Error::other("sesión Telnet envenenada")
+    io::Error::other(t!(CATALOG, "telnet.poisoned"))
 }
 
 impl Writer {
     fn push(&self, d: Vec<u8>) -> io::Result<()> {
         self.queue.try_send(d).map_err(|e| match e {
             mpsc::error::TrySendError::Full(_) => {
-                io::Error::new(io::ErrorKind::WouldBlock, "cola de escritura llena")
+                io::Error::new(io::ErrorKind::WouldBlock, t!(CATALOG, "telnet.queue_full"))
             }
             mpsc::error::TrySendError::Closed(_) => {
-                io::Error::new(io::ErrorKind::BrokenPipe, "conexión cerrada")
+                io::Error::new(io::ErrorKind::BrokenPipe, t!(CATALOG, "telnet.closed"))
             }
         })
     }
@@ -179,7 +186,7 @@ impl StreamReader for Reader {
     }
 }
 
-fn start<S>(sock: S, opts: &TelnetOptions, cols: u16, rows: u16, notice: Option<&str>) -> Stream
+fn start<S>(sock: S, opts: &TelnetOptions, cols: u16, rows: u16, notice: Option<String>) -> Stream
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
@@ -234,7 +241,9 @@ where
                 && let Some(q) = replies.upgrade()
                 && q.send(reply).await.is_err()
             {
-                let _ = tx.send(StreamEvent::Lost("conexión cerrada".into())).await;
+                let _ = tx
+                    .send(StreamEvent::Lost(t!(CATALOG, "telnet.closed")))
+                    .await;
                 return;
             }
             if !data.is_empty() && tx.send(StreamEvent::Data(data)).await.is_err() {

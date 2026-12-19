@@ -1,0 +1,7 @@
+{
+  "data_bits": "data bits: 5 to 8",
+  "stop_bits": "stop bits: 1 or 2",
+  "queue_full": "write queue full",
+  "port_closed": "port closed",
+  "device_closed": "device closed"
+}

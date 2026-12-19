@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod i18n;
+use i18n::{CATALOG, t};
+
 use rhai::{Dynamic, Engine, EvalAltResult, Position, Scope};
 use tokio::runtime::Handle;
 
@@ -94,13 +97,13 @@ impl Default for Limits {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ScriptError {
-    #[error("compilación: {0}")]
+    #[error("{}", t!(CATALOG, "script.error.compile", e = .0))]
     Compile(String),
-    #[error("ejecución: {0}")]
+    #[error("{}", t!(CATALOG, "script.error.runtime", e = .0))]
     Runtime(String),
-    #[error("permiso denegado: {0}")]
+    #[error("{}", t!(CATALOG, "script.error.denied", e = .0))]
     Denied(String),
-    #[error("límite superado: {0}")]
+    #[error("{}", t!(CATALOG, "script.error.limit", e = .0))]
     Limit(String),
 }
 
@@ -165,7 +168,7 @@ fn secs(d: &Dynamic) -> R<f64> {
         .ok()
         .or_else(|| d.as_int().ok().map(|i| i as f64))
         .filter(|v| v.is_finite())
-        .ok_or_else(|| rt("el timeout debe ser un número de segundos"))
+        .ok_or_else(|| rt(t!(CATALOG, "script.timeout_number")))
 }
 
 fn needles(d: &Dynamic) -> R<Vec<String>> {
@@ -175,11 +178,11 @@ fn needles(d: &Dynamic) -> R<Vec<String>> {
     let arr = d
         .clone()
         .into_array()
-        .map_err(|_| rt("se esperaba una cadena o un array de cadenas"))?;
+        .map_err(|_| rt(t!(CATALOG, "script.string_or_array")))?;
     arr.into_iter()
         .map(|x| {
             x.into_string()
-                .map_err(|_| rt("el array solo admite cadenas"))
+                .map_err(|_| rt(t!(CATALOG, "script.array_strings_only")))
         })
         .collect()
 }
@@ -193,7 +196,7 @@ impl Ctx {
             .max_runtime
             .checked_sub(self.start.elapsed())
             .filter(|d| !d.is_zero())
-            .ok_or_else(|| sig(Signal::Limit("tiempo máximo de ejecución".into())))
+            .ok_or_else(|| sig(Signal::Limit(t!(CATALOG, "script.max_runtime"))))
     }
 
     /// Timeout efectivo: el dado (en segundos) o `default_wait`, nunca más del tiempo restante.
@@ -232,7 +235,10 @@ impl Ctx {
         if self.connect {
             Ok(())
         } else {
-            Err(sig(Signal::Denied("conectar/desconectar".into())))
+            Err(sig(Signal::Denied(t!(
+                CATALOG,
+                "script.connect_disconnect"
+            ))))
         }
     }
 
@@ -240,7 +246,7 @@ impl Ctx {
         if self.config {
             Ok(())
         } else {
-            Err(sig(Signal::Denied("lectura de configuración".into())))
+            Err(sig(Signal::Denied(t!(CATALOG, "script.read_config"))))
         }
     }
 
@@ -257,10 +263,10 @@ impl Ctx {
             };
             match p.file_name() {
                 Some(n) => parent.canonicalize().map(|d| d.join(n)),
-                None => return Err(rt("nombre de fichero no válido")),
+                None => return Err(rt(t!(CATALOG, "script.bad_filename"))),
             }
         } else {
-            return Err(rt(format!("no existe: {path}")));
+            return Err(rt(t!(CATALOG, "script.not_found", path = path)));
         }
         .map_err(|e| rt(format!("{path}: {e}")))?;
         if self.allowed(&resolved, write) {
@@ -276,10 +282,12 @@ impl Ctx {
     }
 
     fn denied(&self, path: &str, write: bool) -> Box<EvalAltResult> {
-        sig(Signal::Denied(format!(
-            "{} {path}",
-            if write { "escritura en" } else { "lectura de" }
-        )))
+        let what = if write {
+            t!(CATALOG, "script.write_to")
+        } else {
+            t!(CATALOG, "script.read_of")
+        };
+        sig(Signal::Denied(format!("{what} {path}")))
     }
 
     /// Abre sin seguir symlinks finales ni bloquear en FIFOs, y valida sobre el
@@ -301,7 +309,7 @@ impl Ctx {
         let f = o.open(&p).map_err(|e| rt(format!("{path}: {e}")))?;
         let md = f.metadata().map_err(|e| rt(format!("{path}: {e}")))?;
         if !md.is_file() {
-            return Err(rt(format!("{path}: no es un fichero regular")));
+            return Err(rt(t!(CATALOG, "script.not_regular", path = path)));
         }
         let real = fd_path(&f, &p).map_err(|e| rt(format!("{path}: {e}")))?;
         if self.allowed(&real, write) {
@@ -378,7 +386,7 @@ fn register(engine: &mut Engine) {
                 c.0.host
                     .session_info(name)
                     .map(SessionConfiguration)
-                    .ok_or_else(|| rt(format!("sesión no encontrada: {name}")))
+                    .ok_or_else(|| rt(t!(CATALOG, "script.session_not_found", name = name)))
             },
         )
         .register_fn(
@@ -390,7 +398,7 @@ fn register(engine: &mut Engine) {
                     "Port" => Ok(Dynamic::from(i64::from(i.port))),
                     "Username" => Ok(Dynamic::from(i.username.clone())),
                     "Protocol" => Ok(Dynamic::from(i.protocol.clone())),
-                    _ => Err(rt(format!("opción no disponible: {name}"))),
+                    _ => Err(rt(t!(CATALOG, "script.option_unavailable", name = name))),
                 }
             },
         )
@@ -500,14 +508,14 @@ fn register(engine: &mut Engine) {
                 .read_to_end(&mut buf)
                 .map_err(|e| rt(format!("{path}: {e}")))?;
             if buf.len() > MAX_BYTES {
-                return Err(rt("fichero demasiado grande"));
+                return Err(rt(t!(CATALOG, "script.file_too_big")));
             }
-            String::from_utf8(buf).map_err(|_| rt(format!("{path}: no es UTF-8")))
+            String::from_utf8(buf).map_err(|_| rt(t!(CATALOG, "script.not_utf8", path = path)))
         })
         .register_fn("Write", |f: &mut Fs, path: &str, text: &str| -> R<()> {
             use std::io::Write;
             if text.len() > MAX_BYTES {
-                return Err(rt("texto demasiado grande"));
+                return Err(rt(t!(CATALOG, "script.text_too_big")));
             }
             let mut file = f.0.open_checked(path, true)?;
             file.set_len(0)
@@ -522,11 +530,11 @@ fn map_err(e: EvalAltResult) -> Result<i64, ScriptError> {
             Some(Signal::Quit(n)) => Ok(n),
             Some(Signal::Denied(m)) => Err(ScriptError::Denied(m)),
             Some(Signal::Limit(m)) => Err(ScriptError::Limit(m)),
-            Some(Signal::Cancelled) => Err(ScriptError::Runtime("cancelado".into())),
-            None => Err(ScriptError::Limit("script terminado".into())),
+            Some(Signal::Cancelled) => Err(ScriptError::Runtime(t!(CATALOG, "script.cancelled"))),
+            None => Err(ScriptError::Limit(t!(CATALOG, "script.terminated"))),
         },
         EvalAltResult::ErrorRuntime(d, pos) => Err(ScriptError::Runtime(match pos.line() {
-            Some(l) => format!("{d} (línea {l})"),
+            Some(l) => t!(CATALOG, "script.at_line", d = d, l = l),
             None => d.to_string(),
         })),
         EvalAltResult::ErrorInFunctionCall(_, _, inner, _) => map_err(*inner),
@@ -556,11 +564,12 @@ fn run_blocking(
         if cancel_p.is_cancelled() {
             Some(Dynamic::from(Signal::Cancelled))
         } else if ops > max_ops {
-            Some(Dynamic::from(Signal::Limit("operaciones máximas".into())))
+            Some(Dynamic::from(Signal::Limit(t!(CATALOG, "script.max_ops"))))
         } else if start.elapsed() > max_rt {
-            Some(Dynamic::from(Signal::Limit(
-                "tiempo máximo de ejecución".into(),
-            )))
+            Some(Dynamic::from(Signal::Limit(t!(
+                CATALOG,
+                "script.max_runtime"
+            ))))
         } else {
             None
         }
@@ -570,9 +579,14 @@ fn run_blocking(
     engine.on_debug(|_, _, _| {});
     register(&mut engine);
 
-    let ast = engine
-        .compile(source)
-        .map_err(|e| ScriptError::Compile(format!("línea {}: {}", e.1.line().unwrap_or(0), e.0)))?;
+    let ast = engine.compile(source).map_err(|e| {
+        ScriptError::Compile(t!(
+            CATALOG,
+            "script.compile_line",
+            line = e.1.line().unwrap_or(0),
+            e = e.0
+        ))
+    })?;
     let ctx = Arc::new(Ctx {
         host,
         handle,
@@ -632,7 +646,7 @@ pub async fn run_cancellable(
         run_blocking(&source, args, host, &perms, limits, handle, cancel)
     })
     .await
-    .map_err(|e| ScriptError::Runtime(format!("tarea del script: {e}")))?
+    .map_err(|e| ScriptError::Runtime(t!(CATALOG, "script.task", e = e)))?
 }
 
 /// Ejecuta el script con `args` (`crt.Arguments`). Devuelve el valor de `crt.Quit(n)` o 0.

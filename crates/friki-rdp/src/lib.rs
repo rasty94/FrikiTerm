@@ -12,6 +12,7 @@
 
 pub mod clip;
 pub mod display;
+mod i18n;
 pub mod keymap;
 pub mod pointer;
 pub mod quality;

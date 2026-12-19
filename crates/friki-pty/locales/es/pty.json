@@ -1,0 +1,5 @@
+{
+  "queue_full": "cola de escritura llena",
+  "closed": "PTY cerrado",
+  "poisoned": "PTY envenenado"
+}

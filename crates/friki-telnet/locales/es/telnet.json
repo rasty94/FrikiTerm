@@ -1,0 +1,9 @@
+{
+  "no_roots": "sin certificados raíz del sistema",
+  "connect_timeout": "tiempo de conexión agotado",
+  "plain_notice": "Telnet sin TLS: el tráfico, incluidas las contraseñas, viaja en claro",
+  "tls_timeout": "handshake TLS agotado",
+  "poisoned": "sesión Telnet envenenada",
+  "queue_full": "cola de escritura llena",
+  "closed": "conexión cerrada"
+}

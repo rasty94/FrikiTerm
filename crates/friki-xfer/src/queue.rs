@@ -4,6 +4,7 @@
 //! Reconexión opcional: con [`Queue::with_reconnect`], un error de red o de E/S pide un
 //! `remote` nuevo antes de reintentar (y la copia se reanuda desde lo ya escrito).
 
+use crate::i18n::{CATALOG, t};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -219,7 +220,7 @@ impl Inner {
                         self.emit(QueueEvent::Retrying {
                             id: ctx.id,
                             attempt,
-                            error: format!("reconexión: {e}"),
+                            error: t!(CATALOG, "xfer.queue.reconnect", e = e),
                         });
                     }
                 }
@@ -337,7 +338,7 @@ impl Inner {
             match st.kind {
                 Kind::Dir => {
                     if !job.recursive {
-                        return Err(Error::Protocol(format!("{s} es un directorio")));
+                        return Err(Error::Protocol(t!(CATALOG, "xfer.queue.is_dir", s = s)));
                     }
                     if self
                         .retry(ctx, || async { self.ends(dir).1.stat(&d).await })

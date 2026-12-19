@@ -4,6 +4,7 @@
 pub mod client;
 pub mod datastream;
 pub mod ebcdic;
+mod i18n;
 pub mod keys;
 pub mod render;
 pub mod screen;
