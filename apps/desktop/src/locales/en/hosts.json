@@ -34,9 +34,5 @@
   "noResults": "No results",
   "emptyFolder": "Empty folder",
   "noMatch": "No host matches “{query}”.",
-  "folderNone": "There are no hosts in this folder.",
-  "connect": "Connect",
-  "openSftp": "Open SFTP",
-  "duplicate": "Duplicate",
-  "edit": "Edit"
+  "folderNone": "There are no hosts in this folder."
 }

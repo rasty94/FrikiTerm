@@ -265,11 +265,11 @@
       y={menu.y}
       onclose={() => (menu = null)}
       items={[
-        { label: t("hosts.connect"), icon: "terminal", run: () => connect(h) },
-        ...(h.protocol === "ssh" ? [{ label: t("hosts.openSftp"), icon: "folder", run: () => openSftp(h) }] : []),
-        { label: t("hosts.duplicate"), icon: "layers", run: () => void duplicate(h) },
-        { label: t("hosts.edit"), icon: "pencil", run: () => (editor = { host: h }) },
-        { label: t("hosts.delete"), icon: "trash", danger: true, run: () => void remove(h) },
+        { label: t("cmpContextMenu.connect"), run: () => connect(h) },
+        ...(h.protocol === "ssh" ? [{ label: t("cmpContextMenu.openSftp"), run: () => openSftp(h) }] : []),
+        { label: t("cmpContextMenu.duplicate"), run: () => void duplicate(h) },
+        { label: t("cmpContextMenu.edit"), run: () => (editor = { host: h }) },
+        { label: t("cmpContextMenu.delete"), danger: true, run: () => void remove(h) },
       ]}
     />
   {/if}

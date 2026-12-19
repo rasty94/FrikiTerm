@@ -3,7 +3,7 @@
   import { rdpClose, rdpInput, rdpOpen } from "../lib/api";
   import type { RdpEvent, RdpId, RdpInput } from "../lib/types";
   import { app, patchLeaf, setActiveLeaf, toast, type Leaf } from "../lib/state.svelte";
-  import { NEGOTIATED_NOTE, RDP_CLIP_MAX_BYTES, batchResize, clipboardToSend, paintBatch, resizeDebouncer, statsLabel, toRemote, wheelUnits, type RdpStatsView } from "../lib/rdp";
+  import { negotiatedNote, RDP_CLIP_MAX_BYTES, batchResize, clipboardToSend, paintBatch, resizeDebouncer, statsLabel, toRemote, wheelUnits, type RdpStatsView } from "../lib/rdp";
   import { errMsg } from "../lib/session";
   import { RemoteCursor } from "../lib/rdpCursor";
   import { t } from "../lib/i18n.svelte";
@@ -270,7 +270,7 @@
       <span class="detail text">{leaf.status.text}</span>
       <button class="sbtn" onclick={() => void start()}>{t("cmpRdpPane.reconnect")}</button>
     {:else if stats}
-      <span class="detail" title={NEGOTIATED_NOTE}>{statsLabel(stats)}</span>
+      <span class="detail" title={negotiatedNote()}>{statsLabel(stats)}</span>
     {/if}
     {#if remote.width}
       <span class="dims" title={dynamic ? t("cmpRdpPane.dynamicTitle") : t("cmpRdpPane.scaledTitle")}>

@@ -34,9 +34,5 @@
   "noResults": "Sin resultados",
   "emptyFolder": "Carpeta vacía",
   "noMatch": "Ningún host coincide con «{query}».",
-  "folderNone": "No hay hosts en esta carpeta.",
-  "connect": "Conectar",
-  "openSftp": "Abrir SFTP",
-  "duplicate": "Duplicar",
-  "edit": "Editar"
+  "folderNone": "No hay hosts en esta carpeta."
 }

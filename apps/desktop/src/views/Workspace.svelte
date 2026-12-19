@@ -59,5 +59,5 @@
   @media (max-width: 640px) { .restore { flex-wrap: wrap; } .restore span { flex-basis: calc(100% - 30px); } }
   .bodies { flex: 1; min-height: 0; display: flex; background: var(--term-bg); }
   .body { flex: 1; min-width: 0; min-height: 0; display: flex; }
-  .empty-state code { font-size: 12px; color: var(--fg); }
+  .empty-state :global(code) { font-size: 12px; color: var(--fg); }
 </style>

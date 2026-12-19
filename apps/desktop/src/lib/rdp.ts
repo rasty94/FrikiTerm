@@ -100,8 +100,6 @@ import { t } from "./i18n.svelte";
 
 /** Lo que no cambia en caliente: se negocia al conectar. */
 export const negotiatedNote = (): string => t("lib.rdp.negotiatedNote");
-/** Obsoleto: usar `negotiatedNote()`, que sigue al idioma. */
-export const NEGOTIATED_NOTE = "La profundidad de color y los efectos del escritorio se negocian al conectar: cambian al reconectar. Los fotogramas por segundo y el agrupado se ajustan en vivo.";
 
 /** Espera tras el último cambio de tamaño de la ventana antes de pedírselo al servidor. */
 export const RESIZE_DEBOUNCE_MS = 400;
