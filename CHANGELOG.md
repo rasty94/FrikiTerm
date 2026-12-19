@@ -3,6 +3,8 @@
 ## Sin publicar
 
 - **Multi-idioma (español e inglés)** en todo el programa: Desktop (interfaz y mensajes del backend), TUI, CLI (también toda la ayuda de `--help`) y los mensajes de error y avisos de todos los crates. Por defecto, el idioma del sistema (español si empieza por `es`, si no inglés); se cambia en Ajustes de Desktop, con `language = "es"|"en"` en `config.toml`, con `FRIKI_LANG` o con `friki --lang es|en`. En inglés, las confirmaciones aceptan `y` además de `s`. Los textos propios de clap (`Usage:`, `Print help`) siguen en inglés. Detalles en `docs/I18N.md`.
+- **Idioma desde la TUI**: prefijo + `l` (acción `language`) abre «Automático / Español / English»; cambia al momento y lo guarda en `config.toml` sin tocar el resto. Si en `[bindings]` ya tenías otra acción en `l`, FrikiTerm avisará de tecla repetida al arrancar: asigna `language` a otra tecla.
+- **Notificación de Android** («N sesiones abiertas») en el idioma de la app.
 
 **In English:** FrikiTerm now speaks English as well as Spanish across the desktop app, the TUI, the CLI (including all `--help` text) and every error message. It follows the system language by default; choose it in Settings → Language, with `language` in `config.toml`, `FRIKI_LANG` or `friki --lang es|en`.
 
