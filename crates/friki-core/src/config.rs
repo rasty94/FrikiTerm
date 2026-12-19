@@ -998,6 +998,42 @@ pub fn import_ssh_config_report(path: &Path) -> Result<(Vec<SessionConfig>, Vec<
     import_with_env(path, home.as_deref(), user.as_deref())
 }
 
+/// Recuento de [`guardar_importadas`].
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Guardadas {
+    pub escritas: u32,
+    /// Omitidas porque ya había una sesión con ese nombre (y no se usó `force`).
+    pub omitidas: u32,
+}
+
+/// Guarda sesiones importadas sin pisar las que ya tienen ese nombre (salvo `force`).
+/// Lo usan `sessions import-ssh-config`, `sessions import --from` y las importaciones de escritorio.
+/// Un error al escribir una sesión va a `avisos` y no detiene el resto.
+pub fn guardar_importadas(
+    dir: &Path,
+    importadas: &[SessionConfig],
+    force: bool,
+    avisos: &mut Vec<String>,
+) -> Result<Guardadas> {
+    let mut nombres: std::collections::HashSet<String> =
+        load_sessions(dir)?.into_iter().map(|s| s.name).collect();
+    let mut g = Guardadas::default();
+    for s in importadas {
+        if !force && nombres.contains(&s.name) {
+            g.omitidas += 1;
+            continue;
+        }
+        match save_session(dir, s) {
+            Ok(_) => {
+                g.escritas += 1;
+                nombres.insert(s.name.clone());
+            }
+            Err(e) => avisos.push(format!("{}: {e}", s.name)),
+        }
+    }
+    Ok(g)
+}
+
 fn import_with_env(
     path: &Path,
     home: Option<&Path>,
@@ -2209,5 +2245,48 @@ Host late
             "{texto}"
         );
         assert_eq!(load_sessions(&dir).unwrap()[1], web);
+    }
+
+    #[test]
+    fn guardar_importadas_no_pisa_salvo_force() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("sessions");
+        let uno = SessionConfig {
+            name: "uno".into(),
+            host: "10.0.0.1".into(),
+            ..Default::default()
+        };
+        let dos = SessionConfig {
+            name: "dos".into(),
+            ..uno.clone()
+        };
+        let mut avisos = Vec::new();
+        let importadas = [uno.clone(), dos.clone(), uno.clone()];
+        // Dentro del mismo lote, el segundo «uno» también se omite.
+        let g = guardar_importadas(&dir, &importadas, false, &mut avisos).unwrap();
+        assert_eq!(
+            g,
+            Guardadas {
+                escritas: 2,
+                omitidas: 1
+            }
+        );
+        let g = guardar_importadas(&dir, &[dos], false, &mut avisos).unwrap();
+        assert_eq!(
+            g,
+            Guardadas {
+                escritas: 0,
+                omitidas: 1
+            }
+        );
+        let g = guardar_importadas(&dir, &[uno], true, &mut avisos).unwrap();
+        assert_eq!(
+            g,
+            Guardadas {
+                escritas: 1,
+                omitidas: 0
+            }
+        );
+        assert!(avisos.is_empty());
     }
 }

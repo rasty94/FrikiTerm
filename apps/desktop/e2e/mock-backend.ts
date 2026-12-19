@@ -75,6 +75,7 @@ export function installBackend(): void {
     },
     host_delete: ({ name }) => { hosts = hosts.filter((h) => h.name !== name); },
     hosts_import_ssh_config: () => ({ added: 0, warnings: [] }),
+    hosts_import: () => ({ added: 0, warnings: [] }),
     app_subscribe: ({ events }) => { appChannel = chOf(events); },
     prompt_answer: () => null,
     term_open: ({ output, events }) => {

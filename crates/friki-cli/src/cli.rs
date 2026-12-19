@@ -314,6 +314,17 @@ pub enum SessionsAction {
         #[arg(long)]
         force: bool,
     },
+    /// Importa sesiones de PuTTY o SecureCRT (sin sobrescribir las existentes).
+    Import {
+        /// Herramienta de origen.
+        #[arg(long, value_parser = ["putty", "securecrt"])]
+        from: String,
+        /// PuTTY: fichero `.reg` exportado. SecureCRT: carpeta `Sessions`.
+        path: PathBuf,
+        /// Lista lo que se importaría sin guardar nada.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Escribe las sesiones SSH como bloques `Host` de `ssh_config` (sin secretos).
     ExportSshConfig {
         /// Fichero de salida; por defecto, la salida estándar.

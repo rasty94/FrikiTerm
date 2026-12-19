@@ -67,6 +67,7 @@ test.describe("Android", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Hosts", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /Importar/ })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Importar de otra aplicación" })).toHaveCount(0);
     await page.getByRole("button", { name: "Nuevo host" }).first().click();
     const options = await page.getByRole("combobox", { name: "Protocolo" }).locator("option").allTextContents();
     expect(options).toContain("SSH");

@@ -40,6 +40,7 @@ pub fn run() {
             hosts::host_save,
             hosts::host_delete,
             hosts::hosts_import_ssh_config,
+            hosts::hosts_import,
             term::term_open,
             term::term_write,
             term::term_resize,
