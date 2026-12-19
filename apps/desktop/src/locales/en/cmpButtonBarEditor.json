@@ -23,5 +23,5 @@
   "noButtons": "No buttons. Add one and choose a snippet or type its text.",
   "escapes": "In own text: <code>\\r</code> Enter, <code>\\t</code> tab, <code>\\e</code> Esc, <code>\\x03</code> Ctrl+C (any byte with <code>\\xHH</code>), <code>\\\\</code> backslash.",
   "addButton": "Add button",
-  "noBars": "No bars yet. Create one with «{newBar}»."
+  "noBars": "No bars yet. Create one with “{newBar}”."
 }

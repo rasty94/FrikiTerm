@@ -7,11 +7,11 @@
     "nameRequired": "Each bar needs a name (up to 64 characters, no line breaks)",
     "duplicate": "Duplicate bar name: {name}",
     "tooManyButtons": "Too many buttons in “{name}”",
-    "noLabel": "There is a button without a label in “{name}”",
-    "needsContent": "The button “{label}” in “{name}” needs a snippet or a text",
+    "noLabel": "A button in “{name}” has no label",
+    "needsContent": "The button “{label}” in “{name}” needs a snippet or some text",
     "textTooLong": "The text of the button “{label}” is too long",
     "badEscape": "Invalid escape in the button “{label}” (use \\r \\n \\t \\e \\\\ or \\xHH)",
-    "noSnippet": "There is a button without a snippet in “{name}”"
+    "noSnippet": "A button in “{name}” has no snippet"
   },
   "forward": {
     "badBind": "Invalid listen address",
@@ -34,18 +34,18 @@
     "uri": "Paste a URI that starts with otpauth://"
   },
   "hostForm": {
-    "baud": "Speed: positive integer (e.g. 115200)",
+    "baud": "Baud rate: positive integer (e.g. 115200)",
     "fwdBindEmpty": "empty listen address",
     "fwdPort": "listen port between 1 and 65535",
-    "fwdHost": "destination host is missing",
+    "fwdHost": "destination host is required",
     "fwdHostPort": "destination port between 1 and 65535",
-    "name": "The name is missing",
+    "name": "Name is required",
     "device": "Choose or type a device",
     "dataBits": "Between 5 and 8",
     "stopBits": "1 or 2",
-    "host": "The host is missing",
+    "host": "Host is required",
     "port": "Port between 1 and 65535",
-    "crl": "With revocation enabled, give at least one CRL file",
+    "crl": "With revocation enabled, specify at least one CRL file",
     "int0off": "Integer of 0 or more (0 disables)",
     "int1": "Integer of 1 or more",
     "forward": "Forward {n}: {msg}"
@@ -68,7 +68,7 @@
     "view_sftp": "Go to SFTP",
     "view_keychain": "Go to Keychain",
     "view_snippets": "Go to Snippets",
-    "view_forwards": "Go to Forwards",
+    "view_forwards": "Go to Port forwards",
     "view_settings": "Go to Settings",
     "pageDown": "PgDn",
     "pageUp": "PgUp"
@@ -78,8 +78,8 @@
     "closeTab": "Close “{title}”? The active session will be closed.",
     "maxSplit": "Only 2 levels of splitting are supported",
     "closeOthers": "Close the other {n} tabs? Their active sessions will be closed.",
-    "broadcastOn": "Broadcast on: what you type goes to all panes of the tab",
-    "broadcastOff": "Broadcast off",
+    "broadcastOn": "Send to all is on: what you type goes to all panes in the tab",
+    "broadcastOff": "Send to all is off",
     "close": "Close"
   },
   "sftp": {

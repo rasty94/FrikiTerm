@@ -4,6 +4,6 @@
   "host_key": "host key rejected: {value}",
   "negotiation": "algorithm negotiation: {value}",
   "verifier_rejected": "the verifier rejected the server key",
-  "queue_full": "write queue is full",
+  "queue_full": "write queue full",
   "channel_closed": "channel closed"
 }

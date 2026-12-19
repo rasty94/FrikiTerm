@@ -1,5 +1,5 @@
 {
-  "forward_error": "port forwarding {forward}: {error}",
+  "forward_error": "forward {forward}: {error}",
   "reconnect_failed": "reconnection failed after {max} attempts: {reason}",
   "session_ended": "[session ended: code {code}]",
   "session_lost": "[session lost: {error}]",

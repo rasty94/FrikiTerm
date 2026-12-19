@@ -9,7 +9,7 @@
   "allHosts": "All hosts",
   "welcome": "Welcome to FrikiTerm",
   "firstAndroid": "You have no saved hosts yet. Create the first one.",
-  "first": "You have no saved hosts yet. Import the ones from your <code>~/.ssh/config</code> or create one by hand.",
+  "first": "You have no saved hosts yet. Import the ones in your <code>~/.ssh/config</code> or create one by hand.",
   "importSshConfig": "Import ~/.ssh/config",
   "newHost": "New host",
   "title": "Hosts",

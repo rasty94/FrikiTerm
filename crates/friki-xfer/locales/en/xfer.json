@@ -19,8 +19,8 @@
     "downgrade": "redirect from https to http rejected",
     "unsupported": "{what} is not supported by this backend",
     "scheme": "expected http:// or https://",
-    "read_only": "write over HTTP (read-only)",
-    "list": "list directories over HTTP",
+    "read_only": "writing over HTTP (read-only)",
+    "list": "listing directories over HTTP",
     "no_resume": "the server does not support resuming (Range)"
   },
   "local": {
@@ -37,8 +37,8 @@
     "too_many_parts": "object with too many parts",
     "no_etag": "S3 part without ETag",
     "complete": "completing S3 multipart: {e}",
-    "rename_big": "rename objects larger than 5 GiB",
-    "resume_upload": "resume an upload",
+    "rename_big": "renaming objects larger than 5 GiB",
+    "resume_upload": "resuming an upload",
     "insecure_warning": "friki: warning: S3 endpoint {host} without TLS: credentials in cleartext (FRIKI_S3_INSECURE=1)"
   },
   "scp": {
@@ -58,7 +58,7 @@
     "absurd_size": "absurd size: {size}",
     "empty_stack": "empty directory stack",
     "name_rejected": "name rejected",
-    "dir_without_recursive": "the remote sends a directory without recursive",
+    "dir_without_recursive": "the remote host sends a directory without recursive",
     "exists_not_dir": "exists and is not a directory: {name}",
     "e_without_dir": "E without an open directory",
     "unexpected_msg": "unexpected scp message: {b}",

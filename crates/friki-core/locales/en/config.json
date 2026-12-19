@@ -21,7 +21,7 @@
   "template_depth": "template chain deeper than {max}",
   "template_missing": "template `{t}` does not exist",
   "session_name_invalid": "session name is not valid as a file name",
-  "template_in_use": "it is the template of: {users}",
+  "template_in_use": "it is the template for: {users}",
   "folder_invalid": "invalid folder: `{folder}`",
   "import": {
     "directive_ignored": "{label}: directive {key} ignored ({val})",
@@ -30,7 +30,7 @@
     "global": "(global)"
   },
   "export": {
-    "not_ssh": "{name}: not an SSH protocol, skipped",
+    "not_ssh": "{name}: not an SSH session, skipped",
     "bad_alias": "{name}: not a valid Host alias, skipped",
     "proxy": "{name}: uses an outbound proxy, which ssh_config cannot express without ProxyCommand; skipped",
     "not_exportable": "{name}: {key} skipped, the value `{raw}` cannot be exported"

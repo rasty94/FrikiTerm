@@ -8,8 +8,8 @@
   "quickTitle": "SSH by default; with rdp:// it opens Remote Desktop (3389)",
   "connect": "Connect",
   "recent": "Recent quick connections",
-  "searchHost": "Search saved host…",
-  "searchHostLabel": "Search saved host",
+  "searchHost": "Search saved hosts…",
+  "searchHostLabel": "Search saved hosts",
   "savedHosts": "Saved hosts",
   "noMatch": "No host matches",
   "noHosts": "No saved hosts"

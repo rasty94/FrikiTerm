@@ -5,7 +5,7 @@ afterEach(() => setLangPref("auto"));
 
 it("los componentes se traducen al inglés y al español con parámetros", () => {
   setLangPref("en");
-  expect(t("cmpButtonBar.send", { what: "ls" })).toBe("Send «ls»");
+  expect(t("cmpButtonBar.send", { what: "ls" })).toBe("Send “ls”");
   expect(t("cmpHostForm.fwdError", { n: 2, err: "x" })).toBe("Forward 2: x");
   setLangPref("es");
   expect(t("cmpButtonBar.send", { what: "ls" })).toBe("Enviar «ls»");

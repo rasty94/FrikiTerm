@@ -5,7 +5,7 @@
   "binding_duplicate": "binding `{name}` = `{text}` repeats that of `{other}`: ignored",
   "hint": " {p} {q} quit  {h} help ",
   "help_title": "Key bindings (prefix {p}, tmux-style):",
-  "help_send_prefix": "  {p} {p}   send the prefix to the remote",
+  "help_send_prefix": "  {p} {p}   send the prefix to the remote host",
   "help_close": "(any key closes the help)",
   "actions": {
     "new-tab": "new tab",

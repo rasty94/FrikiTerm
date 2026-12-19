@@ -18,6 +18,6 @@
   "secret_missing": "missing secret",
   "id_exists": "an entry with that id already exists",
   "not_found": "entry not found",
-  "no_secret": "no secret in the keyring",
+  "no_secret": "no secret in the keychain",
   "counter_exhausted": "counter exhausted"
 }
