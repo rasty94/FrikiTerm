@@ -40,7 +40,7 @@ ${body}
 | Rocky Linux/RHEL 9 y 10 aarch64 | — | \`friki-${version}-1.el9.aarch64.rpm\` |
 | Otro Linux x86_64 | \`FrikiTerm_${version}_x86_64.AppImage\` | \`friki-${tag}-x86_64-unknown-linux-gnu.tar.gz\` |
 | Otro Linux aarch64 | — | \`friki-${tag}-aarch64-unknown-linux-gnu.tar.gz\` |
-| Android 7.0+ (beta, solo SSH) | \`FrikiTerm_${version}_android-aarch64.apk\` | — |
+| Android 7.0+ (beta: SSH y SFTP) | \`FrikiTerm_${version}_android-aarch64.apk\` | — |
 
 ## Verificar
 

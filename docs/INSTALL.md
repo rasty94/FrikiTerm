@@ -24,7 +24,7 @@ Cada release de GitHub (`https://github.com/rasty94/FrikiTerm/releases`) incluye
 | `FrikiTerm_X.Y.Z_x86_64.AppImage` | App de escritorio, Linux x86_64 (portable) |
 | `FrikiTerm_X.Y.Z_x64.msi` | App de escritorio, Windows x64 (instalador MSI) |
 | `FrikiTerm_X.Y.Z_x64.exe` | App de escritorio, Windows x64 (instalador NSIS) |
-| `FrikiTerm_X.Y.Z_android-aarch64.apk` | App de Android (beta, solo SSH), aarch64 |
+| `FrikiTerm_X.Y.Z_android-aarch64.apk` | App de Android (beta: SSH y SFTP), aarch64 |
 | `SHA256SUMS` | Hashes SHA-256 de todos los ficheros anteriores |
 | `*.sigstore.json` | Firma keyless (cosign) de cada fichero y de `SHA256SUMS` |
 
@@ -139,15 +139,15 @@ Después ábrela normalmente. Alternativa desde la interfaz: Ajustes del Sistema
 
 Sin notarización ni firma de Windows, las actualizaciones son manuales: descarga la nueva versión desde la release.
 
-### Android (beta, solo SSH)
+### Android (beta: SSH y SFTP)
 
-El APK de la release (`FrikiTerm_X.Y.Z_android-aarch64.apk`) es una **beta**: solo SSH. Requisitos: Android 7.0 o superior (API 24) y un dispositivo aarch64 (el habitual hoy en móviles y tabletas).
+El APK de la release (`FrikiTerm_X.Y.Z_android-aarch64.apk`) es una **beta**: SSH y SFTP (desde la v0.1.5). Requisitos: Android 7.0 o superior (API 24) y un dispositivo aarch64 (el habitual hoy en móviles y tabletas).
 
 1. Verifica el APK con los pasos de la sección 2 (SHA256SUMS, cosign y `gh attestation verify`), cambiando el nombre del fichero.
 2. Cópialo al dispositivo y ábrelo. Android pedirá permitir **instalar apps de origen desconocido** para la app desde la que lo abres (navegador o gestor de ficheros); es un ajuste por app y puedes retirarlo después.
 3. Las actualizaciones son manuales: instala el APK nuevo encima (mismo certificado de firma, se conservan los datos).
 
-Qué no hay en esta beta: SFTP (llega en la versión siguiente a la v0.1.4, con los ficheros en `Android/data/<app>/files/Download/FrikiTerm` y sin poder elegir otra carpeta), puerto serie ni importar `~/.ssh/config`. La terminal local abre el shell de Android (`/system/bin/sh`), con lo poco que permite a una app. Qué hay que saber:
+SFTP guarda y sube los ficheros en `Android/data/<app>/files/Download/FrikiTerm` (no se puede elegir otra carpeta). Qué no hay en esta beta: puerto serie, RDP ni importar sesiones. La terminal local abre el shell de Android (`/system/bin/sh`), con lo poco que permite a una app. Qué hay que saber:
 
 - Mientras haya sesiones abiertas, FrikiTerm muestra una notificación fija («N sesiones abiertas»): es el servicio en primer plano que mantiene la red al cambiar de app, porque sin él Android corta las conexiones a los pocos segundos. La primera vez, Android pide permiso para notificaciones; si se deniega, las sesiones se mantienen igual, pero la notificación no se ve. Quitar la app de Recientes cierra todas las sesiones.
 - Las contraseñas, frases de clave y semillas OTP se guardan cifradas con Android Keystore.
