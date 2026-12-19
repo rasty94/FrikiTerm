@@ -1,5 +1,6 @@
 //! Error común de todos los comandos: `{ kind, message }`.
 
+use crate::i18n::t;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,7 +34,10 @@ impl CmdError {
         Self::new(ErrorKind::Invalid, message)
     }
     pub fn unsupported(what: &str) -> Self {
-        Self::new(ErrorKind::Unsupported, format!("{what}: no implementado"))
+        Self::new(
+            ErrorKind::Unsupported,
+            t!("app.error.not_implemented", what = what),
+        )
     }
 }
 
@@ -41,7 +45,7 @@ impl CmdError {
 pub fn not_on_android<T>(what: &str) -> Result<T, CmdError> {
     Err(CmdError::new(
         ErrorKind::Unsupported,
-        format!("{what}: no disponible en Android"),
+        t!("app.error.not_on_android", what = what),
     ))
 }
 

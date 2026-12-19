@@ -24,6 +24,7 @@ use crate::dto::{
     TermId, TermTarget,
 };
 use crate::error::{CmdError, ErrorKind};
+use crate::i18n::t;
 use crate::state::{AppState, ConnHandle, PROMPT_TIMEOUT, TermCmd, TermHandle};
 
 /// Trozo de salida: se envía al llenarse o a los 16 ms del primer byte pendiente.
@@ -165,7 +166,7 @@ fn to_dto(p: friki_session::Prompt) -> Prompt {
 
 fn check_size((cols, rows): (u16, u16)) -> Result<(), CmdError> {
     if cols == 0 || rows == 0 || cols > MAX_DIM || rows > MAX_DIM {
-        return Err(CmdError::invalid("tamaño de terminal no válido"));
+        return Err(CmdError::invalid(t!("term.bad_size")));
     }
     Ok(())
 }
@@ -456,7 +457,7 @@ async fn reconnect(
     let max = cfg.reconnect_attempts;
     let mut last = String::new();
     for n in 1..=max {
-        let aviso = format!("\r\n[reconectando... intento {n} de {max}]\r\n");
+        let aviso = t!("term.reconnecting", n = n, max = max);
         flush(output, &mut aviso.into_bytes());
         // Espera y apertura cancelables por el usuario; las órdenes de la terminal se atienden.
         let tam = *size; // un Resize durante la espera aplica al siguiente intento
@@ -481,9 +482,7 @@ async fn reconnect(
             Err(e) => last = e.to_string(),
         }
     }
-    Some(Err(format!(
-        "reconexión fallida tras {max} intentos: {last}"
-    )))
+    Some(Err(t!("term.reconnect_failed", max = max, last = last)))
 }
 
 #[tauri::command]
@@ -541,7 +540,7 @@ pub async fn term_write(
 
 pub fn write_term(state: &AppState, id: TermId, data: Vec<u8>) -> Result<(), CmdError> {
     if data.len() > MAX_WRITE {
-        return Err(CmdError::invalid("bloque de entrada demasiado grande"));
+        return Err(CmdError::invalid(t!("term.input_too_big")));
     }
     send(state, id, TermCmd::Write(data))
 }
@@ -589,14 +588,9 @@ pub fn start_log(state: &AppState, dir: &Path, id: TermId) -> Result<String, Cmd
     let (name, host) = state
         .terms
         .with(id, |h| (h.name.clone(), h.host.clone()))
-        .ok_or_else(|| CmdError::invalid("terminal desconocido o cerrado"))?;
+        .ok_or_else(|| CmdError::invalid(t!("term.unknown")))?;
     let logger = SessionLogger::open(&friki_core::config::LogConfig::default(), dir, &name, &host)
-        .map_err(|e| {
-            CmdError::new(
-                ErrorKind::Other,
-                format!("no se pudo abrir el registro: {e}"),
-            )
-        })?;
+        .map_err(|e| CmdError::new(ErrorKind::Other, t!("term.log_open", e = e)))?;
     let path = logger.path().to_string_lossy().into_owned();
     send(state, id, TermCmd::Log(Some(Box::new(logger))))?;
     Ok(path)
@@ -614,7 +608,7 @@ pub async fn term_log_stop(state: State<'_, AppState>, id: TermId) -> Result<(),
 
 /// Solo rutas de ficheros existentes dentro de `logs` (tras resolver `..` y enlaces simbólicos).
 fn check_reveal(path: &str, logs: &Path) -> Result<std::path::PathBuf, CmdError> {
-    let bad = || CmdError::invalid("solo se pueden mostrar ficheros del directorio de registros");
+    let bad = || CmdError::invalid(t!("term.reveal_scope"));
     let p = Path::new(path).canonicalize().map_err(|_| bad())?;
     let base = logs.canonicalize().map_err(|_| bad())?;
     if p.starts_with(&base) {
@@ -628,7 +622,7 @@ fn check_reveal(path: &str, logs: &Path) -> Result<std::path::PathBuf, CmdError>
 pub async fn reveal_path(path: String) -> Result<(), CmdError> {
     let p = check_reveal(&path, &paths::logs_dir())?;
     if cfg!(target_os = "android") {
-        return crate::error::not_on_android("Mostrar la carpeta del registro");
+        return crate::error::not_on_android(&t!("term.reveal_what"));
     }
     #[cfg(target_os = "macos")]
     let mut cmd = {
@@ -654,18 +648,13 @@ pub async fn reveal_path(path: String) -> Result<(), CmdError> {
                 let _ = c.wait();
             });
         })
-        .map_err(|e| {
-            CmdError::new(
-                ErrorKind::Other,
-                format!("no se pudo abrir el gestor de archivos: {e}"),
-            )
-        })
+        .map_err(|e| CmdError::new(ErrorKind::Other, t!("term.file_manager", e = e)))
 }
 
 fn send(state: &AppState, id: TermId, cmd: TermCmd) -> Result<(), CmdError> {
     match state.terms.with(id, |h| h.tx.send(cmd).is_ok()) {
         Some(true) => Ok(()),
-        _ => Err(CmdError::invalid("terminal desconocido o cerrado")),
+        _ => Err(CmdError::invalid(t!("term.unknown"))),
     }
 }
 
@@ -678,7 +667,7 @@ pub async fn conn_open(state: State<'_, AppState>, host: String) -> Result<ConnI
 pub async fn open_conn(state: &AppState, dir: &Path, host: &str) -> Result<ConnId, CmdError> {
     let cfg = find_in(dir, host)?;
     if cfg.protocol != Protocol::Ssh {
-        return Err(CmdError::invalid("solo se puede conectar por SSH"));
+        return Err(CmdError::invalid(t!("term.ssh_only")));
     }
     let asker = DeskAsker::new(state.clone());
     let conn =

@@ -1,0 +1,39 @@
+{
+  "error": {
+    "not_implemented": "{what}: not implemented",
+    "not_on_android": "{what}: not available on Android"
+  },
+  "state": {
+    "prompt_unknown": "unknown or already answered prompt",
+    "prompt_mismatch": "the answer does not match the prompt",
+    "prompt_gone": "the prompt is no longer waiting for an answer",
+    "conn_unknown": "unknown connection"
+  },
+  "fwd": {
+    "bad_host": "invalid destination host",
+    "bad_port": "invalid destination port",
+    "bad_bind": "invalid listen address",
+    "bind_warning": "warning: listening on {ip}; other machines on the network will be able to use the forwarding",
+    "unknown": "unknown forwarding"
+  },
+  "otp": {
+    "label_len": "the label must be between 1 and 64 characters long",
+    "issuer_len": "the issuer cannot exceed 64 characters",
+    "digits": "digits must be 6, 7 or 8",
+    "period": "the period must be between 1 and 300 seconds",
+    "bad_id": "invalid entry id",
+    "not_found": "entry not found"
+  },
+  "settings": {
+    "font_size": "font size out of range (8-32)",
+    "scrollback": "scrollback out of range (0-100000)",
+    "font_family": "invalid font family",
+    "language": "invalid language (auto, es or en)",
+    "only_http": "only http(s) links can be opened",
+    "open_browser": "could not open the browser: {e}"
+  },
+  "serial": {
+    "com_port": "COM port",
+    "title": "Serial ports"
+  }
+}

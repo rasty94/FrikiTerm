@@ -7,6 +7,7 @@ use tauri::State;
 
 use crate::dto::{AppEvent, ConnId, ForwardId, ForwardStatus};
 use crate::error::{CmdError, ErrorKind};
+use crate::i18n::t;
 use crate::state::AppState;
 use friki_core::config::Forward;
 
@@ -17,7 +18,7 @@ fn check_host(host: &str) -> Result<(), CmdError> {
             .chars()
             .any(|c| c.is_whitespace() || c.is_control() || c == '/')
     {
-        return Err(CmdError::invalid("host de destino no válido"));
+        return Err(CmdError::invalid(t!("app.fwd.bad_host")));
     }
     Ok(())
 }
@@ -40,7 +41,7 @@ fn check_forward(spec: &Forward) -> Result<Option<String>, CmdError> {
         } => {
             check_host(host)?;
             if *host_port == 0 {
-                return Err(CmdError::invalid("puerto de destino no válido"));
+                return Err(CmdError::invalid(t!("app.fwd.bad_port")));
             }
             bind
         }
@@ -50,13 +51,11 @@ fn check_forward(spec: &Forward) -> Result<Option<String>, CmdError> {
         "" | "localhost" => None,
         s => Some(
             s.parse::<IpAddr>()
-                .map_err(|_| CmdError::invalid("dirección de escucha no válida"))?,
+                .map_err(|_| CmdError::invalid(t!("app.fwd.bad_bind")))?,
         ),
     };
     Ok(match bind_ip {
-        Some(ip) if !ip.is_loopback() => Some(format!(
-            "aviso: escucha en {ip}; otras máquinas de la red podrán usar la redirección"
-        )),
+        Some(ip) if !ip.is_loopback() => Some(t!("app.fwd.bind_warning", ip = ip)),
         _ => None,
     })
 }
@@ -104,11 +103,11 @@ pub async fn fwd_stop_op(state: &AppState, conn: ConnId, id: ForwardId) -> Resul
         let mut m = lock(&state.fwds);
         let v = m
             .get_mut(&conn)
-            .ok_or_else(|| CmdError::new(ErrorKind::Notfound, "redirección desconocida"))?;
+            .ok_or_else(|| CmdError::new(ErrorKind::Notfound, t!("app.fwd.unknown")))?;
         let i = v
             .iter()
             .position(|(s, _)| s.id == id)
-            .ok_or_else(|| CmdError::new(ErrorKind::Notfound, "redirección desconocida"))?;
+            .ok_or_else(|| CmdError::new(ErrorKind::Notfound, t!("app.fwd.unknown")))?;
         v.remove(i)
     };
     c.stop_forward(handle).await?;

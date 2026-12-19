@@ -16,6 +16,7 @@ use crate::dto::{
     AppEvent, ConnId, ForwardStatus, Prompt, PromptAnswer, PromptId, PromptKind, SftpId,
 };
 use crate::error::{CmdError, ErrorKind};
+use crate::i18n::t;
 
 /// Plazo para contestar un prompt; vencido cuenta como rechazo.
 pub const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -148,15 +149,15 @@ impl Prompts {
     pub fn answer(&self, id: PromptId, answer: PromptAnswer) -> Result<(), CmdError> {
         let mut pending = lock(&self.pending);
         match pending.get(&id) {
-            None => return Err(CmdError::invalid("prompt desconocido o ya contestado")),
+            None => return Err(CmdError::invalid(t!("app.state.prompt_unknown"))),
             Some((kind, _)) if *kind != answer.kind() => {
-                return Err(CmdError::invalid("la respuesta no corresponde al prompt"));
+                return Err(CmdError::invalid(t!("app.state.prompt_mismatch")));
             }
             Some(_) => {}
         }
         let (_, tx) = pending.remove(&id).expect("comprobado arriba");
         tx.send(answer)
-            .map_err(|_| CmdError::invalid("el prompt ya no espera respuesta"))
+            .map_err(|_| CmdError::invalid(t!("app.state.prompt_gone")))
     }
 
     /// Espera la respuesta; `None` = plazo vencido o cancelado (rechazo). Libera el id aunque
@@ -235,7 +236,7 @@ impl AppState {
     pub fn conn(&self, id: ConnId) -> Result<Arc<Connection>, CmdError> {
         self.conns
             .with(id, |c| c.conn.clone())
-            .ok_or_else(|| CmdError::new(ErrorKind::Notfound, "conexión desconocida"))
+            .ok_or_else(|| CmdError::new(ErrorKind::Notfound, t!("app.state.conn_unknown")))
     }
 
     /// Registra, avisa a la UI y espera la respuesta (`None` = rechazo).
