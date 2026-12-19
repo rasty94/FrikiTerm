@@ -102,6 +102,16 @@ export interface SessionConfig {
   keepalive_max?: number;
   /** Intentos de reconexión automática de SSH (ausente o 0 = desactivada). */
   reconnect_attempts?: number;
+  /** Solo con Telnet TLS: revocación por CRL (ausente = desactivada). */
+  tls_revocation?: TlsRevocation;
+}
+
+/** `off` no comprueba; `soft` acepta lo que ninguna CRL cubre (con aviso); `strict` lo rechaza. */
+export type RevocationMode = "off" | "soft" | "strict";
+
+export interface TlsRevocation {
+  mode: RevocationMode;
+  crl_files: string[];
 }
 
 export type RdpQuality = "auto" | "low" | "medium" | "high";

@@ -80,6 +80,15 @@ describe("validateSession: protocolos sin red", () => {
     expect(validateSession(t).host).toBeTruthy();
     expect(validateSession({ ...t, host: "10.0.0.2", port: 23 })).toEqual({});
   });
+
+  it("telnet TLS con revocación activada exige al menos una CRL", () => {
+    const base = defaultSession({ name: "srv", protocol: "telnet-tls", host: "10.0.0.3", port: 992 });
+    expect(validateSession({ ...base, tls_revocation: { mode: "soft", crl_files: [] } }).crl).toBeTruthy();
+    expect(validateSession({ ...base, tls_revocation: { mode: "strict", crl_files: ["/x/a.crl"] } })).toEqual({});
+    // Sin revocación, o en otro protocolo, la lista vacía no es un error.
+    expect(validateSession({ ...base, tls_revocation: { mode: "off", crl_files: [] } })).toEqual({});
+    expect(validateSession({ ...base, protocol: "telnet", tls_revocation: { mode: "soft", crl_files: [] } })).toEqual({});
+  });
 });
 
 describe("validateBaud", () => {
