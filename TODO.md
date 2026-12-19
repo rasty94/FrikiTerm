@@ -22,7 +22,7 @@ Detalle de cada fase en `DONE.md`.
 
 ## 1. Decisiones abiertas (resolver antes de la fase 2)
 
-- [ ] Importar de PuTTY y SecureCRT: probar con exportaciones reales (en particular `ProxyMethod` de PuTTY y las claves `Identity Filename V2` / `Password V2` de SecureCRT). Telnet/SSL y serie de SecureCRT, sin mapear.
+- [ ] Importar de PuTTY, SecureCRT, `.rdp`, mRemoteNG y Remmina: probar con exportaciones reales (en particular `ProxyMethod` de PuTTY y las claves `Identity Filename V2` / `Password V2` de SecureCRT). Telnet/SSL y serie de SecureCRT, sin mapear.
 
 ## 3. Terminal
 
