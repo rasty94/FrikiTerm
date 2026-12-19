@@ -421,6 +421,8 @@ mod tests {
     #[test]
     fn nombre_saneado() {
         assert_eq!(nombre_de(Path::new("/x/Oficina PC.rdp")), "Oficina PC");
+        // En Windows la barra invertida separa rutas: allí el nombre ya llega sin ella.
+        #[cfg(unix)]
         assert_eq!(nombre_de(Path::new("/x/a\\b.rdp")), "a_b");
         assert_eq!(nombre_de(Path::new("/x/a\u{7}b.rdp")), "a_b");
         assert_eq!(nombre_de(Path::new("")), "rdp");
