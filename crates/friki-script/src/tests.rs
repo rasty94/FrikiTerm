@@ -13,6 +13,7 @@ struct Mock {
     connects: Mutex<Vec<String>>,
     msgs: Mutex<Vec<String>>,
     connected: AtomicBool,
+    sessions: Vec<(String, SessionInfo)>,
 }
 
 impl Mock {
@@ -80,6 +81,31 @@ impl ScriptHost for Mock {
     fn message(&self, text: &str) {
         self.msgs.lock().unwrap().push(text.to_string());
     }
+    fn session_info(&self, name: &str) -> Option<SessionInfo> {
+        self.sessions
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, i)| i.clone())
+    }
+    fn caption(&self) -> String {
+        "pestaña".into()
+    }
+}
+
+fn mock_with_session() -> Arc<Mock> {
+    let m = Mock {
+        sessions: vec![(
+            "srv".into(),
+            SessionInfo {
+                hostname: "srv.example.org".into(),
+                port: 2222,
+                username: "ana".into(),
+                protocol: "ssh".into(),
+            },
+        )],
+        ..Mock::default()
+    };
+    Arc::new(m)
 }
 
 async fn go(src: &str, m: &Arc<Mock>) -> Result<i64, ScriptError> {
@@ -233,6 +259,7 @@ async fn filesystem_permissions() {
         read: vec![rd.clone()],
         write: vec![wr.clone()],
         connect: false,
+        config: false,
     };
     let m = Mock::with_input("");
     let exec = |src: String| {
@@ -453,6 +480,7 @@ async fn filesystem_rejects_fifo_symlink_and_big_write() {
         read: vec![rd.clone()],
         write: vec![rd.clone()],
         connect: false,
+        config: false,
     };
     let m = Mock::with_input("");
     for f in ["ff", "ln"] {
@@ -473,4 +501,136 @@ async fn filesystem_rejects_fifo_symlink_and_big_write() {
         ..Limits::default()
     };
     assert!(run(&src, &[], m, &p, &lim).await.is_err());
+}
+
+#[tokio::test]
+async fn application_version_is_read_only() {
+    let m = Mock::with_input("");
+    let src = format!(
+        r#"if crt.Application.Version != "{}" {{ crt.Quit(1); }} crt.Quit(2);"#,
+        env!("CARGO_PKG_VERSION")
+    );
+    assert_eq!(go(&src, &m).await.unwrap(), 2);
+    assert!(go(r#"crt.Application.Version = "x";"#, &m).await.is_err());
+}
+
+#[tokio::test]
+async fn script_tab_reuses_screen_session_and_caption() {
+    let m = Mock::with_input("");
+    let r = go(
+        r#"
+        let t = crt.GetScriptTab();
+        if t.Screen.Get(1, 1, 1, 4) != "hola" { crt.Quit(1); }
+        if t.Session.Connected { crt.Quit(2); }
+        if t.Caption != "pestaña" { crt.Quit(3); }
+        t.Screen.Send("x");
+        crt.Quit(4);
+        "#,
+        &m,
+    )
+    .await;
+    assert_eq!(r.unwrap(), 4);
+    assert_eq!(*m.sent.lock().unwrap(), ["x"]);
+    // La pestaña reutiliza Session: sin permiso de conexión, también se deniega desde ella.
+    let r = go(r#"crt.GetScriptTab().Session.Connect("srv");"#, &m).await;
+    assert!(matches!(r, Err(ScriptError::Denied(_))), "{r:?}");
+    assert!(m.connects.lock().unwrap().is_empty());
+    // Solo lectura: el caption no se asigna.
+    assert!(
+        go(r#"crt.GetScriptTab().Caption = "x";"#, &m)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn file_transfer_is_filesystem_with_same_permissions() {
+    let root = tmpdir();
+    let (rd, other) = (root.join("r"), root.join("o"));
+    for d in [&rd, &other] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    std::fs::write(rd.join("in.txt"), "dentro").unwrap();
+    std::fs::write(other.join("fuera.txt"), "fuera").unwrap();
+    let m = Mock::with_input("");
+    let p = Permissions {
+        read: vec![rd.clone()],
+        ..Permissions::default()
+    };
+    let ok = format!(
+        r#"if crt.FileTransfer.Read("{}") != "dentro" {{ crt.Quit(1); }} crt.Quit(2);"#,
+        rd.join("in.txt").display()
+    );
+    assert_eq!(
+        run(&ok, &[], m.clone(), &p, &Limits::default())
+            .await
+            .unwrap(),
+        2
+    );
+    let fuera = format!(
+        r#"crt.FileTransfer.Read("{}");"#,
+        other.join("fuera.txt").display()
+    );
+    let r = run(&fuera, &[], m.clone(), &p, &Limits::default()).await;
+    assert!(matches!(r, Err(ScriptError::Denied(_))), "{r:?}");
+    // Sin permisos en absoluto, ni lo dentro de rd.
+    let r = run(&ok, &[], m, &Permissions::default(), &Limits::default()).await;
+    assert!(matches!(r, Err(ScriptError::Denied(_))), "{r:?}");
+}
+
+#[tokio::test]
+async fn session_configuration_needs_permission_and_is_read_only() {
+    let m = mock_with_session();
+    // Sin permiso `config`, aunque la sesión exista: denegado.
+    let r = go(r#"crt.OpenSessionConfiguration("srv");"#, &m).await;
+    assert!(matches!(r, Err(ScriptError::Denied(_))), "{r:?}");
+
+    let p = Permissions {
+        config: true,
+        ..Permissions::default()
+    };
+    let src = r#"
+        let c = crt.OpenSessionConfiguration("srv");
+        if c.GetOption("Hostname") != "srv.example.org" { crt.Quit(1); }
+        if c.GetOption("Port") != 2222 { crt.Quit(2); }
+        if c.GetOption("Username") != "ana" { crt.Quit(3); }
+        if c.GetOption("Protocol") != "ssh" { crt.Quit(4); }
+        crt.Quit(5);
+    "#;
+    assert_eq!(
+        run(src, &[], m.clone(), &p, &Limits::default())
+            .await
+            .unwrap(),
+        5
+    );
+
+    // Secretos y campos fuera de la lista: error, nunca un valor.
+    for opt in ["Password", "IdentityFiles", "CertificateFiles", "hostname"] {
+        let src = format!(r#"crt.OpenSessionConfiguration("srv").GetOption("{opt}");"#);
+        let r = run(&src, &[], m.clone(), &p, &Limits::default()).await;
+        assert!(
+            matches!(r, Err(ScriptError::Runtime(ref s)) if s.contains(opt)),
+            "{opt}: {r:?}"
+        );
+    }
+    // Sesión inexistente.
+    let r = run(
+        r#"crt.OpenSessionConfiguration("nada");"#,
+        &[],
+        m.clone(),
+        &p,
+        &Limits::default(),
+    )
+    .await;
+    assert!(matches!(r, Err(ScriptError::Runtime(_))), "{r:?}");
+    // Solo lectura: no hay asignación de opciones.
+    let r = run(
+        r#"let c = crt.OpenSessionConfiguration("srv"); c.Hostname = "otro";"#,
+        &[],
+        m,
+        &p,
+        &Limits::default(),
+    )
+    .await;
+    assert!(r.is_err());
 }

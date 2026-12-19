@@ -237,6 +237,8 @@ pub async fn run(args: ScriptArgs) -> anyhow::Result<i32> {
         read: args.allow_read,
         write: args.allow_write,
         connect: args.allow_connect,
+        // El CLI no tiene sesiones guardadas que leer: sin permiso de configuración.
+        config: false,
     };
     let (host, conn): (Arc<dyn ScriptHost>, _) = match args.target {
         Some(t) => {
