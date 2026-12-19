@@ -98,7 +98,14 @@ where
             return HostKeyDecision::Reject;
         };
         let status = known.check(host, port, key);
+        let changed = matches!(status, HostKeyStatus::Changed { .. });
         let decision = decide(status, |s| (self.ask)(host, port, key, s)).await;
+        if changed && decision == HostKeyDecision::AcceptOnce {
+            // Clave cambiada aceptada a mano (sin guardar): debe quedar en el aviso de la conexión.
+            self.warn(format!(
+                "clave de host de {host}:{port} CAMBIADA: aceptada solo esta vez, no guardada"
+            ));
+        }
         if decision == HostKeyDecision::AcceptAndSave
             && let Err(e) = known.add(host, port, key)
         {

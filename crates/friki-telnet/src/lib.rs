@@ -73,7 +73,14 @@ async fn connect_with(
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "tiempo de conexión agotado"))??;
     let _ = tcp.set_nodelay(true);
     match roots {
-        None => Ok(start(tcp, opts, cols, rows, None)),
+        // Sin TLS, todo (incluidas contraseñas) viaja en claro: se avisa en la propia sesión.
+        None => Ok(start(
+            tcp,
+            opts,
+            cols,
+            rows,
+            Some("Telnet sin TLS: el tráfico, incluidas las contraseñas, viaja en claro"),
+        )),
         Some(roots) => {
             // rustls >= 0.23.47 marca `ring::default_provider` como obsoleto (sin criptografía
             // post-cuántica); sspi (friki-rdp) obliga a esa versión. Se sigue usando ring a propósito.

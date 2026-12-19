@@ -233,6 +233,14 @@ impl ScriptHost for NoSession {
 
 pub async fn run(args: ScriptArgs) -> anyhow::Result<i32> {
     let source = std::fs::read_to_string(&args.file)?;
+    if !args.allow_read.is_empty() || !args.allow_write.is_empty() || args.allow_connect {
+        eprintln!(
+            "friki: aviso: script con permisos ampliados: lectura {} ruta(s), escritura {} ruta(s), conexión {}",
+            args.allow_read.len(),
+            args.allow_write.len(),
+            if args.allow_connect { "sí" } else { "no" }
+        );
+    }
     let perms = Permissions {
         read: args.allow_read,
         write: args.allow_write,
