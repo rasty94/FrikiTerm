@@ -58,7 +58,7 @@ enum Prompt {
 - `host_save(host, previous_name: Option<String>)`: valida el nombre con `safe_name`, el puerto, la carpeta, y rechaza `protocol != Tn3270`. Al renombrar, borra el fichero anterior.
 - `host_delete(name)`
 - `hosts_import_ssh_config() -> { added, warnings }`
-- `hosts_import(source: "putty" | "securecrt" | "mremoteng" | "remmina", path?: string) -> { added, warnings }`: sin `path` abre el diálogo nativo (carpeta para SecureCRT y Remmina, fichero para PuTTY y `.xml` para mRemoteNG; con `path` Remmina acepta un único `.remmina`). Sin importar en Android (`not_on_android`). Comparte con `hosts_import_ssh_config` el guardado sin pisar (`friki_core::config::guardar_importadas`).
+- `hosts_import(source: "putty" | "securecrt" | "rdp" | "mremoteng" | "remmina", path?: string) -> { added, warnings }`: sin `path` abre el diálogo nativo (carpeta para SecureCRT y Remmina, fichero para PuTTY, fichero `.rdp` filtrado por extensión para `rdp`, `.xml` para mRemoteNG; con `path` Remmina acepta un único `.remmina`). Sin importar en Android (`not_on_android`). Comparte con `hosts_import_ssh_config` el guardado sin pisar (`friki_core::config::guardar_importadas`).
 
 ### Terminal
 

@@ -34,6 +34,13 @@ test("importar de PuTTY o SecureCRT: el menú está en escritorio y llega el ori
   expect((await calls(page, "hosts_import"))[0].args).toMatchObject({ source: "putty" });
 });
 
+test("importar de Escritorio remoto (.rdp): llega el origen rdp al backend", async ({ page }) => {
+  const menu = page.getByRole("combobox", { name: "Importar de otra aplicación" });
+  await menu.selectOption("rdp");
+  await expect(page.getByText("Importados 0 hosts de Escritorio remoto")).toBeVisible();
+  expect((await calls(page, "hosts_import"))[0].args).toMatchObject({ source: "rdp" });
+});
+
 test("formulario de host: guardar envía un SessionConfig válido", async ({ page }) => {
   await page.getByRole("button", { name: "Nuevo host" }).click();
   const dlg = page.getByRole("dialog");

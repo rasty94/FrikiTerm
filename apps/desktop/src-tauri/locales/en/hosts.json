@@ -11,5 +11,6 @@
   "bad_name": "invalid name: '{name}'",
   "bad_folder": "invalid folder: '{folder}'",
   "exists": "session '{name}' already exists",
-  "skipped": "{count} skipped because they already exist"
+  "skipped": "{count} skipped because they already exist",
+  "rdp_filter": "Remote Desktop (.rdp)"
 }

@@ -29,6 +29,8 @@
   "importAppTitle": "Importar de PuTTY, SecureCRT, mRemoteNG o Remmina",
   "importFrom": "Importar de…",
   "putty": "PuTTY (.reg)",
+  "rdp": "Escritorio remoto (.rdp)",
+  "rdpName": "Escritorio remoto",
   "securecrt": "SecureCRT (carpeta)",
   "mremoteng": "mRemoteNG (.xml)",
   "remmina": "Remmina (carpeta o fichero)",

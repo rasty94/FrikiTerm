@@ -29,6 +29,8 @@
   "importAppTitle": "Import from PuTTY, SecureCRT, mRemoteNG or Remmina",
   "importFrom": "Import from…",
   "putty": "PuTTY (.reg)",
+  "rdp": "Remote Desktop (.rdp)",
+  "rdpName": "Remote Desktop",
   "securecrt": "SecureCRT (folder)",
   "mremoteng": "mRemoteNG (.xml)",
   "remmina": "Remmina (folder or file)",

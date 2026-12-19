@@ -49,5 +49,21 @@
     "bad_port": "{name}: puerto no válido, omitida",
     "tunnel": "{name}: el túnel SSH solo se traduce a ProxyJump en SSH; se importa sin túnel",
     "password": "{name}: la contraseña guardada no se importa"
+  },
+  "rdp": {
+    "not_found": "no existe {path}",
+    "too_many": "carpeta con demasiados .rdp: solo se leen los {max} primeros",
+    "unreadable": "{name}: no se pudo leer ({e}), omitida",
+    "too_big": "fichero demasiado grande para ser un .rdp",
+    "no_address": "{name}: sin «full address», omitida",
+    "bad_address": "{name}: «full address» no válida, omitida",
+    "bad_port": "{name}: puerto no válido, omitida",
+    "gateway": "{name}: RD Gateway (gatewayhostname) no está soportado, se conecta directo",
+    "kdc_proxy": "{name}: el proxy KDC (kdcproxyname) no se importa",
+    "password": "{name}: la contraseña o credencial guardada no se importa",
+    "remoteapp": "{name}: RemoteApp / alternate shell no está soportado, se abre el escritorio completo",
+    "redirections": "{name}: las redirecciones de unidades, impresoras, puertos, tarjetas o audio no están soportadas",
+    "nla": "{name}: enablecredsspsupport:0 no se importa, FrikiTerm siempre usa NLA",
+    "ignored": "{name}: {n} propiedades sin equivalente se ignoran ({list})"
   }
 }

@@ -12,6 +12,7 @@ use crate::config::SessionConfig;
 
 mod mremoteng;
 mod putty;
+mod rdp;
 mod remmina;
 mod securecrt;
 
@@ -23,16 +24,19 @@ pub type Report = (Vec<SessionConfig>, Vec<String>);
 pub enum Source {
     Putty,
     SecureCrt,
+    /// Ficheros `.rdp` de Escritorio remoto (uno o una carpeta).
+    Rdp,
     MRemoteNg,
     Remmina,
 }
 
 impl Source {
-    /// Nombre en la CLI y en la interfaz: `putty`, `securecrt`, `mremoteng`, `remmina`.
+    /// Nombre en la CLI y en la interfaz: `putty`, `securecrt`, `rdp`, `mremoteng`, `remmina`.
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
             "putty" => Some(Self::Putty),
             "securecrt" => Some(Self::SecureCrt),
+            "rdp" => Some(Self::Rdp),
             "mremoteng" => Some(Self::MRemoteNg),
             "remmina" => Some(Self::Remmina),
             _ => None,
@@ -45,6 +49,7 @@ pub fn import(source: Source, path: &Path) -> Result<Report> {
     match source {
         Source::Putty => putty::import(path),
         Source::SecureCrt => securecrt::import(path),
+        Source::Rdp => rdp::import(path),
         Source::MRemoteNg => mremoteng::import(path),
         Source::Remmina => remmina::import(path),
     }

@@ -147,8 +147,8 @@
   // Importación de PuTTY/SecureCRT: el backend abre el diálogo (carpeta para SecureCRT).
   async function importFrom(e: Event) {
     const select = e.currentTarget as HTMLSelectElement;
-    const source = select.value as "putty" | "securecrt" | "mremoteng" | "remmina" | "";
-    const nombres = { putty: "PuTTY", securecrt: "SecureCRT", mremoteng: "mRemoteNG", remmina: "Remmina" };
+    const source = select.value as "putty" | "securecrt" | "rdp" | "mremoteng" | "remmina" | "";
+    const nombres = { putty: "PuTTY", securecrt: "SecureCRT", rdp: t("hosts.rdpName"), mremoteng: "mRemoteNG", remmina: "Remmina" };
     select.value = "";
     if (!source) return;
     try {
@@ -218,6 +218,7 @@
             <option value="">{t("hosts.importFrom")}</option>
             <option value="putty">{t("hosts.putty")}</option>
             <option value="securecrt">{t("hosts.securecrt")}</option>
+            <option value="rdp">{t("hosts.rdp")}</option>
             <option value="mremoteng">{t("hosts.mremoteng")}</option>
             <option value="remmina">{t("hosts.remmina")}</option>
           </select>
