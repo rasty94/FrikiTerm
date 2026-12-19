@@ -16,6 +16,16 @@ use friki_cli::cli::{
 };
 use friki_core::config::{self, SessionConfig};
 
+/// Texto del catálogo `msg` de la CLI (`m!("clave", nombre = valor)`); visible en los módulos hijos.
+macro_rules! m {
+    ($k:expr) => {
+        friki_i18n::t!(friki_cli::i18n::CATALOG, concat!("msg.", $k))
+    };
+    ($k:expr, $($r:tt)+) => {
+        friki_i18n::t!(friki_cli::i18n::CATALOG, concat!("msg.", $k), $($r)+)
+    };
+}
+
 mod net;
 mod pubkey;
 mod script;
@@ -65,6 +75,11 @@ impl std::fmt::Display for UsageError {
 }
 
 impl std::error::Error for UsageError {}
+
+/// Aviso por stderr con el prefijo de la CLI; el texto (puede venir del servidor) se sanea.
+fn warn(text: &str) {
+    eprintln!("{}", m!("warn", text = sanitize_remote(text)));
+}
 
 /// Quita del texto remoto (nombres, instrucciones, prompts, avisos) los caracteres
 /// de control C0, DEL y C1, para que un servidor no inyecte secuencias de escape en
@@ -175,7 +190,7 @@ pub fn exit_code(err: &anyhow::Error) -> i32 {
 fn home_dir() -> anyhow::Result<PathBuf> {
     std::env::var_os("HOME")
         .map(PathBuf::from)
-        .ok_or_else(|| anyhow!("no se encuentra el directorio HOME"))
+        .ok_or_else(|| anyhow!(m!("no_home")))
 }
 
 fn load_target(target: &str) -> anyhow::Result<SessionConfig> {
@@ -185,7 +200,7 @@ fn load_target(target: &str) -> anyhow::Result<SessionConfig> {
 
 fn resolver_destino(sessions: &[SessionConfig], target: &str) -> anyhow::Result<SessionConfig> {
     config::resolve_target(sessions, target)
-        .ok_or_else(|| UsageError(format!("destino no válido: {target}")).into())
+        .ok_or_else(|| UsageError(m!("invalid_target", target = target)).into())
 }
 
 async fn ssh(args: SshArgs) -> anyhow::Result<i32> {
@@ -203,14 +218,19 @@ fn rechazar_clave(
     estado: HostKeyStatus,
 ) -> Pin<Box<dyn Future<Output = HostKeyDecision> + Send>> {
     let motivo = if matches!(estado, HostKeyStatus::Changed { .. }) {
-        "clave cambiada"
+        m!("host_key_changed")
     } else {
-        "clave desconocida"
+        m!("host_key_unknown")
     };
     eprintln!(
-        "friki: {motivo} para {}:{port} ({})",
-        sanitize_remote(host),
-        key.fingerprint_sha256()
+        "{}",
+        m!(
+            "host_key_rejected",
+            reason = motivo,
+            host = sanitize_remote(host),
+            port = port,
+            fingerprint = key.fingerprint_sha256()
+        )
     );
     Box::pin(async { HostKeyDecision::Reject })
 }
@@ -291,7 +311,7 @@ async fn connect(cfg: &SessionConfig) -> anyhow::Result<Connection> {
     });
     let conn = Connection::connect(cfg, verifier, prompter).await?;
     for aviso in conn.warnings() {
-        eprintln!("friki: aviso: {}", sanitize_remote(&aviso));
+        warn(&aviso);
     }
     Ok(conn)
 }
@@ -299,7 +319,7 @@ async fn connect(cfg: &SessionConfig) -> anyhow::Result<Connection> {
 /// Sin shell interactivo no hay quien vigile el agente: se desactiva el reenvío, con aviso.
 fn sin_agente(cfg: &mut SessionConfig) {
     if std::mem::take(&mut cfg.forward_agent) {
-        eprintln!("friki: aviso: reenvío de agente desactivado en órdenes no interactivas");
+        warn(&m!("agent_forward_off"));
     }
 }
 
@@ -355,10 +375,7 @@ fn codigo_remoto(exit_status: Option<u32>, exit_signal: Option<&str>) -> anyhow:
     match exit_status {
         // Los estados de salida de POSIX son de 8 bits.
         Some(status) => Ok((status & 0xff) as i32),
-        None => Err(friki_ssh::Error::Network(
-            "el servidor no envió estado de salida ni señal".into(),
-        )
-        .into()),
+        None => Err(friki_ssh::Error::Network(m!("no_exit_status")).into()),
     }
 }
 
@@ -392,12 +409,15 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
         }
         SessionsAction::Add { name, target } => {
             if config::load_sessions(&dir)?.iter().any(|s| s.name == name) {
-                bail!("la sesión '{name}' ya existe");
+                bail!(m!("session_exists", name = name));
             }
             let mut session = resolver_destino(&[], &target)?;
             session.name = name.clone();
             let path = config::save_session(&dir, &session)?;
-            println!("Sesión '{name}' guardada en {}", path.display());
+            println!(
+                "{}",
+                m!("session_saved", name = name, path = path.display())
+            );
         }
         SessionsAction::ImportSshConfig { path, force } => {
             let path = match path {
@@ -407,13 +427,16 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
             let (imported, mut avisos) = config::import_ssh_config_report(&path)?;
             let g = config::guardar_importadas(&dir, &imported, force, &mut avisos)?;
             for aviso in avisos {
-                eprintln!("friki: aviso: {}", sanitize_remote(&aviso));
+                warn(&aviso);
             }
             println!(
-                "Importadas {} sesiones de {} ({} omitidas por existir; usa --force para sobrescribir)",
-                g.escritas,
-                path.display(),
-                g.omitidas
+                "{}",
+                m!(
+                    "import_ssh_config_done",
+                    count = g.escritas,
+                    path = path.display(),
+                    skipped = g.omitidas
+                )
             );
         }
         SessionsAction::Import {
@@ -422,7 +445,7 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
             dry_run,
         } => {
             let origen = friki_core::import::Source::parse(&from)
-                .ok_or_else(|| anyhow!("origen no soportado: '{from}'"))?;
+                .ok_or_else(|| anyhow!(m!("import_unsupported_source", from = from)))?;
             let (importadas, mut avisos) = friki_core::import::import(origen, &path)?;
             if dry_run {
                 // Misma regla que `guardar_importadas` (sin force): nombre existente = omitida.
@@ -432,9 +455,9 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
                     .collect();
                 for s in &importadas {
                     let estado = if existentes.contains(&s.name) {
-                        "ya existe, se omitiría"
+                        m!("import_would_skip")
                     } else {
-                        "se importaría"
+                        m!("import_would_import")
                     };
                     println!("{} ({estado})", s.name);
                 }
@@ -443,36 +466,43 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
                     .filter(|s| existentes.contains(&s.name))
                     .count();
                 println!(
-                    "Simulación: {} sesiones de {} ({omitidas} ya existen). No se ha guardado nada.",
-                    importadas.len(),
-                    path.display()
+                    "{}",
+                    m!(
+                        "import_dry_run_summary",
+                        count = importadas.len(),
+                        path = path.display(),
+                        skipped = omitidas
+                    )
                 );
             } else {
                 let g = config::guardar_importadas(&dir, &importadas, false, &mut avisos)?;
                 println!(
-                    "Importadas {} sesiones de {} ({} omitidas por existir)",
-                    g.escritas,
-                    path.display(),
-                    g.omitidas
+                    "{}",
+                    m!(
+                        "import_done",
+                        count = g.escritas,
+                        path = path.display(),
+                        skipped = g.omitidas
+                    )
                 );
             }
             for aviso in avisos {
-                eprintln!("friki: aviso: {}", sanitize_remote(&aviso));
+                warn(&aviso);
             }
         }
         SessionsAction::ExportSshConfig { output, force } => {
             let (texto, avisos) = config::export_ssh_config(&config::load_sessions(&dir)?);
             for aviso in avisos {
-                eprintln!("friki: aviso: {}", sanitize_remote(&aviso));
+                warn(&aviso);
             }
             match output {
                 None => print!("{texto}"),
                 Some(p) => {
                     if p.exists() && !force {
-                        bail!("{} ya existe; usa --force para sobrescribirlo", p.display());
+                        bail!(m!("output_exists_force", path = p.display()));
                     }
                     std::fs::write(&p, texto)?;
-                    eprintln!("Sesiones exportadas a {}", p.display());
+                    eprintln!("{}", m!("sessions_exported", path = p.display()));
                 }
             }
         }
@@ -488,13 +518,16 @@ fn known_hosts_cmd(action: KnownHostsAction) -> anyhow::Result<()> {
     };
     let r = friki_core::known_hosts::import_file(&paths::known_hosts_file(), &path)?;
     for aviso in &r.warnings {
-        eprintln!("friki: aviso: {}", sanitize_remote(aviso));
+        warn(aviso);
     }
     println!(
-        "Importadas {} entradas de {} ({} ya existían)",
-        r.added,
-        path.display(),
-        r.duplicates
+        "{}",
+        m!(
+            "known_hosts_imported",
+            added = r.added,
+            path = path.display(),
+            duplicates = r.duplicates
+        )
     );
     Ok(())
 }
@@ -502,12 +535,12 @@ fn known_hosts_cmd(action: KnownHostsAction) -> anyhow::Result<()> {
 /// Pide la passphrase dos veces sin eco; vacía = sin passphrase.
 fn read_new_passphrase() -> anyhow::Result<Option<String>> {
     if !std::io::stdin().is_terminal() {
-        bail!("se necesita una terminal para pedir la passphrase (o usa --no-passphrase)");
+        bail!(m!("passphrase_needs_tty"));
     }
-    let first = rpassword::prompt_password("Passphrase (vacía = ninguna): ")?;
-    let second = rpassword::prompt_password("Repite la passphrase: ")?;
+    let first = rpassword::prompt_password(m!("passphrase_prompt"))?;
+    let second = rpassword::prompt_password(m!("passphrase_repeat"))?;
     if first != second {
-        bail!("las passphrases no coinciden");
+        bail!(m!("passphrase_mismatch"));
     }
     Ok(if first.is_empty() { None } else { Some(first) })
 }
@@ -519,7 +552,7 @@ fn keygen(args: KeygenArgs) -> anyhow::Result<()> {
     };
     let public = PathBuf::from(format!("{}.pub", path.display()));
     if path.exists() || public.exists() {
-        bail!("{} ya existe; no se sobrescribe", path.display());
+        bail!(m!("key_exists", path = path.display()));
     }
     let passphrase = if args.no_passphrase {
         None
@@ -531,7 +564,7 @@ fn keygen(args: KeygenArgs) -> anyhow::Result<()> {
     }
     let line = friki_ssh::keys::generate_ed25519(&path, &args.comment, passphrase.as_deref())?;
     println!("{line}");
-    eprintln!("Clave privada en {}", path.display());
+    eprintln!("{}", m!("private_key_at", path = path.display()));
     Ok(())
 }
 

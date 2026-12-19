@@ -1,0 +1,17 @@
+{
+  "queued": "Queued",
+  "running": "Transferring",
+  "retrying": "Retrying",
+  "done": "Completed",
+  "failed": "Error",
+  "cancelled": "Cancelled",
+  "title": "Transfers",
+  "active": "{n} active",
+  "resumeAll": "Resume all",
+  "pauseAll": "Pause all",
+  "clear": "Clear",
+  "job": "Job {id}",
+  "cancel": "Cancel",
+  "cancelNamed": "Cancel {file}",
+  "empty": "Drag files between panes to transfer them."
+}

@@ -1,0 +1,6 @@
+{
+  "warning": "[friki] aviso: {text}\r\n",
+  "no_log": "SIN REGISTRO: {error}",
+  "stopped": "REGISTRO DETENIDO: {error}",
+  "channel_closed": "canal cerrado sin estado de salida"
+}

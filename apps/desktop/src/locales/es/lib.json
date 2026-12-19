@@ -1,0 +1,102 @@
+{
+  "errors": {
+    "unsupported": "Función no disponible todavía"
+  },
+  "buttonbar": {
+    "tooManyBars": "Demasiadas barras de botones",
+    "nameRequired": "Cada barra necesita un nombre (hasta 64 caracteres, sin saltos de línea)",
+    "duplicate": "Nombre de barra duplicado: {name}",
+    "tooManyButtons": "Demasiados botones en «{name}»",
+    "noLabel": "Hay un botón sin etiqueta en «{name}»",
+    "needsContent": "El botón «{label}» de «{name}» necesita un snippet o un texto",
+    "textTooLong": "El texto del botón «{label}» es demasiado largo",
+    "badEscape": "Escape no válido en el botón «{label}» (usa \\r \\n \\t \\e \\\\ o \\xHH)",
+    "noSnippet": "Hay un botón sin snippet en «{name}»"
+  },
+  "forward": {
+    "badBind": "Dirección de escucha no válida",
+    "badLocalPort": "Puerto local debe estar entre 1 y 65535",
+    "badHost": "Host de destino no válido",
+    "badHostPort": "Puerto de destino debe estar entre 1 y 65535"
+  },
+  "snippet": {
+    "nameRequired": "Todos los snippets necesitan nombre",
+    "duplicate": "Nombre duplicado: {name}",
+    "empty": "El snippet «{name}» está vacío"
+  },
+  "otp": {
+    "label": "La etiqueta debe tener entre 1 y 64 caracteres",
+    "issuer": "El emisor no puede pasar de 64 caracteres",
+    "digits": "Los dígitos deben ser 6, 7 u 8",
+    "period": "El periodo debe estar entre 1 y 300 segundos",
+    "secretMissing": "Falta el secreto (Base32)",
+    "secretInvalid": "El secreto no es Base32 válido",
+    "uri": "Pega una URI que empiece por otpauth://"
+  },
+  "hostForm": {
+    "baud": "Velocidad: entero positivo (p. ej. 115200)",
+    "fwdBindEmpty": "dirección de escucha vacía",
+    "fwdPort": "puerto de escucha entre 1 y 65535",
+    "fwdHost": "falta el host destino",
+    "fwdHostPort": "puerto destino entre 1 y 65535",
+    "name": "Falta el nombre",
+    "device": "Elige o escribe un dispositivo",
+    "dataBits": "Entre 5 y 8",
+    "stopBits": "1 o 2",
+    "host": "Falta el host",
+    "port": "Puerto entre 1 y 65535",
+    "crl": "Con revocación activada, indica al menos un fichero CRL",
+    "int0off": "Entero de 0 o más (0 desactiva)",
+    "int1": "Entero de 1 o más",
+    "forward": "Redirección {n}: {msg}"
+  },
+  "shortcuts": {
+    "newTab": "Nueva pestaña (conexión rápida)",
+    "closeTab": "Cerrar pestaña",
+    "nextTab": "Pestaña siguiente",
+    "prevTab": "Pestaña anterior",
+    "splitRight": "Dividir a la derecha",
+    "splitDown": "Dividir abajo",
+    "nextPane": "Siguiente panel",
+    "broadcast": "Enviar a todos los paneles (difusión)",
+    "find": "Buscar en el terminal",
+    "zoomIn": "Aumentar fuente",
+    "zoomOut": "Reducir fuente",
+    "zoomReset": "Tamaño de fuente por defecto",
+    "view_hosts": "Ir a Hosts",
+    "view_terminal": "Ir a Terminal",
+    "view_sftp": "Ir a SFTP",
+    "view_keychain": "Ir a Llavero",
+    "view_snippets": "Ir a Snippets",
+    "view_forwards": "Ir a Redirecciones",
+    "view_settings": "Ir a Ajustes",
+    "pageDown": "AvPág",
+    "pageUp": "RePág"
+  },
+  "state": {
+    "barsLoadError": "No se pudieron cargar las barras de botones: {error}",
+    "closeTab": "¿Cerrar «{title}»? La sesión activa se cerrará.",
+    "maxSplit": "Solo se admiten 2 niveles de división",
+    "closeOthers": "¿Cerrar las otras {n} pestañas? Sus sesiones activas se cerrarán.",
+    "broadcastOn": "Enviar a todos activado: lo que escribas llega a todos los paneles de la pestaña",
+    "broadcastOff": "Enviar a todos desactivado",
+    "close": "Cerrar"
+  },
+  "sftp": {
+    "androidHint": "En Android los ficheros se guardan en {root}"
+  },
+  "extrakeys": {
+    "esc": "Escape",
+    "tab": "Tabulador",
+    "left": "Flecha izquierda",
+    "down": "Flecha abajo",
+    "up": "Flecha arriba",
+    "right": "Flecha derecha",
+    "home": "Inicio",
+    "end": "Fin"
+  },
+  "rdp": {
+    "negotiatedNote": "La profundidad de color y los efectos del escritorio se negocian al conectar: cambian al reconectar. Los fotogramas por segundo y el agrupado se ajustan en vivo.",
+    "now": " (ahora {level})"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "bad_size": "invalid terminal size",
+  "reconnecting": "\r\n[reconnecting... attempt {n} of {max}]\r\n",
+  "reconnect_failed": "reconnection failed after {max} attempts: {last}",
+  "input_too_big": "input block too large",
+  "unknown": "unknown or closed terminal",
+  "log_open": "could not open the log: {e}",
+  "reveal_scope": "only files in the logs directory can be shown",
+  "reveal_what": "Show the log folder",
+  "file_manager": "could not open the file manager: {e}",
+  "ssh_only": "can only connect over SSH"
+}

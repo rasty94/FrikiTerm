@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::dto::DesktopSettings;
 use crate::error::{CmdError, ErrorKind};
+use crate::i18n::t;
 
 const MAX_FILE: u64 = 64 * 1024;
 const MAX_URL: usize = 2048;
@@ -16,16 +17,16 @@ fn file() -> std::path::PathBuf {
 
 pub fn validate(s: &DesktopSettings) -> Result<(), CmdError> {
     if !(8..=32).contains(&s.font_size) {
-        return Err(CmdError::invalid("tamaño de fuente fuera de rango (8-32)"));
+        return Err(CmdError::invalid(t!("app.settings.font_size")));
     }
     if s.scrollback > 100_000 {
-        return Err(CmdError::invalid("scrollback fuera de rango (0-100000)"));
+        return Err(CmdError::invalid(t!("app.settings.scrollback")));
     }
     if s.font_family.len() > 200 || s.font_family.chars().any(char::is_control) {
-        return Err(CmdError::invalid("familia de fuente no válida"));
+        return Err(CmdError::invalid(t!("app.settings.font_family")));
     }
     if !matches!(s.language.as_str(), "auto" | "es" | "en") {
-        return Err(CmdError::invalid("idioma no válido (auto, es o en)"));
+        return Err(CmdError::invalid(t!("app.settings.language")));
     }
     Ok(())
 }
@@ -39,7 +40,7 @@ pub fn init_language() {
 #[tauri::command]
 pub async fn set_language(lang: String) -> Result<(), CmdError> {
     if !matches!(lang.as_str(), "auto" | "es" | "en") {
-        return Err(CmdError::invalid("idioma no válido (auto, es o en)"));
+        return Err(CmdError::invalid(t!("app.settings.language")));
     }
     friki_i18n::init(Some(&lang));
     Ok(())
@@ -98,7 +99,7 @@ pub fn check_url(url: &str) -> Result<(), CmdError> {
         {
             Ok(())
         }
-        _ => Err(CmdError::invalid("solo se abren enlaces http(s)")),
+        _ => Err(CmdError::invalid(t!("app.settings.only_http"))),
     }
 }
 
@@ -109,12 +110,9 @@ pub async fn open_url(app: tauri::AppHandle, url: String) -> Result<(), CmdError
     #[cfg(target_os = "android")]
     {
         use tauri_plugin_opener::OpenerExt;
-        app.opener().open_url(&url, None::<&str>).map_err(|e| {
-            CmdError::new(
-                ErrorKind::Other,
-                format!("no se pudo abrir el navegador: {e}"),
-            )
-        })
+        app.opener()
+            .open_url(&url, None::<&str>)
+            .map_err(|e| CmdError::new(ErrorKind::Other, t!("app.settings.open_browser", e = e)))
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -144,12 +142,7 @@ fn open_with_system(url: &str) -> Result<(), CmdError> {
                 let _ = c.wait();
             });
         })
-        .map_err(|e| {
-            CmdError::new(
-                ErrorKind::Other,
-                format!("no se pudo abrir el navegador: {e}"),
-            )
-        })
+        .map_err(|e| CmdError::new(ErrorKind::Other, t!("app.settings.open_browser", e = e)))
 }
 
 #[cfg(test)]

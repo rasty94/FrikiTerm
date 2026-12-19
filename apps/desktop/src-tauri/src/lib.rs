@@ -3,7 +3,8 @@
 
 mod cmd;
 mod dto;
-mod error;
+pub mod error;
+mod i18n;
 #[cfg(test)]
 mod integration;
 mod state;

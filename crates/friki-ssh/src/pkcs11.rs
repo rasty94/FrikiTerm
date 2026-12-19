@@ -4,12 +4,14 @@
 //! `C_Sign`. Soporta RSA (rsa-sha2-256/512) y ECDSA P-256/384/521. No Ed25519 ni
 //! `ssh-rsa` (SHA-1). Las llamadas PKCS#11 son síncronas y breves; se hacen en línea.
 
+use crate::i18n::CATALOG;
 use cryptoki::context::{CInitializeArgs, CInitializeFlags, Pkcs11};
 use cryptoki::mechanism::Mechanism;
 use cryptoki::object::{Attribute, AttributeType, KeyType, ObjectClass, ObjectHandle};
 use cryptoki::session::{Session, UserType};
 use cryptoki::slot::Slot;
 use cryptoki::types::AuthPin;
+use friki_i18n::t;
 use russh::keys::agent::AgentIdentity;
 use russh::keys::ssh_key::public::{EcdsaPublicKey, KeyData, RsaPublicKey};
 use russh::keys::ssh_key::{Algorithm, EcdsaCurve, Mpint};
@@ -49,14 +51,12 @@ pub(crate) struct TokenSlot {
 impl Module {
     /// Carga e inicializa el módulo la primera vez; luego devuelve el mismo.
     pub(crate) fn load(path: &Path) -> Result<&'static Self, String> {
-        let mut cur = MODULE
-            .lock()
-            .map_err(|_| "estado PKCS#11 envenenado".to_owned())?;
+        let mut cur = MODULE.lock().map_err(|_| t!(CATALOG, "pkcs11.poisoned"))?;
         if let Some((p, m)) = cur.as_ref() {
             return if p == path {
                 Ok(m)
             } else {
-                Err("solo se admite un módulo PKCS#11 por proceso".into())
+                Err(t!(CATALOG, "pkcs11.one_module"))
             };
         }
         let ctx = Pkcs11::new(path).map_err(|e| e.to_string())?;
@@ -274,19 +274,19 @@ impl Pkcs11Signer {
         data: &[u8],
     ) -> Result<(&'static str, Vec<u8>), SignError> {
         let AgentIdentity::PublicKey { key, .. } = key else {
-            return Err(tok("los certificados no se firman con PKCS#11"));
+            return Err(tok(t!(CATALOG, "pkcs11.no_certs")));
         };
         let &(_, h) = self
             .keys
             .iter()
             .find(|(k, _)| k.key_data() == key.key_data())
-            .ok_or_else(|| tok("la clave no está en el token"))?;
+            .ok_or_else(|| tok(t!(CATALOG, "pkcs11.not_in_token")))?;
         match key.algorithm() {
             Algorithm::Rsa { .. } => {
                 let (name, mech) = match hash_alg {
                     Some(HashAlg::Sha256) => ("rsa-sha2-256", Mechanism::Sha256RsaPkcs),
                     Some(HashAlg::Sha512) => ("rsa-sha2-512", Mechanism::Sha512RsaPkcs),
-                    _ => return Err(tok("RSA solo con SHA-2")),
+                    _ => return Err(tok(t!(CATALOG, "pkcs11.rsa_sha2"))),
                 };
                 Ok((name, self.session.sign(&mech, h, data).map_err(tok)?))
             }
@@ -302,10 +302,10 @@ impl Pkcs11Signer {
                     .map_err(tok)?;
                 Ok((
                     name,
-                    ecdsa_blob(&raw).ok_or_else(|| tok("firma ECDSA inválida"))?,
+                    ecdsa_blob(&raw).ok_or_else(|| tok(t!(CATALOG, "pkcs11.bad_ecdsa")))?,
                 ))
             }
-            _ => Err(tok("algoritmo de clave no soportado")),
+            _ => Err(tok(t!(CATALOG, "pkcs11.algo"))),
         }
     }
 }

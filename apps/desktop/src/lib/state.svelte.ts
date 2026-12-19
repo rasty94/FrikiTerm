@@ -122,7 +122,7 @@ export async function loadButtonBars(): Promise<void> {
   try {
     [app.buttonBars, app.snippets] = await Promise.all([buttonbarsList(), snippetsList()]);
   } catch (e) {
-    toast(`No se pudieron cargar las barras de botones: ${errorMessage(e)}`);
+    toast(t("lib.state.barsLoadError", { error: errorMessage(e) }));
   }
 }
 
@@ -225,7 +225,7 @@ export async function requestCloseTab(tabId: number): Promise<void> {
   const tab = tabById(tabId);
   if (!tab) return;
   const live = leaves(tab.root).some((l) => l.status.state === "open" || l.status.state === "connecting");
-  if (live && app.settings.confirmClose && !(await askConfirm(`¿Cerrar «${tab.title}»? La sesión activa se cerrará.`, "Cerrar"))) return;
+  if (live && app.settings.confirmClose && !(await askConfirm(t("lib.state.closeTab", { title: tab.title }), t("lib.state.close")))) return;
   closeTab(tabId);
 }
 
@@ -308,7 +308,7 @@ export function splitPane(tabId: number, leafId: number, dir: "row" | "col"): vo
   const depth = depthOf(tab.root, leafId);
   if (depth === null) return;
   if (depth >= MAX_DEPTH) {
-    toast("Solo se admiten 2 niveles de división", "info");
+    toast(t("lib.state.maxSplit"), "info");
     return;
   }
   const src = findLeaf(tab.root, leafId)!;
@@ -366,7 +366,7 @@ export function duplicateTab(tabId: number): void {
 export async function closeOtherTabs(tabId: number): Promise<void> {
   const others = app.tabs.filter((t) => t.id !== tabId);
   const live = others.some((t) => leaves(t.root).some((l) => l.status.state === "open" || l.status.state === "connecting"));
-  if (live && app.settings.confirmClose && !(await askConfirm(`¿Cerrar las otras ${others.length} pestañas? Sus sesiones activas se cerrarán.`, "Cerrar"))) return;
+  if (live && app.settings.confirmClose && !(await askConfirm(t("lib.state.closeOthers", { n: others.length }), t("lib.state.close")))) return;
   app.tabs = app.tabs.filter((t) => t.id === tabId);
   app.activeTab = tabId;
   persistWorkspace();
@@ -377,7 +377,7 @@ export function toggleBroadcast(tabId: number): void {
   if (!tab) return;
   tab.broadcast = !tab.broadcast;
   persistWorkspace();
-  toast(tab.broadcast ? "Enviar a todos activado: lo que escribas llega a todos los paneles de la pestaña" : "Enviar a todos desactivado", "info");
+  toast(t(tab.broadcast ? "lib.state.broadcastOn" : "lib.state.broadcastOff"), "info");
 }
 
 // ---- Persistencia (localStorage, siempre con try/catch) ----

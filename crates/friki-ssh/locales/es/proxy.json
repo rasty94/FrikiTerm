@@ -1,0 +1,23 @@
+{
+  "timeout": "tiempo agotado ({secs}s) abriendo {host}:{port}",
+  "bad_target": "destino no válido para CONNECT: {host}",
+  "headers_too_big": "respuesta con cabeceras de más de {max} bytes",
+  "closed": "el proxy cerró la conexión sin responder",
+  "connect_rejected": "CONNECT rechazado: {line}",
+  "not_socks5": "la respuesta no es SOCKS5",
+  "auth_required": "el proxy exige autenticación (no soportada)",
+  "bad_host_len": "nombre de host vacío o de más de 255 bytes",
+  "socks_rejected": "SOCKS5 rechazó la conexión: {why} ({code})",
+  "socks_err": {
+    "general": "fallo general del servidor",
+    "not_allowed": "conexión no permitida por el proxy",
+    "net_unreachable": "red inalcanzable",
+    "host_unreachable": "host inalcanzable",
+    "refused": "conexión rechazada por el destino",
+    "ttl": "TTL agotado",
+    "command": "orden no soportada",
+    "atyp": "tipo de dirección no soportado",
+    "unknown": "error desconocido"
+  },
+  "bad_atyp": "tipo de dirección desconocido en la respuesta"
+}

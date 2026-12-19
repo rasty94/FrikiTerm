@@ -1,0 +1,23 @@
+{
+  "timeout": "timed out ({secs}s) opening {host}:{port}",
+  "bad_target": "invalid CONNECT target: {host}",
+  "headers_too_big": "response headers larger than {max} bytes",
+  "closed": "the proxy closed the connection without replying",
+  "connect_rejected": "CONNECT rejected: {line}",
+  "not_socks5": "the response is not SOCKS5",
+  "auth_required": "the proxy requires authentication (not supported)",
+  "bad_host_len": "host name is empty or longer than 255 bytes",
+  "socks_rejected": "SOCKS5 rejected the connection: {why} ({code})",
+  "socks_err": {
+    "general": "general server failure",
+    "not_allowed": "connection not allowed by the proxy",
+    "net_unreachable": "network unreachable",
+    "host_unreachable": "host unreachable",
+    "refused": "connection refused by the target",
+    "ttl": "TTL expired",
+    "command": "command not supported",
+    "atyp": "address type not supported",
+    "unknown": "unknown error"
+  },
+  "bad_atyp": "unknown address type in the response"
+}

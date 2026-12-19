@@ -90,14 +90,16 @@ export interface RdpStatsView {
 
 /** Texto discreto de la barra de estado: perfil efectivo y medidas. */
 export function statsLabel(s: RdpStatsView): string {
-  const profile = s.auto ? `auto · ${s.negotiated}` + (s.level !== s.negotiated ? ` (ahora ${s.level})` : "") : s.negotiated;
+  const profile = s.auto ? `auto · ${s.negotiated}` + (s.level !== s.negotiated ? t("lib.rdp.now", { level: s.level }) : "") : s.negotiated;
   const rtt = s.rttMs === null ? "—" : `${s.rttMs} ms`;
   const rate = s.kbps >= 1000 ? `${(s.kbps / 1000).toFixed(1)} Mb/s` : `${s.kbps} kb/s`;
   return `${profile} · ${s.fps} fps · ${rtt} · ${rate}`;
 }
 
+import { t } from "./i18n.svelte";
+
 /** Lo que no cambia en caliente: se negocia al conectar. */
-export const NEGOTIATED_NOTE = "La profundidad de color y los efectos del escritorio se negocian al conectar: cambian al reconectar. Los fotogramas por segundo y el agrupado se ajustan en vivo.";
+export const negotiatedNote = (): string => t("lib.rdp.negotiatedNote");
 
 /** Espera tras el último cambio de tamaño de la ventana antes de pedírselo al servidor. */
 export const RESIZE_DEBOUNCE_MS = 400;

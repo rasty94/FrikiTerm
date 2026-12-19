@@ -1,10 +1,11 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import pkg from "./package.json" with { type: "json" };
 
 // Puerto fijo: tauri.conf.json apunta a devUrl.
 export default defineConfig({
   plugins: [svelte()],
+  test: { setupFiles: ["./src/lib/test-setup.ts"] },
   clearScreen: false,
   // Versión visible en Ajustes, sin IPC ni permisos extra.
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },

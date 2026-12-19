@@ -5,6 +5,7 @@
   import { snippetBytes } from "../lib/snippet-logic";
   import type { TermId } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   interface Props {
     command: string;
@@ -13,7 +14,7 @@
 
   let picked = $state<TermId[]>([]);
   // Sólo sesiones vivas: una pestaña cerrada deja de figurar aunque estuviera marcada.
-  const targets = $derived(picked.filter((id) => sessions.terms.some((t) => t.id === id)));
+  const targets = $derived(picked.filter((id) => sessions.terms.some((x) => x.id === id)));
   let newline = $state(true);
   let status = $state<string | null>(null);
   let sending = $state(false);
@@ -30,23 +31,23 @@
     const results = await Promise.allSettled(targets.map((id) => termWrite(id, bytes)));
     const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
     status = failed.length === 0
-      ? `Enviado a ${targets.length} sesión(es)`
-      : `Fallos: ${failed.length} de ${targets.length} (${errorMessage(failed[0].reason)})`;
+      ? t("cmpSnippetRunner.sent", { n: targets.length })
+      : t("cmpSnippetRunner.failed", { failed: failed.length, n: targets.length, error: errorMessage(failed[0].reason) });
     sending = false;
   }
 </script>
 
 <div class="runner panel">
-  <h3>Enviar a sesiones</h3>
+  <h3>{t("cmpSnippetRunner.title")}</h3>
   {#if sessions.terms.length === 0}
-    <p class="dim">No hay pestañas de terminal abiertas. Conecta un host para enviarle este snippet.</p>
+    <p class="dim">{t("cmpSnippetRunner.noTabs")}</p>
   {:else}
     <ul>
-      {#each sessions.terms as t (t.id)}
+      {#each sessions.terms as tm (tm.id)}
         <li>
-          <label class="chip" class:on={picked.includes(t.id)}>
-            <input type="checkbox" checked={picked.includes(t.id)} onchange={() => toggle(t.id)} />
-            <span class="dot open" aria-hidden="true"></span>{t.label}
+          <label class="chip" class:on={picked.includes(tm.id)}>
+            <input type="checkbox" checked={picked.includes(tm.id)} onchange={() => toggle(tm.id)} />
+            <span class="dot open" aria-hidden="true"></span>{tm.label}
           </label>
         </li>
       {/each}
@@ -54,10 +55,10 @@
   {/if}
   <pre class="preview"><span class="prompt" aria-hidden="true">$ </span>{command || " "}</pre>
   <div class="foot">
-    <label class="check"><input type="checkbox" bind:checked={newline} /> Añadir salto de línea (Enter)</label>
+    <label class="check"><input type="checkbox" bind:checked={newline} /> {t("cmpSnippetRunner.newline")}</label>
     {#if status}<span class="dim">{status}</span>{/if}
     <button class="primary" onclick={send} disabled={targets.length === 0 || command.trim() === "" || sending}>
-      <Icon name="send" size={14} />{sending ? "Enviando…" : "Enviar"}
+      <Icon name="send" size={14} />{sending ? t("cmpSnippetRunner.sending") : t("cmpSnippetRunner.send")}
     </button>
   </div>
 </div>

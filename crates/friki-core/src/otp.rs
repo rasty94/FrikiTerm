@@ -52,18 +52,18 @@ fn default_period() -> u32 {
     30
 }
 
-fn otp_err(msg: &str) -> Error {
-    Error::Otp(msg.to_string())
+fn otp_err(key: &str) -> Error {
+    Error::Otp(crate::i18n::CATALOG.tr(key, &[]))
 }
 
 impl OtpEntry {
     /// Rangos que necesita el generador: 6..=8 dígitos y periodo mayor que 0.
     fn check(&self) -> Result<()> {
         if !(6..=8).contains(&self.digits) {
-            return Err(otp_err("los dígitos deben ser 6, 7 u 8"));
+            return Err(otp_err("otp.digits_range"));
         }
         if let Kind::Totp { period: 0 } = self.kind {
-            return Err(otp_err("el periodo debe ser mayor que 0"));
+            return Err(otp_err("otp.period_zero"));
         }
         Ok(())
     }
@@ -109,11 +109,11 @@ pub fn decode_secret(b32: &str) -> Result<Vec<u8>> {
         .map(|c| c.to_ascii_uppercase())
         .collect();
     if clean.is_empty() {
-        return Err(otp_err("secreto vacío"));
+        return Err(otp_err("otp.secret_empty"));
     }
     data_encoding::BASE32_NOPAD
         .decode(clean.as_bytes())
-        .map_err(|_| otp_err("secreto Base32 no válido"))
+        .map_err(|_| otp_err("otp.secret_base32"))
 }
 
 fn percent_decode(s: &str) -> Result<String> {
@@ -128,7 +128,7 @@ fn percent_decode(s: &str) -> Result<String> {
             let byte = hex
                 .and_then(|h| std::str::from_utf8(h).ok())
                 .and_then(|h| u8::from_str_radix(h, 16).ok())
-                .ok_or_else(|| otp_err("escape %XX no válido en la URI"))?;
+                .ok_or_else(|| otp_err("otp.uri_escape"))?;
             out.push(byte);
             i += 3;
         } else {
@@ -136,7 +136,7 @@ fn percent_decode(s: &str) -> Result<String> {
             i += 1;
         }
     }
-    String::from_utf8(out).map_err(|_| otp_err("la URI no es UTF-8 válido"))
+    String::from_utf8(out).map_err(|_| otp_err("otp.uri_utf8"))
 }
 
 /// Parsea `otpauth://totp|hotp/Emisor:cuenta?secret=…&issuer=…&algorithm=…&digits=…&period=…|counter=…`.
@@ -146,13 +146,13 @@ pub fn parse_uri(uri: &str) -> Result<(OtpEntry, Vec<u8>)> {
     let rest = uri
         .trim()
         .strip_prefix("otpauth://")
-        .ok_or_else(|| otp_err("no es una URI otpauth://"))?;
+        .ok_or_else(|| otp_err("otp.not_otpauth"))?;
     let (path, query) = rest
         .split_once('?')
-        .ok_or_else(|| otp_err("falta la consulta con el secreto"))?;
+        .ok_or_else(|| otp_err("otp.query_missing"))?;
     let (kind_name, label) = path
         .split_once('/')
-        .ok_or_else(|| otp_err("falta la etiqueta"))?;
+        .ok_or_else(|| otp_err("otp.label_missing"))?;
     let label = percent_decode(label)?;
 
     let mut params = HashMap::new();
@@ -168,7 +168,7 @@ pub fn parse_uri(uri: &str) -> Result<(OtpEntry, Vec<u8>)> {
         None => (None, label.trim()),
     };
     if account.is_empty() {
-        return Err(otp_err("etiqueta vacía"));
+        return Err(otp_err("otp.label_empty"));
     }
     let issuer = param("issuer")
         .or(label_issuer.filter(|i| !i.is_empty()))
@@ -178,28 +178,28 @@ pub fn parse_uri(uri: &str) -> Result<(OtpEntry, Vec<u8>)> {
         None | Some("SHA1") => Algorithm::Sha1,
         Some("SHA256") => Algorithm::Sha256,
         Some("SHA512") => Algorithm::Sha512,
-        Some(_) => return Err(otp_err("algoritmo no soportado")),
+        Some(_) => return Err(otp_err("otp.algorithm")),
     };
     let digits = match param("digits") {
         None => default_digits(),
-        Some(d) => d.parse().map_err(|_| otp_err("dígitos no válidos"))?,
+        Some(d) => d.parse().map_err(|_| otp_err("otp.digits_invalid"))?,
     };
     let kind = match kind_name.to_ascii_lowercase().as_str() {
         "totp" => Kind::Totp {
             period: match param("period") {
                 None => default_period(),
-                Some(p) => p.parse().map_err(|_| otp_err("periodo no válido"))?,
+                Some(p) => p.parse().map_err(|_| otp_err("otp.period_invalid"))?,
             },
         },
         "hotp" => Kind::Hotp {
             counter: param("counter")
-                .ok_or_else(|| otp_err("falta el contador de HOTP"))?
+                .ok_or_else(|| otp_err("otp.counter_missing"))?
                 .parse()
-                .map_err(|_| otp_err("contador no válido"))?,
+                .map_err(|_| otp_err("otp.counter_invalid"))?,
         },
-        _ => return Err(otp_err("tipo desconocido (se esperaba totp o hotp)")),
+        _ => return Err(otp_err("otp.type_unknown")),
     };
-    let secret = decode_secret(param("secret").ok_or_else(|| otp_err("falta el secreto"))?)?;
+    let secret = decode_secret(param("secret").ok_or_else(|| otp_err("otp.secret_missing"))?)?;
 
     let entry = OtpEntry {
         id: String::new(),
@@ -292,7 +292,7 @@ pub fn add(dir: &Path, mut entry: OtpEntry, secret: &[u8]) -> Result<OtpEntry> {
         if entry.id.is_empty() {
             entry.id = unique_id(&entry.label, &entries);
         } else if entries.iter().any(|e| e.id == entry.id) {
-            return Err(otp_err("ya existe una entrada con ese id"));
+            return Err(otp_err("otp.id_exists"));
         }
         secrets::set(
             &account(&entry.id),
@@ -329,10 +329,9 @@ pub fn code(dir: &Path, id: &str, now: u64) -> Result<(String, u32)> {
         let entry = entries
             .iter_mut()
             .find(|e| e.id == id)
-            .ok_or_else(|| otp_err("entrada no encontrada"))?;
+            .ok_or_else(|| otp_err("otp.not_found"))?;
         entry.check()?;
-        let b32 =
-            secrets::get(&account(id))?.ok_or_else(|| otp_err("sin secreto en el llavero"))?;
+        let b32 = secrets::get(&account(id))?.ok_or_else(|| otp_err("otp.no_secret"))?;
         let secret = decode_secret(&b32)?;
         let (digits, alg) = (entry.digits, entry.algorithm);
         let (out, is_hotp) = match &mut entry.kind {
@@ -344,7 +343,7 @@ pub fn code(dir: &Path, id: &str, now: u64) -> Result<(String, u32)> {
                 let c = hotp(&secret, *counter, digits, alg);
                 *counter = counter
                     .checked_add(1)
-                    .ok_or_else(|| otp_err("contador agotado"))?;
+                    .ok_or_else(|| otp_err("otp.counter_exhausted"))?;
                 ((c, 0), true)
             }
         };

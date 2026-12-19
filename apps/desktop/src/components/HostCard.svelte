@@ -3,6 +3,7 @@
   import { hueOf } from "../lib/folderTree";
   import { initialsOf } from "../lib/hostMeta";
   import OsBadge from "./OsBadge.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { host, title, meta, onconnect, oncontext }: { host: SessionConfig; title?: string; meta?: HostMeta; onconnect: () => void; oncontext: (e: MouseEvent) => void } = $props();
 
@@ -11,7 +12,7 @@
 </script>
 
 <li class="cell" oncontextmenu={(e) => { e.preventDefault(); oncontext(e); }}>
-  <button class="card" data-nav data-name={host.name} onclick={onconnect} title={title ?? `Conectar a ${host.name}`}>
+  <button class="card" data-nav data-name={host.name} onclick={onconnect} title={title ?? t("cmpHost.connectTo", { name: host.name })}>
     <span class="top">
       <span class="avatar" style:--h={hue} aria-hidden="true">{initialsOf(host.name)}</span>
       <OsBadge os={meta?.os} size={16} />

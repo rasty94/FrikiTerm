@@ -1,0 +1,6 @@
+{
+  "no_unix_sockets": "X11 Unix sockets do not exist on this platform",
+  "byte_order": "X11 setup with unknown byte order",
+  "auth_too_long": "X11 setup with authentication data that is too long",
+  "bad_cookie": "invalid X11 cookie: connection rejected"
+}

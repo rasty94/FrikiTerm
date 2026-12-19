@@ -13,6 +13,7 @@
 <script lang="ts">
   import type { EntryDto } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import { t } from "../lib/i18n.svelte";
   import { breadcrumb, formatMtime, formatSize, parentPath, relBreadcrumb, relParent, sortEntries, type SortKey, type SortState } from "../lib/sftp-logic";
 
   interface Props {
@@ -100,7 +101,7 @@
   }
 
   function formatKind(kind: EntryKind): string {
-    return kind === "dir" ? "Carpeta" : kind === "symlink" ? "Enlace" : kind === "other" ? "Otro" : "Archivo";
+    return t(kind === "dir" ? "cmpFilePane.kindDir" : kind === "symlink" ? "cmpFilePane.kindLink" : kind === "other" ? "cmpFilePane.kindOther" : "cmpFilePane.kindFile");
   }
 </script>
 
@@ -129,8 +130,8 @@
   {#if placeholder}
     {@render placeholder()}
   {:else}
-    <nav class="crumbs" aria-label="Ruta">
-      <button class="icon-btn up" title="Carpeta superior" aria-label="Carpeta superior" onclick={() => onnavigate(relative ? relParent(path) : parentPath(path))} disabled={atTop}><Icon name="up" size={15} /></button>
+    <nav class="crumbs" aria-label={t("cmpFilePane.path")}>
+      <button class="icon-btn up" title={t("cmpFilePane.parent")} aria-label={t("cmpFilePane.parent")} onclick={() => onnavigate(relative ? relParent(path) : parentPath(path))} disabled={atTop}><Icon name="up" size={15} /></button>
       <div class="trail">
         {#each crumbs as c, i (c.path)}
           {#if i > 0 && crumbs[i - 1].label !== "/"}<span class="sep" aria-hidden="true">/</span>{/if}
@@ -147,9 +148,9 @@
       <table class="table">
         <thead>
           <tr>
-            {@render th("name", "Nombre")}
-            {@render th("size", "Tamaño", "num size")}
-            {@render th("mtime", "Modificado", "date")}
+            {@render th("name", t("cmpFilePane.name"))}
+            {@render th("size", t("cmpFilePane.size"), "num size")}
+            {@render th("mtime", t("cmpFilePane.modified"), "date")}
           </tr>
         </thead>
         <tbody>
@@ -174,7 +175,7 @@
               <td class="date">{formatMtime(entry.mtime)}</td>
             </tr>
           {:else}
-            <tr class="none"><td colspan="3" class="empty">{loading ? "Cargando…" : error ? "" : "Carpeta vacía"}</td></tr>
+            <tr class="none"><td colspan="3" class="empty">{loading ? t("cmpFilePane.loading") : error ? "" : t("cmpFilePane.empty")}</td></tr>
           {/each}
         </tbody>
       </table>

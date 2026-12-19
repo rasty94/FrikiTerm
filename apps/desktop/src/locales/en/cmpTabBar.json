@@ -1,0 +1,18 @@
+{
+  "rename": "Rename",
+  "duplicate": "Duplicate tab",
+  "broadcastOff": "Disable «Send to all»",
+  "broadcastOn": "Enable «Send to all»",
+  "close": "Close",
+  "closeOthers": "Close others",
+  "tabName": "Tab name",
+  "renameHint": "{title} (double-click to rename)",
+  "broadcastActive": "Send to all is on",
+  "closeNamed": "Close {title}",
+  "closeTab": "Close tab",
+  "broadcastAll": "Send to all panes in the tab",
+  "broadcast": "Send to all",
+  "splitRight": "Split right",
+  "splitDown": "Split down",
+  "closePane": "Close active pane"
+}

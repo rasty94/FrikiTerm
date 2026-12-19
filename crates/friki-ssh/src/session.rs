@@ -14,10 +14,12 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
 
 use crate::errors::classify;
+use crate::i18n::CATALOG;
 use crate::{
     AlgorithmPolicy, AuthPrompter, Error, ExecStatus, HostKeyDecision, HostKeyVerifier, Negotiated,
     Result, ShellEvent, ShellReader, ShellWriter,
 };
+use friki_i18n::t;
 
 /// Cola de órdenes de escritura (datos y redimensionados) por shell.
 const WRITE_QUEUE: usize = 256;
@@ -100,12 +102,9 @@ impl Info {
         }
         let cipher = names.cipher.as_ref().to_string();
         let mac = names.client_mac.as_ref().to_string();
-        let mut w =
-            vec!["servidor sin strict KEX: expuesto a Terrapin con chacha20/etm".to_string()];
+        let mut w = vec![t!(CATALOG, "session.no_strict_kex")];
         if cipher.contains("chacha20-poly1305") || mac.ends_with("-etm@openssh.com") {
-            w.push(format!(
-                "el cifrado negociado ({cipher}, MAC {mac}) es explotable por Terrapin sin strict KEX"
-            ));
+            w.push(t!(CATALOG, "session.terrapin", cipher = cipher, mac = mac));
         }
         self.kex_warnings
             .lock()
@@ -397,7 +396,7 @@ impl client::Handler for Handler {
         match reason {
             DisconnectReason::ReceivedDisconnect(i) => {
                 self.info
-                    .set_lost(format!("el servidor cerró la conexión: {i:?}"));
+                    .set_lost(t!(CATALOG, "session.server_closed", i = format!("{i:?}")));
                 Ok(())
             }
             DisconnectReason::Error(e) => {
@@ -432,7 +431,7 @@ pub(crate) struct Hop {
 }
 
 pub(crate) fn parse_jumps(spec: &str) -> Result<Vec<Hop>> {
-    let bad = |s: &str| Error::Other(format!("ProxyJump inválido: {s:?}"));
+    let bad = |s: &str| Error::Other(t!(CATALOG, "session.bad_proxyjump", s = format!("{s:?}")));
     spec.split(',')
         .map(str::trim)
         .map(|part| {
@@ -482,36 +481,26 @@ pub(crate) async fn connect(
 
     let mut warnings = Vec::new();
     if cfg.legacy_algorithms {
-        warnings.push(
-            if cfg!(feature = "legacy") {
-                "algoritmos heredados habilitados (3DES, CBC, SHA-1, group1, DSA): conexión debilitada"
-            } else {
-                "legacy_algorithms está activo pero friki-ssh se compiló sin la feature `legacy`: \
-                 solo se ofrecen algoritmos seguros"
-            }
-            .to_string(),
-        );
+        warnings.push(if cfg!(feature = "legacy") {
+            t!(CATALOG, "session.legacy_on")
+        } else {
+            t!(CATALOG, "session.legacy_missing")
+        });
     }
     if cfg.forward_agent {
-        warnings.push(
-            if cfg!(any(unix, windows)) {
-                "reenvío del agente activo: un administrador del servidor podría usar tus claves mientras dure la sesión"
-            } else {
-                "forward_agent no está soportado en esta plataforma: no se reenvía el agente"
-            }
-            .to_string(),
-        );
+        warnings.push(if cfg!(any(unix, windows)) {
+            t!(CATALOG, "session.agent_on")
+        } else {
+            t!(CATALOG, "session.agent_unsupported")
+        });
     }
 
     if cfg.forward_x11 {
-        warnings.push(
-            if X11_SUPPORTED {
-                "reenvío de X11 activo (no confiable, como ssh -X): el servidor podría leer tu pantalla y teclado mientras dure la sesión"
-            } else {
-                "forward_x11 no está soportado en esta plataforma: no se reenvía X11"
-            }
-            .to_string(),
-        );
+        warnings.push(if X11_SUPPORTED {
+            t!(CATALOG, "session.x11_on")
+        } else {
+            t!(CATALOG, "session.x11_unsupported")
+        });
     }
 
     // Cada salto se conecta con los datos de la sesión (mismo verificador y prompter,
@@ -564,11 +553,12 @@ fn timeout_of(cfg: &SessionConfig) -> Duration {
 }
 
 fn timed_out(cfg: &SessionConfig) -> Error {
-    Error::Network(format!(
-        "tiempo de conexión agotado ({}s) con {}:{}",
-        timeout_of(cfg).as_secs(),
-        cfg.host,
-        cfg.port
+    Error::Network(t!(
+        CATALOG,
+        "session.connect_timeout",
+        secs = timeout_of(cfg).as_secs(),
+        host = cfg.host,
+        port = cfg.port
     ))
 }
 
@@ -598,9 +588,12 @@ async fn through(
     .await
     .map_err(|_| timed_out(cfg))?
     .map_err(|e| {
-        Error::Network(format!(
-            "el salto no pudo abrir {}:{}: {e}",
-            cfg.host, cfg.port
+        Error::Network(t!(
+            CATALOG,
+            "session.hop_failed",
+            host = cfg.host,
+            port = cfg.port,
+            e = e
         ))
     })?;
     Ok(ch.into_stream())
@@ -621,7 +614,7 @@ where
         .user
         .clone()
         .or_else(default_user)
-        .ok_or_else(|| Error::Other("sin usuario: configúralo en la sesión".into()))?;
+        .ok_or_else(|| Error::Other(t!(CATALOG, "session.no_user")))?;
 
     let mut policy = AlgorithmPolicy::for_session(cfg);
     policy.prefer_known(&verifier.known_algorithms(&cfg.host, cfg.port));
@@ -753,18 +746,17 @@ async fn wait_reply(channel: &mut russh::Channel<client::Msg>) -> bool {
 async fn request_x11(channel: &mut russh::Channel<client::Msg>, info: &Arc<Info>) -> Result<()> {
     let display = std::env::var("DISPLAY").unwrap_or_default();
     let Some(d) = crate::x11::parse_display(&display) else {
-        info.runtime_warning(format!(
-            "forward_x11: DISPLAY no definido o no válido ({display:?}): no se reenvía X11"
+        info.runtime_warning(t!(
+            CATALOG,
+            "session.x11_bad_display",
+            display = format!("{display:?}")
         ));
         return Ok(());
     };
     let fake = crate::x11::fake_cookie();
     let real = crate::x11::local_cookie(&display).await;
     if real.is_none() {
-        info.runtime_warning(
-            "forward_x11: sin cookie de xauth para el display local: se conecta sin autenticación"
-                .into(),
-        );
+        info.runtime_warning(t!(CATALOG, "session.x11_no_cookie"));
     }
     channel
         .request_x11(
@@ -783,7 +775,7 @@ async fn request_x11(channel: &mut russh::Channel<client::Msg>, info: &Arc<Info>
             target: d.target,
         });
     } else {
-        info.runtime_warning("el servidor rechazó el reenvío de X11".into());
+        info.runtime_warning(t!(CATALOG, "session.x11_rejected"));
     }
     Ok(())
 }
@@ -842,9 +834,7 @@ pub(crate) async fn open_shell(
                     if pending.fetch_add(data.len(), Ordering::SeqCst) + data.len()
                         > MAX_QUEUED_BYTES
                     {
-                        break ShellEvent::Lost(
-                            "la salida del servidor no se está leyendo (búfer desbordado)".into(),
-                        );
+                        break ShellEvent::Lost(t!(CATALOG, "session.buffer_overflow"));
                     }
                     ShellEvent::Data(data.to_vec())
                 }
@@ -865,14 +855,15 @@ pub(crate) async fn open_shell(
                 }
                 Some(ChannelMsg::Close) | None if exited => break ShellEvent::Closed,
                 Some(ChannelMsg::Close) => {
-                    break ShellEvent::Lost(info.lost().unwrap_or_else(|| {
-                        "el servidor cerró el canal sin estado de salida".into()
-                    }));
+                    break ShellEvent::Lost(
+                        info.lost()
+                            .unwrap_or_else(|| t!(CATALOG, "session.closed_no_status")),
+                    );
                 }
                 None => {
                     break ShellEvent::Lost(
                         info.lost()
-                            .unwrap_or_else(|| "conexión perdida con el servidor".into()),
+                            .unwrap_or_else(|| t!(CATALOG, "session.connection_lost_server")),
                     );
                 }
                 Some(_) => continue,
@@ -936,7 +927,7 @@ where
                     status.exit_signal = Some(signal_name(&s));
                 }
                 Some(ChannelMsg::Failure) => {
-                    return Err(Error::Other("el servidor rechazó ejecutar la orden".into()));
+                    return Err(Error::Other(t!(CATALOG, "session.exec_rejected")));
                 }
                 Some(ChannelMsg::Close) | None => break,
                 Some(_) => {}
@@ -946,9 +937,12 @@ where
     stdout.flush().await.map_err(|e| io_err("stdout", e))?;
     stderr.flush().await.map_err(|e| io_err("stderr", e))?;
     if status.exit_status.is_none() && status.exit_signal.is_none() {
-        return Err(Error::Network(format!(
-            "el canal se cerró sin estado de salida ni señal: {}",
-            info.lost().unwrap_or_else(|| "conexión perdida".into())
+        return Err(Error::Network(t!(
+            CATALOG,
+            "session.closed_no_signal",
+            why = info
+                .lost()
+                .unwrap_or_else(|| t!(CATALOG, "session.connection_lost"))
         )));
     }
     Ok(status)
@@ -978,12 +972,10 @@ pub(crate) async fn open_channel_stream(
         match read_half.wait().await {
             Some(ChannelMsg::Success) => break,
             Some(ChannelMsg::Failure) => {
-                return Err(Error::Other(
-                    "el servidor rechazó la petición del canal".into(),
-                ));
+                return Err(Error::Other(t!(CATALOG, "session.channel_rejected")));
             }
             Some(ChannelMsg::Close) | None => {
-                return Err(Error::Network("el canal se cerró antes de abrirse".into()));
+                return Err(Error::Network(t!(CATALOG, "session.channel_closed_early")));
             }
             Some(_) => {}
         }
@@ -1001,7 +993,15 @@ pub(crate) async fn open_tcpip(
     let channel = handle
         .channel_open_direct_tcpip(host, port.into(), "127.0.0.1", 0)
         .await
-        .map_err(|e| Error::Network(format!("no se pudo abrir {host}:{port}: {e}")))?;
+        .map_err(|e| {
+            Error::Network(t!(
+                CATALOG,
+                "session.open_failed",
+                host = host,
+                port = port,
+                e = e
+            ))
+        })?;
     let (read_half, write_half) = channel.split();
     Ok(pump(read_half, write_half))
 }

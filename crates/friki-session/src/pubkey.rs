@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
+use crate::i18n::CATALOG;
 use anyhow::{Context, bail};
+use friki_i18n::t;
 use friki_ssh::Connection;
 use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::{FileAttributes, OpenFlags};
@@ -66,7 +68,8 @@ pub async fn add_key(sftp: &SftpSession, key: &str) -> anyhow::Result<bool> {
     // Si existe y no se puede leer, se aborta: reescribirlo perdería las claves ajenas.
     let existing = if sftp.try_exists(AUTHORIZED).await? {
         let bytes = sftp.read(AUTHORIZED).await?;
-        String::from_utf8(bytes).or_else(|_| bail!("{AUTHORIZED} no es UTF-8; no se toca"))?
+        String::from_utf8(bytes)
+            .or_else(|_| bail!(t!(CATALOG, "errors.authorized_not_utf8", path = AUTHORIZED)))?
     } else {
         String::new()
     };

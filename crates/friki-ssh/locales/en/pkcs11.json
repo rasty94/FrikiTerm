@@ -1,0 +1,9 @@
+{
+  "poisoned": "PKCS#11 state is poisoned",
+  "one_module": "only one PKCS#11 module is supported per process",
+  "no_certs": "certificates are not signed with PKCS#11",
+  "not_in_token": "the key is not on the token",
+  "rsa_sha2": "RSA only with SHA-2",
+  "bad_ecdsa": "invalid ECDSA signature",
+  "algo": "unsupported key algorithm"
+}

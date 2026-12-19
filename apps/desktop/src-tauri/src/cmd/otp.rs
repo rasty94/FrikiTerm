@@ -8,6 +8,7 @@ use friki_core::paths;
 
 use crate::dto::{OtpAddReq, OtpCode};
 use crate::error::{CmdError, ErrorKind};
+use crate::i18n::t;
 
 const MAX_TEXT: usize = 64;
 const MAX_PERIOD: u32 = 300;
@@ -18,29 +19,23 @@ const MAX_ID: usize = 100;
 fn check_entry(e: &OtpEntry) -> Result<(), CmdError> {
     let label = e.label.chars().count();
     if label == 0 || label > MAX_TEXT {
-        return Err(CmdError::invalid(
-            "la etiqueta debe tener entre 1 y 64 caracteres",
-        ));
+        return Err(CmdError::invalid(t!("app.otp.label_len")));
     }
     if e.issuer
         .as_ref()
         .is_some_and(|i| i.chars().count() > MAX_TEXT)
     {
-        return Err(CmdError::invalid(
-            "el emisor no puede pasar de 64 caracteres",
-        ));
+        return Err(CmdError::invalid(t!("app.otp.issuer_len")));
     }
     if !(6..=8).contains(&e.digits) {
-        return Err(CmdError::invalid("los dígitos deben ser 6, 7 u 8"));
+        return Err(CmdError::invalid(t!("app.otp.digits")));
     }
     let periodo_ok = match e.kind {
         Kind::Totp { period } => (1..=MAX_PERIOD).contains(&period),
         Kind::Hotp { .. } => true,
     };
     if !periodo_ok {
-        return Err(CmdError::invalid(
-            "el periodo debe estar entre 1 y 300 segundos",
-        ));
+        return Err(CmdError::invalid(t!("app.otp.period")));
     }
     Ok(())
 }
@@ -52,7 +47,7 @@ fn check_id(id: &str) -> Result<(), CmdError> {
     if ok {
         Ok(())
     } else {
-        Err(CmdError::invalid("id de entrada no válido"))
+        Err(CmdError::invalid(t!("app.otp.bad_id")))
     }
 }
 
@@ -127,7 +122,7 @@ pub async fn otp_code(id: String) -> Result<OtpCode, CmdError> {
         let period = match otp::list(&dir)?.iter().find(|e| e.id == id).map(|e| e.kind) {
             Some(Kind::Totp { period }) => period,
             Some(Kind::Hotp { .. }) => 0,
-            None => return Err(CmdError::new(ErrorKind::Notfound, "entrada no encontrada")),
+            None => return Err(CmdError::new(ErrorKind::Notfound, t!("app.otp.not_found"))),
         };
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)

@@ -1,0 +1,13 @@
+{
+  "kindDir": "Folder",
+  "kindLink": "Link",
+  "kindOther": "Other",
+  "kindFile": "File",
+  "path": "Path",
+  "parent": "Parent folder",
+  "name": "Name",
+  "size": "Size",
+  "modified": "Modified",
+  "loading": "Loading…",
+  "empty": "Empty folder"
+}

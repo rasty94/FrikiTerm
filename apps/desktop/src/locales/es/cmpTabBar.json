@@ -1,0 +1,18 @@
+{
+  "rename": "Renombrar",
+  "duplicate": "Duplicar pestaña",
+  "broadcastOff": "Desactivar «Enviar a todos»",
+  "broadcastOn": "Activar «Enviar a todos»",
+  "close": "Cerrar",
+  "closeOthers": "Cerrar las demás",
+  "tabName": "Nombre de la pestaña",
+  "renameHint": "{title} (doble clic para renombrar)",
+  "broadcastActive": "Enviar a todos activo",
+  "closeNamed": "Cerrar {title}",
+  "closeTab": "Cerrar pestaña",
+  "broadcastAll": "Enviar a todos los paneles de la pestaña",
+  "broadcast": "Enviar a todos",
+  "splitRight": "Dividir a la derecha",
+  "splitDown": "Dividir abajo",
+  "closePane": "Cerrar panel activo"
+}

@@ -1,6 +1,7 @@
 //! Lógica de sesión compartida por la TUI y la interfaz de escritorio: preguntas al usuario
 //! (`Asker`), verificación de clave de host, conexión SSH y apertura de flujos por protocolo.
 
+mod i18n;
 pub mod pubkey;
 mod target;
 
@@ -358,7 +359,10 @@ pub async fn open_stream<A: Asker>(
     let stream = match session.protocol {
         Protocol::Ssh => return open_ssh(asker, session, known_hosts, size, &term).await,
         Protocol::Tn3270 if !cfg!(feature = "tn3270") => {
-            return Err(anyhow::anyhow!("TN3270 no incluido en esta compilación"));
+            return Err(anyhow::anyhow!(friki_i18n::t!(
+                i18n::CATALOG,
+                "errors.tn3270_missing"
+            )));
         }
         Protocol::Telnet | Protocol::TelnetTls | Protocol::Raw | Protocol::Tn3270 => {
             let opts = telnet_options(session, &term);
@@ -367,12 +371,16 @@ pub async fn open_stream<A: Asker>(
         // Android: sin acceso a /dev/tty*; el USB-OTG pide las API de Java.
         // RDP no es un flujo de bytes: lo conduce `friki-rdp` desde la vista gráfica de Desktop.
         Protocol::Rdp => {
-            return Err(anyhow::anyhow!(
-                "RDP solo se abre desde la app de escritorio"
-            ));
+            return Err(anyhow::anyhow!(friki_i18n::t!(
+                i18n::CATALOG,
+                "errors.rdp_desktop_only"
+            )));
         }
         Protocol::Serial if cfg!(target_os = "android") => {
-            return Err(anyhow::anyhow!("Puerto serie no disponible en Android"));
+            return Err(anyhow::anyhow!(friki_i18n::t!(
+                i18n::CATALOG,
+                "errors.serial_android"
+            )));
         }
         Protocol::Serial => friki_serial::open(&session.serial).await,
         Protocol::LocalShell => {

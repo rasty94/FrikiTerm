@@ -19,6 +19,7 @@
   import ContextMenu from "./ContextMenu.svelte";
   import { errMsg } from "../lib/session";
   import { addConn, addTerm, removeTerm } from "../lib/sessions.svelte";
+  import { t } from "../lib/i18n.svelte";
 
   let { leaf, tabId }: { leaf: Leaf; tabId: number } = $props();
 
@@ -31,7 +32,7 @@
   let seenFind = app.find.n;
   let menu = $state<{ x: number; y: number } | null>(null);
   const mac = isMac();
-  const revealLabel = mac ? "Mostrar en Finder" : /Win/.test(navigator.platform) ? "Mostrar en el Explorador" : "Mostrar carpeta";
+  const revealLabel = $derived(t(mac ? "cmpTerminalPane.revealFinder" : /Win/.test(navigator.platform) ? "cmpTerminalPane.revealExplorer" : "cmpTerminalPane.revealFolder"));
   /** Id de la terminal en el backend mientras la sesión vive. */
   let id: TermId | null = null;
   const broadcasting = $derived(tabById(tabId)?.broadcast ?? false);
@@ -56,20 +57,20 @@
   /** Pegado con la regla de confirmación para varias líneas; `paste` respeta el modo bracketed de la shell. */
   async function pasteText(text: string) {
     if (!text) return;
-    if (needsPasteConfirm(text) && !(await askConfirm(`Vas a pegar varias líneas; cada una se ejecutará:\n\n${text.slice(0, 600)}${text.length > 600 ? "…" : ""}`, "Pegar"))) return;
+    if (needsPasteConfirm(text) && !(await askConfirm(t("cmpTerminalPane.pasteConfirm", { text: `${text.slice(0, 600)}${text.length > 600 ? "…" : ""}` }), t("cmpTerminalPane.paste")))) return;
     term?.paste(text);
   }
   async function pasteFromClipboard() {
     try {
       await pasteText(await navigator.clipboard.readText());
     } catch {
-      toast("No se pudo leer el portapapeles");
+      toast(t("cmpTerminalPane.readClipFailed"));
     }
     term?.focus();
   }
   function copySelection() {
     const sel = term?.getSelection();
-    if (sel) navigator.clipboard.writeText(sel).catch(() => toast("No se pudo copiar"));
+    if (sel) navigator.clipboard.writeText(sel).catch(() => toast(t("cmpTerminalPane.copyFailed")));
   }
   function closeFind() {
     finding = false;
@@ -103,11 +104,11 @@
   const active = $derived(tabById(tabId)?.activeLeaf === leaf.id);
 
   let dims = $state("");
-  const STATE_LABEL = { connecting: "Conectando", open: "Conectado", closed: "Cerrada", failed: "Error" } as const;
+  const STATE_LABEL = $derived({ connecting: t("cmpTerminalPane.connecting"), open: t("cmpTerminalPane.open"), closed: t("cmpTerminalPane.stateClosed"), failed: t("cmpTerminalPane.failed") });
   const statusText = $derived.by(() => {
     const s = leaf.status;
-    if (s.state === "connecting") return "Conectando…";
-    if (s.state === "open") return [`Negociado: ${s.negotiated ?? "—"}`, ...s.warnings].join(" · ");
+    if (s.state === "connecting") return t("cmpTerminalPane.connectingDots");
+    if (s.state === "open") return [t("cmpTerminalPane.negotiated", { value: s.negotiated ?? "—" }), ...s.warnings].join(" · ");
     return s.text;
   });
 
@@ -136,14 +137,14 @@
         break;
       case "exit":
         patchLeaf(leaf, {
-          status: { state: "closed", text: `Proceso terminado${ev.code === null ? "" : ` (código ${ev.code})`}` },
+          status: { state: "closed", text: ev.code === null ? t("cmpTerminalPane.processEnded") : t("cmpTerminalPane.processEndedCode", { code: ev.code }) },
         });
         break;
       case "closed":
-        patchLeaf(leaf, { status: { state: "closed", text: "Sesión cerrada" } });
+        patchLeaf(leaf, { status: { state: "closed", text: t("cmpTerminalPane.sessionClosed") } });
         break;
       case "lost":
-        patchLeaf(leaf, { status: { state: "closed", text: `Conexión perdida${ev.reason ? `: ${ev.reason}` : ""}` } });
+        patchLeaf(leaf, { status: { state: "closed", text: ev.reason ? t("cmpTerminalPane.lostReason", { reason: ev.reason }) : t("cmpTerminalPane.lost") } });
         break;
     }
   }
@@ -334,7 +335,7 @@
   });
 </script>
 
-<div class="pane" class:active class:bcast={broadcasting} onfocusin={() => setActiveLeaf(tabId, leaf.id)} role="group" aria-label="Terminal {leaf.title}">
+<div class="pane" class:active class:bcast={broadcasting} onfocusin={() => setActiveLeaf(tabId, leaf.id)} role="group" aria-label={t("cmpTerminalPane.terminalOf", { title: leaf.title })}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="term" bind:this={host} oncontextmenu={onContextMenu}></div>
   {#if finding}
@@ -351,11 +352,11 @@
       y={menu.y}
       onclose={() => { menu = null; term?.focus(); }}
       items={[
-        ...(term?.hasSelection() ? [{ label: "Copiar", run: copySelection }] : []),
-        { label: "Pegar", run: () => void pasteFromClipboard() },
-        { label: "Buscar…", run: () => { finding = true; findKey++; } },
-        { label: "Limpiar terminal", run: () => term?.clear() },
-        ...(leaf.status.state === "open" ? [{ label: leaf.log ? "Detener grabación" : "Grabar sesión", run: () => void toggleLog() }] : []),
+        ...(term?.hasSelection() ? [{ label: t("cmpContextMenu.copy"), run: copySelection }] : []),
+        { label: t("cmpContextMenu.paste"), run: () => void pasteFromClipboard() },
+        { label: t("cmpContextMenu.find"), run: () => { finding = true; findKey++; } },
+        { label: t("cmpContextMenu.clearTerminal"), run: () => term?.clear() },
+        ...(leaf.status.state === "open" ? [{ label: leaf.log ? t("cmpTerminalPane.stopRec") : t("cmpTerminalPane.startRec"), run: () => void toggleLog() }] : []),
       ]}
     />
   {/if}
@@ -364,16 +365,16 @@
     <span class="state">{STATE_LABEL[leaf.status.state]}</span>
     {#if leaf.status.state !== "connecting"}<span class="detail">{statusText}</span>{/if}
     {#if leaf.log}
-      <span class="rec" title="Grabando la sesión"><span class="recdot" aria-hidden="true"></span>REC</span>
+      <span class="rec" title={t("cmpTerminalPane.recording")}><span class="recdot" aria-hidden="true"></span>REC</span>
       <span class="logpath" title={leaf.log}>{leaf.log}</span>
       {#if !isAndroid()}<button class="sbtn" onclick={() => leaf.log && revealPath(leaf.log).catch((e) => toast(errMsg(e)))}>{revealLabel}</button>{/if}
     {/if}
     <span class="right">
-    {#if broadcasting}<span class="badge-bc" title="Lo que escribas se envía a todos los paneles abiertos de la pestaña"><Icon name="broadcast" size={12} />Enviar a todos</span>{/if}
+    {#if broadcasting}<span class="badge-bc" title={t("cmpTerminalPane.broadcastTitle")}><Icon name="broadcast" size={12} />{t("cmpTabBar.broadcast")}</span>{/if}
     {#if leaf.status.state === "open"}
-      <button class="sbtn" aria-pressed={!!leaf.log} onclick={() => void toggleLog()}>{leaf.log ? "Detener grabación" : "Grabar sesión"}</button>
+      <button class="sbtn" aria-pressed={!!leaf.log} onclick={() => void toggleLog()}>{leaf.log ? t("cmpTerminalPane.stopRec") : t("cmpTerminalPane.startRec")}</button>
     {/if}
-    {#if dims}<span class="dims" aria-label="Tamaño en columnas por filas">{dims}</span>{/if}
+    {#if dims}<span class="dims" aria-label={t("cmpTerminalPane.dimsLabel")}>{dims}</span>{/if}
     </span>
   </div>
 </div>

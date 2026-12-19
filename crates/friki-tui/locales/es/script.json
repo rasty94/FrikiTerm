@@ -1,0 +1,17 @@
+{
+  "cancelled": "script cancelado",
+  "pane_not_connected": "el panel no está conectado",
+  "app_closing": "la aplicación se está cerrando",
+  "connection_abandoned": "conexión abandonada",
+  "title": "Script",
+  "finished": "script terminado",
+  "finished_code": "script terminado con código {code}",
+  "error_title": "Error del script",
+  "pane_gone": "el panel ya no existe",
+  "pane_already_connected": "el panel ya está conectado",
+  "invalid_target": "destino no válido",
+  "run_title": "Ejecutar script",
+  "run_label": "Script (nombre o ruta): ",
+  "dir_listing": "Scripts en {dir}:",
+  "none": "  (ninguno)"
+}

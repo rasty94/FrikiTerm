@@ -16,6 +16,7 @@ gssapi = ["dep:libgssapi"]
 
 [dependencies]
 friki-core = { path = "../friki-core" }
+friki-i18n = { path = "../friki-i18n" }
 async-trait = "0.1"
 thiserror = "2"
 # Sin features por defecto: fuera flate2 (compresión) y la cripto se fija a aws-lc-rs + rsa.

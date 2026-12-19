@@ -1,0 +1,17 @@
+{
+  "cancelled": "script cancelled",
+  "pane_not_connected": "the pane is not connected",
+  "app_closing": "the application is shutting down",
+  "connection_abandoned": "connection abandoned",
+  "title": "Script",
+  "finished": "script finished",
+  "finished_code": "script finished with code {code}",
+  "error_title": "Script error",
+  "pane_gone": "the pane no longer exists",
+  "pane_already_connected": "the pane is already connected",
+  "invalid_target": "invalid target",
+  "run_title": "Run script",
+  "run_label": "Script (name or path): ",
+  "dir_listing": "Scripts in {dir}:",
+  "none": "  (none)"
+}

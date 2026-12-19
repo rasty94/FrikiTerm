@@ -1,0 +1,9 @@
+{
+  "sent": "Enviado a {n} sesión(es)",
+  "failed": "Fallos: {failed} de {n} ({error})",
+  "title": "Enviar a sesiones",
+  "noTabs": "No hay pestañas de terminal abiertas. Conecta un host para enviarle este snippet.",
+  "newline": "Añadir salto de línea (Enter)",
+  "sending": "Enviando…",
+  "send": "Enviar"
+}

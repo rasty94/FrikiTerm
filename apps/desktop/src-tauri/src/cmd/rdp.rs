@@ -38,7 +38,7 @@ pub async fn rdp_open(
     #[cfg(all(not(target_os = "android"), not(feature = "rdp")))]
     {
         let _ = (&state, &host, &quick, width, height, &frames, &events);
-        crate::error::unsupported("RDP (esta compilación no incluye la función rdp)")
+        crate::error::unsupported(&crate::i18n::t!("rdp.not_built"))
     }
     #[cfg(all(not(target_os = "android"), feature = "rdp"))]
     {
@@ -67,7 +67,7 @@ pub async fn rdp_input(
     #[cfg(not(all(not(target_os = "android"), feature = "rdp")))]
     {
         let _ = (&state, id, &input);
-        Err(CmdError::invalid("sesión RDP desconocida o cerrada"))
+        Err(CmdError::invalid(crate::i18n::t!("rdp.session_unknown")))
     }
 }
 
@@ -89,6 +89,8 @@ mod real {
 
     use friki_core::config::{self, Protocol, RdpQuality, SessionConfig};
     use friki_core::paths;
+
+    use crate::i18n::t;
     use friki_rdp::trust::CertTrust;
     use friki_rdp::{CertAsker, CertDecision, End, Error as RdpError, Event, Input, Params};
     use friki_session::{Asker, HostKeyDecision, Prompt, Reply};
@@ -122,10 +124,10 @@ mod real {
             None => find_in(dir, host)?,
         };
         if cfg.protocol != Protocol::Rdp {
-            return Err(CmdError::invalid("el host no es de tipo RDP"));
+            return Err(CmdError::invalid(t!("rdp.not_rdp")));
         }
         if cfg.host.trim().is_empty() {
-            return Err(CmdError::invalid("falta el host"));
+            return Err(CmdError::invalid(t!("rdp.missing_host")));
         }
         let size = (
             size.0.clamp(MIN_DIM, MAX_DIM) & !1,
@@ -151,10 +153,10 @@ mod real {
     pub(super) fn quick_config(q: super::RdpQuick) -> Result<SessionConfig, CmdError> {
         let host = q.host.trim();
         if host.is_empty() || host.chars().any(|c| c.is_whitespace() || c.is_control()) {
-            return Err(CmdError::invalid("host RDP no válido"));
+            return Err(CmdError::invalid(t!("rdp.bad_host")));
         }
         if q.port == 0 {
-            return Err(CmdError::invalid("puerto RDP no válido"));
+            return Err(CmdError::invalid(t!("rdp.bad_port")));
         }
         Ok(SessionConfig {
             host: host.into(),
@@ -178,7 +180,7 @@ mod real {
         };
         match state.rdps.with(id, |h| h.tx.send(input).is_ok()) {
             Some(true) => Ok(()),
-            _ => Err(CmdError::invalid("sesión RDP desconocida o cerrada")),
+            _ => Err(CmdError::invalid(t!("rdp.session_unknown"))),
         }
     }
 
@@ -194,7 +196,7 @@ mod real {
 
     impl CertAsker for RdpAsker {
         async fn ask(&self, trust: CertTrust, host: &str, port: u16) -> CertDecision {
-            let (host, algorithm) = (host.to_string(), "RDP TLS (certificado X.509)".to_string());
+            let (host, algorithm) = (host.to_string(), t!("rdp.tls_cert").to_string());
             let prompt = match trust {
                 CertTrust::Unknown { fingerprint } => Prompt::HostKeyUnknown {
                     host,
@@ -299,7 +301,7 @@ mod real {
                 .await
             {
                 Some(Reply::Secret(Some(p))) => p,
-                _ => break Err(RdpError::Auth("contraseña no facilitada".into())),
+                _ => break Err(RdpError::Auth(t!("rdp.no_password"))),
             };
             let params = Params {
                 host: cfg.host.clone(),
@@ -381,9 +383,7 @@ mod real {
                                 .await
                         }
                         Ok(Err(e)) => Err(RdpError::Connect(e.to_string())),
-                        Err(_) => Err(RdpError::Connect(
-                            "tiempo de espera agotado en el bastión".into(),
-                        )),
+                        Err(_) => Err(RdpError::Connect(t!("rdp.bastion_timeout"))),
                     }
                 }
             };
@@ -421,9 +421,7 @@ mod real {
     ) -> Result<friki_ssh::Connection, CmdError> {
         let cfg = find_in(dir, via)?;
         if cfg.protocol != Protocol::Ssh {
-            return Err(CmdError::invalid(
-                "el bastión de RDP debe ser una sesión SSH",
-            ));
+            return Err(CmdError::invalid(t!("rdp.bastion_not_ssh")));
         }
         let asker = DeskAsker::new(state.clone());
         let conn =

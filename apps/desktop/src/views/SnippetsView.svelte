@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import SnippetRunner from "../components/SnippetRunner.svelte";
   import ButtonBarEditor from "../components/ButtonBarEditor.svelte";
+  import { t } from "../lib/i18n.svelte";
   import { app } from "../lib/state.svelte";
   import { snippetsList, snippetsSave } from "../lib/api";
   import { errorMessage } from "../lib/errors";
@@ -54,7 +55,7 @@
       const saved = $state.snapshot(list) as Snippet[];
       await snippetsSave(saved);
       app.snippets = saved;
-      notice = "Snippets guardados";
+      notice = t("snippets.saved");
     } catch (e) {
       error = errorMessage(e);
     }
@@ -68,12 +69,12 @@
 <section class="view">
   <header class="view-head">
     <div class="titles">
-      <h1>Snippets</h1>
-      <span class="sub">Comandos reutilizables que puedes enviar a una o varias sesiones a la vez.</span>
+      <h1>{t("snippets.title")}</h1>
+      <span class="sub">{t("snippets.subtitle")}</span>
     </div>
     <div class="actions">
-      <button onclick={add}><Icon name="plus" />Nuevo</button>
-      <button class="primary" onclick={save} disabled={loading}><Icon name="save" />Guardar</button>
+      <button onclick={add}><Icon name="plus" />{t("snippets.new")}</button>
+      <button class="primary" onclick={save} disabled={loading}><Icon name="save" />{t("snippets.save")}</button>
     </div>
   </header>
 
@@ -86,11 +87,11 @@
         <li>
           <button class:active={sel === i} aria-current={sel === i ? "true" : undefined} onclick={() => { sel = i; notice = null; }}>
             <span class="sico"><Icon name="braces" size={14} /></span>
-            <span class="sname">{s.name || "(sin nombre)"}</span>
+            <span class="sname">{s.name || t("snippets.unnamed")}</span>
           </button>
         </li>
       {:else}
-        <li class="dim">{loading ? "Cargando…" : "Sin snippets todavía"}</li>
+        <li class="dim">{loading ? t("snippets.loading") : t("snippets.none")}</li>
       {/each}
     </ul>
 
@@ -98,17 +99,17 @@
       {#if current && sel !== null}
         <div class="panel card">
           <div class="card-head">
-            <label class="field grow">Nombre <input bind:value={list[sel].name} /></label>
-            <button class="icon-btn danger-hover" onclick={remove} title="Eliminar snippet" aria-label="Eliminar"><Icon name="trash" /></button>
+            <label class="field grow">{t("snippets.name")} <input bind:value={list[sel].name} /></label>
+            <button class="icon-btn danger-hover" onclick={remove} title={t("snippets.deleteTitle")} aria-label={t("snippets.delete")}><Icon name="trash" /></button>
           </div>
-          <label class="field">Comando <textarea rows="6" bind:value={list[sel].command} spellcheck="false"></textarea></label>
+          <label class="field">{t("snippets.command")} <textarea rows="6" bind:value={list[sel].command} spellcheck="false"></textarea></label>
         </div>
         <SnippetRunner command={current.command} />
       {:else}
         <div class="empty-state">
           <span class="ico"><Icon name="braces" size={20} /></span>
-          <h3>Ningún snippet seleccionado</h3>
-          <p>Crea uno con <strong>Nuevo</strong> y guárdalo para tenerlo siempre a mano.</p>
+          <h3>{t("snippets.noneSelected")}</h3>
+          <p>{@html t("snippets.noneHint")}</p>
         </div>
       {/if}
     </div>

@@ -1,0 +1,12 @@
+{
+  "bad_size": "tamaño de terminal no válido",
+  "reconnecting": "\r\n[reconectando... intento {n} de {max}]\r\n",
+  "reconnect_failed": "reconexión fallida tras {max} intentos: {last}",
+  "input_too_big": "bloque de entrada demasiado grande",
+  "unknown": "terminal desconocido o cerrado",
+  "log_open": "no se pudo abrir el registro: {e}",
+  "reveal_scope": "solo se pueden mostrar ficheros del directorio de registros",
+  "reveal_what": "Mostrar la carpeta del registro",
+  "file_manager": "no se pudo abrir el gestor de archivos: {e}",
+  "ssh_only": "solo se puede conectar por SSH"
+}

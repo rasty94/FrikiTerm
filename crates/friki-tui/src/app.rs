@@ -36,6 +36,7 @@ use tokio::task::JoinHandle;
 
 use crate::copy_mode::{Clipboard, CopyMode, CopyOutcome, copy_to_clipboard};
 use crate::dialog::{Answer, Dialog, clean};
+use crate::i18n::{CATALOG, t};
 use crate::input::pressed;
 use crate::keys::{Action, KeyOut, Keymap};
 use crate::layout::{Dir, Node, PaneId, cycle};
@@ -90,10 +91,11 @@ impl From<friki_session::Opened> for Opened {
         for (f, r) in o.forwards {
             match r {
                 Ok(h) => forwards.push(forward_label(&f, Some(h.listen))),
-                Err(e) => fwd_errors.push(format!(
-                    "redirección {}: {}",
-                    forward_label(&f, None),
-                    clean(&e)
+                Err(e) => fwd_errors.push(t!(
+                    CATALOG,
+                    "app.forward_error",
+                    forward = forward_label(&f, None),
+                    error = clean(&e)
                 )),
             }
         }
@@ -228,7 +230,7 @@ fn spawn_connect(
                 }
             }
             let Some((o, r)) = next else {
-                let reason = format!("reconexión fallida tras {max} intentos: {reason}");
+                let reason = t!(CATALOG, "app.reconnect_failed", max = max, reason = reason);
                 let _ = tx.send(Msg::Stream(id, StreamEvent::Lost(reason)));
                 return;
             };
@@ -286,11 +288,11 @@ struct Xfer {
 impl Xfer {
     fn line(&self, width: u16) -> String {
         let what = if self.receiving {
-            "recibiendo"
+            t!(CATALOG, "xfer.receiving")
         } else {
-            "enviando"
+            t!(CATALOG, "xfer.sending")
         };
-        let tail = " (Esc cancela)";
+        let tail = t!(CATALOG, "xfer.cancel_tail");
         let text = match &self.progress {
             Some(p) => format!(
                 "{} {what} {} {}{tail}",
@@ -497,8 +499,8 @@ fn scroll(emu: &mut Emulator, delta: i32) {
 
 fn ended_label(r: &anyhow::Result<i32>) -> String {
     match r {
-        Ok(c) => format!("[sesión terminada: código {c}]"),
-        Err(e) => format!("[sesión perdida: {}]", clean(&e.to_string())),
+        Ok(c) => t!(CATALOG, "app.session_ended", code = c),
+        Err(e) => t!(CATALOG, "app.session_lost", error = clean(&e.to_string())),
     }
 }
 
@@ -520,7 +522,11 @@ impl<'a> App<'a> {
             });
         let mut config_warnings = vec![];
         let cfg = load_app_config(&cfg_path).unwrap_or_else(|e| {
-            config_warnings.push(format!("configuración: {}", clean(&e.to_string())));
+            config_warnings.push(t!(
+                CATALOG,
+                "app.config_error",
+                error = clean(&e.to_string())
+            ));
             AppConfig::default()
         });
         let keymap = Keymap::new(&cfg);
@@ -557,7 +563,11 @@ impl<'a> App<'a> {
             Ok(s) => (s, None),
             Err(e) => (
                 vec![],
-                Some(format!("sesiones guardadas: {}", clean(&e.to_string()))),
+                Some(t!(
+                    CATALOG,
+                    "app.sessions_error",
+                    error = clean(&e.to_string())
+                )),
             ),
         };
         // Avisos de configuración y error de sesiones se muestran juntos.
@@ -697,7 +707,7 @@ impl<'a> App<'a> {
         }
         p.state = State::Connecting;
         let conn = p.conn.take();
-        let aviso = format!("\r\n[reconectando... intento {n} de {max}]\r\n");
+        let aviso = t!(CATALOG, "app.reconnecting", n = n, max = max);
         deliver(p, aviso.as_bytes());
         if let Some(c) = conn {
             self.detach(c);
@@ -906,7 +916,7 @@ impl<'a> App<'a> {
             .unwrap_or_default();
         p.legacy = p.session.legacy_algorithms || o.negotiated.as_ref().is_some_and(is_legacy);
         p.modal = (!warnings.is_empty()).then(|| Modal {
-            dialog: Dialog::notice("Avisos de la conexión", &warnings, true),
+            dialog: Dialog::notice(&t!(CATALOG, "app.connection_warnings"), &warnings, true),
             then: Then::Nothing,
         });
         p.conn = o.conn;
@@ -954,17 +964,21 @@ impl<'a> App<'a> {
                         ZmodemStart::RemoteSends => Modal {
                             dialog: Dialog::confirm_yes(
                                 "Zmodem",
-                                &format!(
-                                    "Recibir ficheros por Zmodem en {}?",
-                                    clean(&self.paths.downloads_dir.display().to_string())
+                                &t!(
+                                    CATALOG,
+                                    "xfer.zmodem_receive_confirm",
+                                    dir = clean(&self.paths.downloads_dir.display().to_string())
                                 ),
                             )
                             .locked_for(DIALOG_LOCK),
                             then: Then::ZmodemRecv,
                         },
                         ZmodemStart::RemoteReceives => Modal {
-                            dialog: send_dialog("Zmodem", "El remoto espera ficheros (rz).")
-                                .locked_for(DIALOG_LOCK),
+                            dialog: send_dialog(
+                                "Zmodem",
+                                &t!(CATALOG, "xfer.zmodem_remote_waiting"),
+                            )
+                            .locked_for(DIALOG_LOCK),
                             then: Then::ZmodemSend,
                         },
                     });
@@ -1153,12 +1167,12 @@ impl<'a> App<'a> {
     /// Copia: portapapeles del sistema o, si falla, OSC 52 a la terminal anfitriona.
     fn copy_text(&mut self, text: &str) {
         self.notice = Some(match (self.clip)(text) {
-            Ok(Clipboard::System) => "copiado al portapapeles".into(),
+            Ok(Clipboard::System) => t!(CATALOG, "status.copied_clipboard"),
             Ok(Clipboard::Osc52(seq)) => {
                 let w = &mut self.host_out;
                 match w.write_all(seq.as_bytes()).and_then(|()| w.flush()) {
-                    Ok(()) => "copiado (OSC 52)".into(),
-                    Err(e) => format!("no se pudo copiar: {e}"),
+                    Ok(()) => t!(CATALOG, "status.copied_osc52"),
+                    Err(e) => t!(CATALOG, "status.copy_failed", error = e),
                 }
             }
             Err(m) => clean(&m),
@@ -1343,8 +1357,8 @@ impl<'a> App<'a> {
             Action::RenameTab => {
                 if let Some(t) = self.tabs.get(self.cur) {
                     self.overlay = Some(Overlay::Rename(Dialog::text(
-                        "Renombrar pestaña",
-                        "Nombre: ",
+                        &t!(CATALOG, "app.rename_title"),
+                        &t!(CATALOG, "app.rename_label"),
                         &t.name,
                     )));
                 }
@@ -1352,13 +1366,13 @@ impl<'a> App<'a> {
             Action::Search | Action::CopyMode => self.enter_mode(a),
             Action::ZmodemSend => self.open_modal(|_| {
                 (
-                    send_dialog("Zmodem", "Ejecute antes `rz` en el remoto."),
+                    send_dialog("Zmodem", &t!(CATALOG, "xfer.zmodem_run_rz")),
                     Then::ZmodemSend,
                 )
             }),
             Action::KermitSend => self.open_modal(|_| {
                 (
-                    send_dialog("Kermit", "Ejecute antes `kermit -r` en el remoto."),
+                    send_dialog("Kermit", &t!(CATALOG, "xfer.kermit_run_r")),
                     Then::KermitSend,
                 )
             }),
@@ -1368,7 +1382,7 @@ impl<'a> App<'a> {
                     (
                         Dialog::confirm_yes(
                             "Kermit",
-                            &format!("Recibir ficheros por Kermit en {dir}? (ejecute `kermit -s`)"),
+                            &t!(CATALOG, "xfer.kermit_receive_confirm", dir = dir),
                         ),
                         Then::KermitRecv,
                     )
@@ -1498,12 +1512,13 @@ impl<'a> App<'a> {
             .filter(|_| x.receiving)
             .and_then(|pr| Path::new(&pr.file).file_name().map(|n| x.dir.join(n)));
         self.notice = Some(match partial {
-            Some(f) => format!(
-                "transferencia {} cancelada; fichero parcial: {}",
-                x.name,
-                clean(&f.display().to_string())
+            Some(f) => t!(
+                CATALOG,
+                "xfer.cancelled_partial",
+                name = x.name,
+                file = clean(&f.display().to_string())
             ),
-            None => format!("transferencia {} cancelada", x.name),
+            None => t!(CATALOG, "xfer.cancelled", name = x.name),
         });
     }
 
@@ -1533,16 +1548,20 @@ impl<'a> App<'a> {
                 }
                 p.modal = Some(match r.map(|(files, _)| files) {
                     Ok(files) => {
-                        let mut l = vec![format!(
-                            "{} {} fichero(s):",
-                            if x.receiving { "Recibidos" } else { "Enviados" },
-                            files.len()
+                        let mut l = vec![t!(
+                            CATALOG,
+                            if x.receiving {
+                                "xfer.files_received"
+                            } else {
+                                "xfer.files_sent"
+                            },
+                            count = files.len()
                         )];
                         l.extend(files.iter().map(|f| f.display().to_string()));
                         Modal::notice(x.name, &l, false)
                     }
                     Err(e) => Modal::notice(
-                        &format!("{}: transferencia fallida", x.name),
+                        &t!(CATALOG, "xfer.failed", name = x.name),
                         &[e.to_string()],
                         true,
                     ),
@@ -1580,7 +1599,7 @@ impl<'a> App<'a> {
             Ok(s) => s,
             Err(e) => {
                 let m = format!("{}: {e}", path.display());
-                self.alert(id, "Script", &m);
+                self.alert(id, &t!(CATALOG, "script.title"), &m);
                 return;
             }
         };
@@ -1649,12 +1668,17 @@ impl<'a> App<'a> {
         match r {
             // Un mensaje del propio script (`MessageBox`) tiene prioridad.
             Ok(0) => {
-                self.notice.get_or_insert_with(|| "script terminado".into());
+                self.notice
+                    .get_or_insert_with(|| t!(CATALOG, "script.finished"));
             }
-            Ok(c) => self.notice = Some(format!("script terminado con código {c}")),
-            Err(_) if run.cancelled => self.notice = Some("script cancelado".into()),
+            Ok(c) => self.notice = Some(t!(CATALOG, "script.finished_code", code = c)),
+            Err(_) if run.cancelled => self.notice = Some(t!(CATALOG, "script.cancelled")),
             Err(e) => {
-                p.modal = Some(Modal::notice("Error del script", &[e.to_string()], true));
+                p.modal = Some(Modal::notice(
+                    &t!(CATALOG, "script.error_title"),
+                    &[e.to_string()],
+                    true,
+                ));
             }
         }
     }
@@ -1669,15 +1693,15 @@ impl<'a> App<'a> {
             HostReq::Connect(target, reply) => {
                 let sessions = load_sessions(&self.paths.sessions_dir).unwrap_or_default();
                 let Some(p) = self.panes.get_mut(&id) else {
-                    let _ = reply.send(Err("el panel ya no existe".into()));
+                    let _ = reply.send(Err(t!(CATALOG, "script.pane_gone")));
                     return;
                 };
                 if !p.over() {
-                    let _ = reply.send(Err("el panel ya está conectado".into()));
+                    let _ = reply.send(Err(t!(CATALOG, "script.pane_already_connected")));
                     return;
                 }
                 let Some(s) = resolve_target(&sessions, target.trim()) else {
-                    let _ = reply.send(Err("destino no válido".into()));
+                    let _ = reply.send(Err(t!(CATALOG, "script.invalid_target")));
                     return;
                 };
                 p.host = label(&s);
@@ -1718,29 +1742,34 @@ impl<'a> App<'a> {
             return n.clone();
         }
         match (&p.state, &p.emu) {
-            (State::Connecting, _) => "conectando...".into(),
-            (State::Failed(_), _) => "error de conexión".into(),
-            (State::Ended(_), _) => "terminada".into(),
+            (State::Connecting, _) => t!(CATALOG, "status.connecting"),
+            (State::Failed(_), _) => t!(CATALOG, "status.connection_error"),
+            (State::Ended(_), _) => t!(CATALOG, "status.ended"),
             (State::Live, emu) => {
                 if p.out.as_ref().is_some_and(|o| o.dropped) {
-                    "ENTRADA DESCARTADA (cola llena)".into()
+                    t!(CATALOG, "status.input_dropped")
                 } else if self.keymap.is_armed() {
-                    "prefijo ...".into()
+                    t!(CATALOG, "status.prefix")
                 } else if p.xfer.is_some() {
                     "ZMODEM".into()
                 } else if p.search.is_some() {
-                    "búsqueda".into()
+                    t!(CATALOG, "status.search")
                 } else if let Some(c) = &p.copy {
                     match c.selecting() {
-                        Some(_) => "copia (selección)".into(),
-                        None => "copia".into(),
+                        Some(_) => t!(CATALOG, "status.copy_selecting"),
+                        None => t!(CATALOG, "status.copy_mode"),
                     }
                 } else if emu.as_ref().is_some_and(|e| e.alternate_screen()) {
-                    "pantalla alternativa".into()
+                    t!(CATALOG, "status.alt_screen")
                 } else if let Some(e) = emu.as_ref().filter(|e| e.scroll_offset() > 0) {
-                    format!("scrollback {}/{}", e.scroll_offset(), e.scrollback_len())
+                    t!(
+                        CATALOG,
+                        "status.scrollback",
+                        offset = e.scroll_offset(),
+                        len = e.scrollback_len()
+                    )
                 } else {
-                    "conectado".into()
+                    t!(CATALOG, "status.connected")
                 }
             }
         }
@@ -1832,8 +1861,9 @@ impl<'a> App<'a> {
                 status_line(&info, &hint, bar.width)
             }
             None => {
+                let no_sessions = t!(CATALOG, "status.no_sessions");
                 let info = StatusInfo {
-                    state: "sin sesiones",
+                    state: &no_sessions,
                     ..Default::default()
                 };
                 status_line(&info, &hint, bar.width)
@@ -1850,9 +1880,19 @@ impl<'a> App<'a> {
             draw_dialog(f, &m.dialog);
         } else {
             match &self.overlay {
-                Some(Overlay::Help) => popup(f, "Ayuda", lines(self.keymap.help_lines()), false),
+                Some(Overlay::Help) => popup(
+                    f,
+                    &t!(CATALOG, "app.help_title"),
+                    lines(self.keymap.help_lines()),
+                    false,
+                ),
                 Some(Overlay::Picker { picker, .. }) => {
-                    popup(f, "Abrir sesión", lines(picker.lines()), false);
+                    popup(
+                        f,
+                        &t!(CATALOG, "app.picker_title"),
+                        lines(picker.lines()),
+                        false,
+                    );
                 }
                 Some(Overlay::Rename(d)) => draw_dialog(f, d),
                 None => {}
@@ -1910,13 +1950,18 @@ impl<'a> App<'a> {
         let rev = Style::default().add_modifier(Modifier::REVERSED);
         match (&p.state, &screen) {
             (State::Connecting, _) => {
-                note(f, format!("conectando a {}...", p.host), plain, 0);
-                note(f, "(Ctrl+C cancela)".into(), plain, 1);
+                note(
+                    f,
+                    t!(CATALOG, "status.connecting_to", host = p.host),
+                    plain,
+                    0,
+                );
+                note(f, t!(CATALOG, "status.ctrl_c_cancels"), plain, 1);
                 None
             }
             (State::Failed(msg), _) => {
-                note(f, format!("error: {msg}"), plain, 0);
-                note(f, "Pulse una tecla para cerrar el panel.".into(), rev, 2);
+                note(f, t!(CATALOG, "status.error", message = msg), plain, 0);
+                note(f, t!(CATALOG, "status.press_key_close_pane"), rev, 2);
                 None
             }
             (state, Some(s)) => {
@@ -1936,7 +1981,7 @@ impl<'a> App<'a> {
                     let row = area.height.saturating_sub(1);
                     note(
                         f,
-                        format!("{label} - pulse una tecla para cerrar"),
+                        t!(CATALOG, "status.press_key_close", label = label),
                         rev,
                         row,
                     );
@@ -2073,8 +2118,8 @@ fn loose_mode(p: &Path) -> bool {
 
 fn send_dialog(name: &str, first_line: &str) -> Dialog {
     let mut d = Dialog::text(
-        &format!("{name}: enviar ficheros"),
-        "Rutas (separadas por ;): ",
+        &t!(CATALOG, "xfer.send_title", name = name),
+        &t!(CATALOG, "xfer.send_paths_label"),
         "",
     );
     d.body = vec![first_line.into()];
@@ -2114,10 +2159,18 @@ fn script_dialog(dir: &Path) -> Dialog {
     } else {
         ""
     };
-    let mut d = Dialog::text("Ejecutar script", "Script (nombre o ruta): ", initial);
-    d.body = vec![format!("Scripts en {}:", clean(&dir.display().to_string()))];
+    let mut d = Dialog::text(
+        &t!(CATALOG, "script.run_title"),
+        &t!(CATALOG, "script.run_label"),
+        initial,
+    );
+    d.body = vec![t!(
+        CATALOG,
+        "script.dir_listing",
+        dir = clean(&dir.display().to_string())
+    )];
     if names.is_empty() {
-        d.body.push("  (ninguno)".into());
+        d.body.push(t!(CATALOG, "script.none"));
     }
     d.body
         .extend(names.iter().take(12).map(|n| format!("  {}", clean(n))));

@@ -3,6 +3,7 @@
   import { hostDelete, hostSave, hostsImport, hostsImportSshConfig, hostsList, hostsMeta } from "../lib/api";
   import type { SessionConfig } from "../lib/types";
   import { navTarget, recentHosts, sortHosts, type MetaMap, type SortMode, type ViewMode } from "../lib/hostMeta";
+  import { t } from "../lib/i18n.svelte";
   import { app, askConfirm, openTab, toast } from "../lib/state.svelte";
   import { errMsg } from "../lib/session";
   import { buildFolderTree, hostsInFolder } from "../lib/folderTree";
@@ -111,8 +112,8 @@
 
   async function duplicate(h: SessionConfig) {
     const names = new Set(app.hosts.map((x) => x.name));
-    let name = `${h.name} (copia)`;
-    for (let i = 2; names.has(name); i++) name = `${h.name} (copia ${i})`;
+    let name = t("hosts.copyName", { name: h.name });
+    for (let i = 2; names.has(name); i++) name = t("hosts.copyNameN", { name: h.name, n: i });
     try {
       await hostSave({ ...h, name }, null);
       await refresh();
@@ -122,7 +123,7 @@
   }
 
   async function remove(h: SessionConfig) {
-    if (!(await askConfirm(`¿Borrar el host «${h.name}»?`, "Eliminar"))) return;
+    if (!(await askConfirm(t("hosts.confirmDelete", { name: h.name }), t("hosts.delete")))) return;
     try {
       await hostDelete(h.name);
       editor = null;
@@ -135,7 +136,7 @@
   async function importSsh() {
     try {
       const r = await hostsImportSshConfig();
-      toast(`Importados ${r.added} hosts`, "info");
+      toast(t("hosts.imported", { n: r.added }), "info");
       if (r.warnings.length) toast(r.warnings.join(" · "), "info");
       await refresh();
     } catch (e) {
@@ -151,7 +152,7 @@
     if (!source) return;
     try {
       const r = await hostsImport(source);
-      toast(`Importados ${r.added} hosts de ${source === "putty" ? "PuTTY" : "SecureCRT"}`, "info");
+      toast(t("hosts.importedFrom", { n: r.added, source: source === "putty" ? "PuTTY" : "SecureCRT" }), "info");
       if (r.warnings.length) toast(r.warnings.join(" · "), "info");
       await refresh();
     } catch (err) {
@@ -167,14 +168,14 @@
 <svelte:window {onkeydown} />
 
 <div class="hosts">
-  <aside class="folders" aria-label="Carpetas">
+  <aside class="folders" aria-label={t("hosts.folders")}>
     <button class="all" class:on={folder === null} aria-pressed={folder === null} onclick={() => (folder = null)}>
       <Icon name="layers" size={15} />
-      <span class="lbl">Todos los hosts</span>
+      <span class="lbl">{t("hosts.allHosts")}</span>
       <span class="count">{app.hosts.length}</span>
     </button>
     {#if tree.children.length}
-      <h2 class="group">Carpetas</h2>
+      <h2 class="group">{t("hosts.folders")}</h2>
       <FolderTree nodes={tree.children} selected={folder} onselect={(p) => (folder = p)} />
     {/if}
   </aside>
@@ -182,43 +183,43 @@
   {#if loaded && app.hosts.length === 0}
     <section class="empty-state first">
       <span class="ico"><Icon name="server" size={22} /></span>
-      <h2>Bienvenido a FrikiTerm</h2>
+      <h2>{t("hosts.welcome")}</h2>
       {#if android}
-        <p>Aún no tienes hosts guardados. Crea el primero.</p>
+        <p>{t("hosts.firstAndroid")}</p>
       {:else}
-        <p>Aún no tienes hosts guardados. Importa los de tu <code>~/.ssh/config</code> o crea uno a mano.</p>
+        <p>{@html t("hosts.first")}</p>
       {/if}
       <div class="cta">
-        {#if !android}<button class="primary" onclick={importSsh}><Icon name="download" />Importar ~/.ssh/config</button>{/if}
-        <button class:primary={android} onclick={() => (editor = { host: null })}><Icon name="plus" />Nuevo host</button>
+        {#if !android}<button class="primary" onclick={importSsh}><Icon name="download" />{t("hosts.importSshConfig")}</button>{/if}
+        <button class:primary={android} onclick={() => (editor = { host: null })}><Icon name="plus" />{t("hosts.newHost")}</button>
       </div>
     </section>
   {:else}
   <section class="list">
     <header class="view-head">
       <div class="titles">
-        <h1>{folder ?? "Hosts"}</h1>
-        <span class="sub">{visible.length} {visible.length === 1 ? "host" : "hosts"}</span>
+        <h1>{folder ?? t("hosts.title")}</h1>
+        <span class="sub">{visible.length} {visible.length === 1 ? t("hosts.hostOne") : t("hosts.hostMany")}</span>
       </div>
       <SearchBox bind:value={query} bind:input={searchEl} />
       <div class="actions">
-        <select class="sort" bind:value={sort} aria-label="Ordenar hosts">
-          <option value="name">Nombre</option>
-          <option value="recent">Uso reciente</option>
+        <select class="sort" bind:value={sort} aria-label={t("hosts.sort")}>
+          <option value="name">{t("hosts.sortName")}</option>
+          <option value="recent">{t("hosts.sortRecent")}</option>
         </select>
-        <div class="seg" role="group" aria-label="Vista">
-          <button class="icon-btn" class:on={view === "list"} aria-pressed={view === "list"} aria-label="Vista de lista" title="Lista" onclick={() => (view = "list")}><Icon name="list" size={15} /></button>
-          <button class="icon-btn" class:on={view === "grid"} aria-pressed={view === "grid"} aria-label="Vista de cuadrícula" title="Cuadrícula" onclick={() => (view = "grid")}><Icon name="grid" size={15} /></button>
+        <div class="seg" role="group" aria-label={t("hosts.view")}>
+          <button class="icon-btn" class:on={view === "list"} aria-pressed={view === "list"} aria-label={t("hosts.viewList")} title={t("hosts.list")} onclick={() => (view = "list")}><Icon name="list" size={15} /></button>
+          <button class="icon-btn" class:on={view === "grid"} aria-pressed={view === "grid"} aria-label={t("hosts.viewGrid")} title={t("hosts.grid")} onclick={() => (view = "grid")}><Icon name="grid" size={15} /></button>
         </div>
-        {#if !android}<button class="ghost" onclick={importSsh} title="Importar hosts de ~/.ssh/config"><Icon name="download" />Importar</button>{/if}
+        {#if !android}<button class="ghost" onclick={importSsh} title={t("hosts.importSshTitle")}><Icon name="download" />{t("hosts.import")}</button>{/if}
         {#if !android}
-          <select class="sort" aria-label="Importar de otra aplicación" title="Importar de PuTTY o SecureCRT" onchange={importFrom}>
-            <option value="">Importar de…</option>
-            <option value="putty">PuTTY (.reg)</option>
-            <option value="securecrt">SecureCRT (carpeta)</option>
+          <select class="sort" aria-label={t("hosts.importApp")} title={t("hosts.importAppTitle")} onchange={importFrom}>
+            <option value="">{t("hosts.importFrom")}</option>
+            <option value="putty">{t("hosts.putty")}</option>
+            <option value="securecrt">{t("hosts.securecrt")}</option>
           </select>
         {/if}
-        <button class="primary" onclick={() => (editor = { host: null })}><Icon name="plus" />Nuevo host</button>
+        <button class="primary" onclick={() => (editor = { host: null })}><Icon name="plus" />{t("hosts.newHost")}</button>
       </div>
     </header>
     <div class="items" bind:this={itemsEl}>
@@ -237,19 +238,19 @@
         {/if}
       {/snippet}
       {#if recents.length}
-        <h2 class="group">Recientes</h2>
-        <ul class:grid={view === "grid"} aria-label="Recientes" data-section="recents">
+        <h2 class="group">{t("hosts.recents")}</h2>
+        <ul class:grid={view === "grid"} aria-label={t("hosts.recents")} data-section="recents">
           {#each recents as h (h.name)}{@render entry(h, `Reciente: ${h.name}`)}{/each}
         </ul>
-        <h2 class="group">Todos los hosts</h2>
+        <h2 class="group">{t("hosts.allHosts")}</h2>
       {/if}
-      <ul class:grid={view === "grid"} aria-label="Hosts" data-section="all">
+      <ul class:grid={view === "grid"} aria-label={t("hosts.title")} data-section="all">
         {#each visible as h (h.name)}{@render entry(h)}
         {:else}
           <li class="empty-state">
             <span class="ico"><Icon name="search" size={20} /></span>
-            <h3>{app.hosts.length ? "Sin resultados" : "Carpeta vacía"}</h3>
-            <p>{query ? `Ningún host coincide con «${query}».` : "No hay hosts en esta carpeta."}</p>
+            <h3>{t(app.hosts.length ? "hosts.noResults" : "hosts.emptyFolder")}</h3>
+            <p>{query ? t("hosts.noMatch", { query }) : t("hosts.folderNone")}</p>
           </li>
         {/each}
       </ul>
@@ -264,11 +265,11 @@
       y={menu.y}
       onclose={() => (menu = null)}
       items={[
-        { label: "Conectar", run: () => connect(h) },
-        ...(h.protocol === "ssh" ? [{ label: "Abrir SFTP", run: () => openSftp(h) }] : []),
-        { label: "Duplicar", run: () => void duplicate(h) },
-        { label: "Editar", run: () => (editor = { host: h }) },
-        { label: "Eliminar", danger: true, run: () => void remove(h) },
+        { label: t("cmpContextMenu.connect"), run: () => connect(h) },
+        ...(h.protocol === "ssh" ? [{ label: t("cmpContextMenu.openSftp"), run: () => openSftp(h) }] : []),
+        { label: t("cmpContextMenu.duplicate"), run: () => void duplicate(h) },
+        { label: t("cmpContextMenu.edit"), run: () => (editor = { host: h }) },
+        { label: t("cmpContextMenu.delete"), danger: true, run: () => void remove(h) },
       ]}
     />
   {/if}

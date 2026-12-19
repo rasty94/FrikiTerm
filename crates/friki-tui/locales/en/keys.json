@@ -1,0 +1,32 @@
+{
+  "invalid_prefix": "invalid prefix `{prefix}`: using `{default}`",
+  "invalid_binding": "binding `{name}` = `{text}` is not valid: ignored",
+  "binding_is_prefix": "binding `{name}` = `{text}` matches the prefix: ignored",
+  "binding_duplicate": "binding `{name}` = `{text}` repeats that of `{other}`: ignored",
+  "hint": " {p} {q} quit  {h} help ",
+  "help_title": "Key bindings (prefix {p}, tmux-style):",
+  "help_send_prefix": "  {p} {p}   send the prefix to the remote",
+  "help_close": "(any key closes the help)",
+  "actions": {
+    "new-tab": "new tab",
+    "close-pane": "close the pane",
+    "next-tab": "next tab",
+    "prev-tab": "previous tab",
+    "split-horizontal": "split top/bottom",
+    "split-vertical": "split left/right",
+    "focus-next": "next pane",
+    "focus-prev": "previous pane",
+    "scroll-up": "scrollback up",
+    "scroll-down": "scrollback down",
+    "sessions": "open session (new tab)",
+    "rename-tab": "rename the tab",
+    "search": "search the scrollback",
+    "copy-mode": "copy mode",
+    "zmodem-send": "send files (Zmodem)",
+    "kermit-send": "send files (Kermit)",
+    "kermit-recv": "receive files (Kermit)",
+    "run-script": "run a script (.rhai)",
+    "help": "this help",
+    "quit": "quit"
+  }
+}

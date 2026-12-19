@@ -1,0 +1,6 @@
+{
+  "warning": "[friki] warning: {text}\r\n",
+  "no_log": "NOT LOGGING: {error}",
+  "stopped": "LOGGING STOPPED: {error}",
+  "channel_closed": "channel closed without an exit status"
+}

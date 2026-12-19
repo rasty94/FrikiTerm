@@ -1,0 +1,30 @@
+{
+  "putty": {
+    "read_error": "no se puede leer: {e}",
+    "protocol": "{name}: protocolo {other} no soportado, omitida",
+    "no_serial_line": "{name}: sin SerialLine, omitida",
+    "no_hostname": "{name}: sin HostName, omitida",
+    "bad_port": "{name}: puerto {port} no válido, omitida",
+    "ppk": "{name}: clave .ppk no soportada, conviértela a OpenSSH con puttygen",
+    "charset": "{name}: juego de caracteres {cp} no soportado, se usa UTF-8",
+    "proxy_method": "{name}: método de proxy {other} no soportado, sin proxy",
+    "proxy_credentials": "{name}: credenciales del proxy no se importan (FrikiTerm no las admite)",
+    "proxy_no_host": "{name}: proxy sin ProxyHost, sin proxy",
+    "proxy_invalid": "{name}: {err}, sin proxy"
+  },
+  "securecrt": {
+    "not_found": "no existe {path}",
+    "dir_unreadable": "{path}: no se pudo leer la carpeta ({e})",
+    "unreadable": "{name}: no se pudo leer ({e}), omitida",
+    "not_utf8": "{name}: no es UTF-8 válido, omitida",
+    "no_protocol": "{name}: sin Protocol Name, omitida",
+    "protocol": "{name}: protocolo {other} no se importa, omitida",
+    "no_hostname": "{name}: sin Hostname, omitida",
+    "bad_port_value": "{name}: puerto no válido ({v}), omitida",
+    "bad_port": "{name}: puerto no válido, omitida",
+    "firewall": "{name}: firewall {firewall} no se importa",
+    "emulation": "{name}: emulación {emu} no se importa, queda Xterm",
+    "transformer": "{name}: transformador de salida {other} no se importa",
+    "password": "{name}: la contraseña guardada no se importa"
+  }
+}

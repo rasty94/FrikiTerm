@@ -1,0 +1,38 @@
+{
+  "escape_hex": "incomplete \\x escape in `{s}`: two hexadecimal digits expected",
+  "escape_unknown": "unknown escape `\\{other}` in `{s}`",
+  "escape_trailing": "trailing backslash without an escape in `{s}`",
+  "version_invalid": "`version` must be an integer >= 1, not `{v}`",
+  "schema_too_new": "the file uses schema v{from} and this version only understands up to v{max}: update FrikiTerm",
+  "action_unknown": "unknown action `{a}` in [bindings]",
+  "binding_conflict": "actions `{other}` and `{action}` use the same key `{key}`",
+  "proxy_invalid": "invalid proxy `{s}`: {why} (expected http://host:port or socks5://host:port)",
+  "proxy_why": {
+    "scheme": "unsupported scheme",
+    "no_extras": "no credentials, path or parameters allowed",
+    "ipv6_unclosed": "unclosed IPv6 bracket",
+    "port_missing": "missing port",
+    "port": "port",
+    "host": "host"
+  },
+  "charset_unsupported": "character set `{label}` not supported (WHATWG labels such as utf-8, iso-8859-1, shift_jis, koi8-r or cp437)",
+  "session_not_found": "session not found",
+  "template_cycle": "circular template inheritance: {chain} -> {t}",
+  "template_depth": "template chain deeper than {max}",
+  "template_missing": "template `{t}` does not exist",
+  "session_name_invalid": "session name is not valid as a file name",
+  "template_in_use": "it is the template of: {users}",
+  "folder_invalid": "invalid folder: `{folder}`",
+  "import": {
+    "directive_ignored": "{label}: directive {key} ignored ({val})",
+    "wildcard_skipped": "Host {h}: wildcard pattern skipped",
+    "token_unsupported": "{alias}: {key} skipped, token {t} not supported",
+    "global": "(global)"
+  },
+  "export": {
+    "not_ssh": "{name}: not an SSH protocol, skipped",
+    "bad_alias": "{name}: not a valid Host alias, skipped",
+    "proxy": "{name}: uses an outbound proxy, which ssh_config cannot express without ProxyCommand; skipped",
+    "not_exportable": "{name}: {key} skipped, the value `{raw}` cannot be exported"
+  }
+}

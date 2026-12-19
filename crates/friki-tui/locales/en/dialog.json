@@ -1,0 +1,33 @@
+{
+  "confirm_yes_hint": "Type yes and Enter; Esc cancels.",
+  "unknown_host": {
+    "title": "Unknown host key",
+    "host": "Host:        {host}:{port}",
+    "algorithm": "Algorithm:   {algorithm}",
+    "fingerprint": "Fingerprint: {fingerprint}",
+    "hint1": "Type yes and Enter to save and continue,",
+    "hint2": "once and Enter to accept just this time. Esc cancels."
+  },
+  "changed_host": {
+    "title": "WARNING: THE HOST KEY HAS CHANGED",
+    "mitm": "This could be a man-in-the-middle (MITM) attack.",
+    "new_fingerprint": "New fingerprint: {fingerprint}",
+    "old_fingerprint": "Old fingerprint: {fingerprint}",
+    "hint1": "Esc cancels. To accept just this time, type yes and press Enter.",
+    "hint2": "The new key is not saved."
+  },
+  "password": { "title": "Password for {user}@{host}", "label": "Password: " },
+  "passphrase": { "title": "Passphrase for {path}", "label": "Passphrase: " },
+  "kbd": {
+    "untrusted": "Text sent by the server (untrusted):",
+    "name": "  server> name: {name}",
+    "line": "  server> {line}",
+    "prompt": "[server] {text}",
+    "title": "Server {host} asks"
+  },
+  "paste": {
+    "title": "Paste",
+    "question": "Paste {lines} lines without bracketed paste? y/n (Esc cancels)"
+  },
+  "notice_close": "Press Enter to close."
+}

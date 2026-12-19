@@ -1,0 +1,12 @@
+{
+  "not_built": "RDP (this build does not include the rdp feature)",
+  "session_unknown": "unknown or closed RDP session",
+  "not_rdp": "the host is not an RDP host",
+  "missing_host": "missing host",
+  "bad_host": "invalid RDP host",
+  "bad_port": "invalid RDP port",
+  "tls_cert": "RDP TLS (X.509 certificate)",
+  "no_password": "password not provided",
+  "bastion_timeout": "timed out waiting for the bastion",
+  "bastion_not_ssh": "the RDP bastion must be an SSH session"
+}

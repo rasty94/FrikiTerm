@@ -3,9 +3,10 @@
   import { rdpClose, rdpInput, rdpOpen } from "../lib/api";
   import type { RdpEvent, RdpId, RdpInput } from "../lib/types";
   import { app, patchLeaf, setActiveLeaf, toast, type Leaf } from "../lib/state.svelte";
-  import { NEGOTIATED_NOTE, RDP_CLIP_MAX_BYTES, batchResize, clipboardToSend, paintBatch, resizeDebouncer, statsLabel, toRemote, wheelUnits, type RdpStatsView } from "../lib/rdp";
+  import { negotiatedNote, RDP_CLIP_MAX_BYTES, batchResize, clipboardToSend, paintBatch, resizeDebouncer, statsLabel, toRemote, wheelUnits, type RdpStatsView } from "../lib/rdp";
   import { errMsg } from "../lib/session";
   import { RemoteCursor } from "../lib/rdpCursor";
+  import { t } from "../lib/i18n.svelte";
 
   let { leaf, tabId }: { leaf: Leaf; tabId: number } = $props();
 
@@ -27,7 +28,7 @@
   /** Portapapeles de texto compartido (opción del host) y el último texto sincronizado en cualquier sentido. */
   let clipboardOn = false;
   let lastClip: string | null = null;
-  const active = $derived(app.tabs.find((t) => t.id === tabId)?.activeLeaf === leaf.id);
+  const active = $derived(app.tabs.find((tb) => tb.id === tabId)?.activeLeaf === leaf.id);
 
   const send = (input: RdpInput) => {
     if (id !== null) rdpInput(id, input).catch(() => {});
@@ -54,7 +55,7 @@
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      toast("No se pudo copiar al portapapeles local");
+      toast(t("cmpRdpPane.copyFailed"));
     }
   }
 
@@ -74,7 +75,7 @@
       send({ type: "clipboard", text });
     } else if (plan.tooBig && text !== lastClip) {
       lastClip = text;
-      toast(`El texto del portapapeles pasa de ${RDP_CLIP_MAX_BYTES / 1024 / 1024} MiB y no se comparte con el servidor`);
+      toast(t("cmpRdpPane.clipTooBig", { mib: RDP_CLIP_MAX_BYTES / 1024 / 1024 }));
     }
   }
 
@@ -85,14 +86,14 @@
     if (!ctx) return;
     const size = batchResize(buf);
     if (size) return setRemote(size.width, size.height);
-    const t = performance.now();
+    const t0 = performance.now();
     try {
       paintBatch(ctx, buf);
     } catch (e) {
       toast(errMsg(e));
       return;
     }
-    paintMs += performance.now() - t;
+    paintMs += performance.now() - t0;
     painted++;
   }
 
@@ -130,7 +131,7 @@
         toast(ev.error.message);
         break;
       case "closed":
-        finish({ state: "closed", text: ev.reason ? `Sesión terminada: ${ev.reason}` : "Sesión cerrada" });
+        finish({ state: "closed", text: ev.reason ? t("cmpRdpPane.endedReason", { reason: ev.reason }) : t("cmpRdpPane.closed") });
         break;
     }
   }
@@ -160,7 +161,7 @@
     cursorCss = "default";
     patchLeaf(leaf, { status: { state: "connecting" } });
     if (leaf.target.kind === "local") {
-      finish({ state: "failed", text: "RDP solo se abre desde un host guardado o una conexión rápida" });
+      finish({ state: "failed", text: t("cmpRdpPane.onlySaved") });
       return;
     }
     try {
@@ -235,12 +236,12 @@
     };
   });
 
-  const STATE_LABEL = { connecting: "Conectando", open: "Conectado", closed: "Cerrada", failed: "Error" } as const;
+  const STATE_LABEL = $derived({ connecting: t("cmpRdpPane.connecting"), open: t("cmpRdpPane.open"), closed: t("cmpRdpPane.stateClosed"), failed: t("cmpRdpPane.failed") });
 </script>
 
 <svelte:window onfocus={() => void offerLocalClipboard()} />
 
-<div class="pane" class:active onfocusin={() => setActiveLeaf(tabId, leaf.id)} role="group" aria-label="Escritorio remoto {leaf.title}">
+<div class="pane" class:active onfocusin={() => setActiveLeaf(tabId, leaf.id)} role="group" aria-label={t("cmpRdpPane.remoteDesktop", { title: leaf.title })}>
   <div class="stage" bind:this={stage}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_interactive_element_to_noninteractive_role -->
     <canvas
@@ -249,7 +250,7 @@
       style="width:{shown.width}px;height:{shown.height}px;cursor:{cursorCss}"
       tabindex="0"
       role="application"
-      aria-label="Escritorio remoto de {leaf.title}"
+      aria-label={t("cmpRdpPane.remoteDesktopOf", { title: leaf.title })}
       onkeydown={(e) => onKey(e, true)}
       onkeyup={(e) => onKey(e, false)}
       onfocus={() => void offerLocalClipboard()}
@@ -260,20 +261,20 @@
       onwheel={onWheel}
       oncontextmenu={(e) => e.preventDefault()}
     ></canvas>
-    {#if !remote.width && leaf.status.state === "connecting"}<p class="msg">Conectando con el escritorio remoto…</p>{/if}
+    {#if !remote.width && leaf.status.state === "connecting"}<p class="msg">{t("cmpRdpPane.connectingRemote")}</p>{/if}
   </div>
   <div class="status {leaf.status.state}" role="status">
     <span class="dot {leaf.status.state}" aria-hidden="true"></span>
     <span class="state">{STATE_LABEL[leaf.status.state]}</span>
     {#if leaf.status.state === "closed" || leaf.status.state === "failed"}
       <span class="detail text">{leaf.status.text}</span>
-      <button class="sbtn" onclick={() => void start()}>Reconectar</button>
+      <button class="sbtn" onclick={() => void start()}>{t("cmpRdpPane.reconnect")}</button>
     {:else if stats}
-      <span class="detail" title={NEGOTIATED_NOTE}>{statsLabel(stats)}</span>
+      <span class="detail" title={negotiatedNote()}>{statsLabel(stats)}</span>
     {/if}
     {#if remote.width}
-      <span class="dims" title={dynamic ? "La resolución sigue al tamaño de la ventana." : "El servidor no admite cambiar la resolución en caliente: la imagen se escala a la ventana."}>
-        {remote.width}×{remote.height}{dynamic ? "" : " · escalado"}
+      <span class="dims" title={dynamic ? t("cmpRdpPane.dynamicTitle") : t("cmpRdpPane.scaledTitle")}>
+        {remote.width}×{remote.height}{dynamic ? "" : t("cmpRdpPane.scaled")}
       </span>
     {/if}
   </div>

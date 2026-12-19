@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { keyGenerate, keyImport, keyInstall, keysList } from "../lib/api";
+  import { t } from "../lib/i18n.svelte";
   import { errorMessage } from "../lib/errors";
   import { sessions } from "../lib/sessions.svelte";
   import type { ConnId, KeyInfo } from "../lib/types";
@@ -25,9 +26,9 @@
     name.trim() === ""
       ? ""
       : /[\\/]/.test(name) || name.startsWith(".")
-        ? "El nombre no puede contener / ni empezar por punto"
+        ? t("keychain.badName")
         : passphrase !== confirm
-          ? "Las frases de paso no coinciden"
+          ? t("keychain.passMismatch")
           : "",
   );
 
@@ -50,7 +51,7 @@
     notice = null;
     try {
       const info = await keyGenerate(name.trim(), comment.trim(), passphrase === "" ? null : passphrase);
-      notice = `Clave generada: ${info.fingerprint}`;
+      notice = t("keychain.generated", { fingerprint: info.fingerprint });
       name = "";
       comment = "";
       passphrase = "";
@@ -69,7 +70,7 @@
     try {
       const info = await keyImport();
       if (info) {
-        notice = `Importada: ${info.path}`;
+        notice = t("keychain.imported", { path: info.path });
         await refresh();
       }
     } catch (e) {
@@ -83,7 +84,7 @@
     notice = null;
     try {
       const added = await keyInstall(installConn, installKey);
-      notice = added ? "Clave añadida a authorized_keys" : "La clave ya estaba presente en el host";
+      notice = t(added ? "keychain.added" : "keychain.alreadyThere");
     } catch (e) {
       error = errorMessage(e);
     }
@@ -97,12 +98,12 @@
 <section class="view">
   <header class="view-head">
     <div class="titles">
-      <h1>Llavero</h1>
-      <span class="sub">Claves públicas en ~/.ssh y en el almacén de FrikiTerm. Selecciona una para instalarla.</span>
+      <h1>{t("keychain.title")}</h1>
+      <span class="sub">{t("keychain.subtitle")}</span>
     </div>
     <div class="actions">
-      <button class="icon-btn" onclick={refresh} disabled={loading} title="Actualizar" aria-label="Actualizar"><Icon name="refresh" /></button>
-      <button onclick={importKey}><Icon name="download" />Importar clave…</button>
+      <button class="icon-btn" onclick={refresh} disabled={loading} title={t("keychain.refresh")} aria-label={t("keychain.refresh")}><Icon name="refresh" /></button>
+      <button onclick={importKey}><Icon name="download" />{t("keychain.import")}</button>
     </div>
   </header>
 
@@ -112,7 +113,7 @@
   <div class="panel table-wrap">
     <table class="table">
       <thead>
-        <tr><th class="ic"></th><th>Algoritmo</th><th>Comentario</th><th>Huella</th><th>Estado</th></tr>
+        <tr><th class="ic"></th><th>{t("keychain.colAlgo")}</th><th>{t("keychain.colComment")}</th><th>{t("keychain.colFingerprint")}</th><th>{t("keychain.colState")}</th></tr>
       </thead>
       <tbody>
         {#each keys as k (k.path)}
@@ -121,10 +122,10 @@
             <td class="algo">{k.algorithm}</td>
             <td>{k.comment || "—"}</td>
             <td class="mono fp">{k.fingerprint}</td>
-            <td>{#if k.encrypted}<span class="badge accent"><Icon name="lock" size={11} />cifrada</span>{:else}<span class="badge">sin cifrar</span>{/if}</td>
+            <td>{#if k.encrypted}<span class="badge accent"><Icon name="lock" size={11} />{t("keychain.encrypted")}</span>{:else}<span class="badge">{t("keychain.unencrypted")}</span>{/if}</td>
           </tr>
         {:else}
-          <tr class="none"><td colspan="5" class="center">{loading ? "Cargando…" : "No hay claves públicas en ~/.ssh ni en el almacén. Genera una abajo o importa una existente."}</td></tr>
+          <tr class="none"><td colspan="5" class="center">{loading ? t("keychain.loading") : t("keychain.empty")}</td></tr>
         {/each}
       </tbody>
     </table>
@@ -132,32 +133,32 @@
 
   <div class="grid">
     <form class="panel card" onsubmit={(e) => { e.preventDefault(); void generate(); }}>
-      <h2>Generar clave Ed25519</h2>
+      <h2>{t("keychain.genTitle")}</h2>
       <div class="two">
-        <label class="field">Nombre <input bind:value={name} placeholder="id_work" autocomplete="off" /></label>
-        <label class="field">Comentario <input bind:value={comment} placeholder="usuario@equipo" /></label>
-        <label class="field">Frase de paso (opcional) <input type="password" bind:value={passphrase} autocomplete="new-password" /></label>
-        <label class="field">Repetir frase <input type="password" bind:value={confirm} autocomplete="new-password" /></label>
+        <label class="field">{t("keychain.name")} <input bind:value={name} placeholder="id_work" autocomplete="off" /></label>
+        <label class="field">{t("keychain.comment")} <input bind:value={comment} placeholder={t("keychain.commentPlaceholder")} /></label>
+        <label class="field">{t("keychain.passphrase")} <input type="password" bind:value={passphrase} autocomplete="new-password" /></label>
+        <label class="field">{t("keychain.repeat")} <input type="password" bind:value={confirm} autocomplete="new-password" /></label>
       </div>
       {#if genError}<p class="alert">{genError}</p>{/if}
-      <div class="foot"><button type="submit" class="primary" disabled={!name.trim() || !!genError || generating}><Icon name="plus" />{generating ? "Generando…" : "Generar"}</button></div>
+      <div class="foot"><button type="submit" class="primary" disabled={!name.trim() || !!genError || generating}><Icon name="plus" />{t(generating ? "keychain.generating" : "keychain.generate")}</button></div>
     </form>
 
     <div class="panel card">
-      <h2>Instalar en un host</h2>
-      <p class="sub">Añade la clave seleccionada a <code>authorized_keys</code> de una conexión abierta.</p>
-      <label class="field">Conexión
+      <h2>{t("keychain.installTitle")}</h2>
+      <p class="sub">{@html t("keychain.installHint")}</p>
+      <label class="field">{t("keychain.connection")}
         <select bind:value={installConn}>
-          <option value={null}>{sessions.conns.length ? "Elegir conexión…" : "No hay conexiones abiertas"}</option>
+          <option value={null}>{t(sessions.conns.length ? "keychain.pickConn" : "keychain.noConns")}</option>
           {#each sessions.conns as c (c.id)}
             <option value={c.id}>{c.host}</option>
           {/each}
         </select>
       </label>
-      <div class="field">Clave
-        <span class="picked-key" class:none={!installKey}>{installKey ?? "Selecciona una clave en la tabla"}</span>
+      <div class="field">{t("keychain.key")}
+        <span class="picked-key" class:none={!installKey}>{installKey ?? t("keychain.selectKey")}</span>
       </div>
-      <div class="foot"><button class="primary" onclick={install} disabled={installConn === null || !installKey}><Icon name="send" />Instalar clave</button></div>
+      <div class="foot"><button class="primary" onclick={install} disabled={installConn === null || !installKey}><Icon name="send" />{t("keychain.install")}</button></div>
     </div>
   </div>
   <OtpList />

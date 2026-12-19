@@ -7,6 +7,7 @@ use tauri::ipc::Channel;
 
 use crate::dto::{AppEvent, ImportReport, PromptAnswer, PromptId};
 use crate::error::{CmdError, ErrorKind};
+use crate::i18n::t;
 use crate::state::AppState;
 use friki_core::config::{self, Protocol, SessionConfig};
 use friki_core::paths;
@@ -55,11 +56,11 @@ pub async fn host_delete(name: String) -> Result<(), CmdError> {
 #[tauri::command]
 pub async fn hosts_import_ssh_config() -> Result<ImportReport, CmdError> {
     if cfg!(target_os = "android") {
-        return crate::error::not_on_android("Importar ~/.ssh/config");
+        return crate::error::not_on_android(&t!("hosts.import_ssh_what"));
     }
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
-        .ok_or_else(|| CmdError::new(ErrorKind::Other, "no hay directorio personal"))?;
+        .ok_or_else(|| CmdError::new(ErrorKind::Other, t!("hosts.no_home")))?;
     import_in(
         &paths::sessions_dir(),
         &PathBuf::from(home).join(".ssh").join("config"),
@@ -75,13 +76,13 @@ pub async fn hosts_import(
     path: Option<String>,
 ) -> Result<ImportReport, CmdError> {
     if cfg!(target_os = "android") {
-        return crate::error::not_on_android("Importar de otra aplicación");
+        return crate::error::not_on_android(&t!("hosts.import_other_what"));
     }
     // Solo estos dos orígenes se exponen en escritorio; el resto del enum no se usa aquí.
     let (fuente, carpeta) = match source.as_str() {
         "putty" => (friki_core::import::Source::Putty, false),
         "securecrt" => (friki_core::import::Source::SecureCrt, true),
-        otro => return Err(CmdError::invalid(format!("origen no soportado: '{otro}'"))),
+        otro => return Err(CmdError::invalid(t!("hosts.bad_source", otro = otro))),
     };
     let ruta = match path {
         Some(p) => PathBuf::from(p),
@@ -139,31 +140,28 @@ pub fn find_in(dir: &Path, name: &str) -> Result<SessionConfig, CmdError> {
     list_in(dir)?
         .into_iter()
         .find(|h| h.name == name)
-        .ok_or_else(|| CmdError::new(ErrorKind::Notfound, format!("host '{name}' no encontrado")))
+        .ok_or_else(|| CmdError::new(ErrorKind::Notfound, t!("hosts.not_found", name = name)))
 }
 
 /// Reglas comunes a los hosts guardados y a las conexiones rápidas (sin nombre).
 pub fn validate(h: &SessionConfig) -> Result<(), CmdError> {
     if matches!(h.protocol, Protocol::Tn3270) {
-        return Err(CmdError::new(
-            ErrorKind::Unsupported,
-            "TN3270 no está disponible en el escritorio",
-        ));
+        return Err(CmdError::new(ErrorKind::Unsupported, t!("hosts.tn3270")));
     }
     if h.port == 0 {
-        return Err(CmdError::invalid("puerto no válido"));
+        return Err(CmdError::invalid(t!("hosts.bad_port")));
     }
     let red = matches!(
         h.protocol,
         Protocol::Ssh | Protocol::Telnet | Protocol::TelnetTls | Protocol::Raw | Protocol::Rdp
     );
     if red && h.host.trim().is_empty() {
-        return Err(CmdError::invalid("falta el host"));
+        return Err(CmdError::invalid(t!("hosts.missing_host")));
     }
     if !friki_core::config::charset_valido(&h.encoding) {
-        return Err(CmdError::invalid(format!(
-            "juego de caracteres no soportado: '{}'",
-            h.encoding
+        return Err(CmdError::invalid(t!(
+            "hosts.bad_charset",
+            encoding = h.encoding
         )));
     }
     Ok(())
@@ -173,7 +171,7 @@ fn check_name(name: &str) -> Result<(), CmdError> {
     if safe_name(name) {
         Ok(())
     } else {
-        Err(CmdError::invalid(format!("nombre no válido: '{name}'")))
+        Err(CmdError::invalid(t!("hosts.bad_name", name = name)))
     }
 }
 
@@ -186,7 +184,7 @@ pub fn save_in(
     check_name(&host.name)?;
     validate(&host)?;
     host.folder = config::normalize_folder(&host.folder)
-        .ok_or_else(|| CmdError::invalid(format!("carpeta no válida: '{}'", host.folder)))?;
+        .ok_or_else(|| CmdError::invalid(t!("hosts.bad_folder", folder = host.folder)))?;
     if let Some(prev) = previous.as_deref().filter(|p| *p != host.name) {
         check_name(prev)?;
         if prev.eq_ignore_ascii_case(&host.name) {
@@ -204,10 +202,7 @@ pub fn save_in(
             return Ok(());
         }
         if dir.join(format!("{}.toml", host.name)).exists() {
-            return Err(CmdError::invalid(format!(
-                "la sesión '{}' ya existe",
-                host.name
-            )));
+            return Err(CmdError::invalid(t!("hosts.exists", name = host.name)));
         }
         config::save_session(dir, &host)?;
         config::delete_session(dir, prev)?;
@@ -238,7 +233,7 @@ fn guardar_y_resumir(
 ) -> Result<ImportReport, CmdError> {
     let g = config::guardar_importadas(dir, importadas, false, &mut avisos)?;
     if g.omitidas > 0 {
-        avisos.push(format!("{} omitidas por existir", g.omitidas));
+        avisos.push(t!("hosts.skipped", count = g.omitidas));
     }
     Ok(ImportReport {
         added: g.escritas,

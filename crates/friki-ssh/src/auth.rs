@@ -9,12 +9,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use friki_core::config::{AuthMethod, SessionConfig};
+use friki_i18n::t;
 use russh::client::{AuthResult, Handle, KeyboardInteractiveAuthResponse};
 use russh::keys::ssh_key::{Certificate, PrivateKey};
 use russh::keys::{PrivateKeyWithHashAlg, load_secret_key};
 use russh::{MethodKind, MethodSet};
 
 use crate::errors::classify;
+use crate::i18n::CATALOG;
 use crate::session::Handler;
 use crate::{AuthPrompter, Error, Result};
 
@@ -107,13 +109,11 @@ pub(crate) async fn authenticate(
     };
     #[cfg(not(feature = "pkcs11"))]
     if cfg.pkcs11_provider.is_some() {
-        st.warnings
-            .push("pkcs11_provider ignorado: compila con la feature `pkcs11`".into());
+        st.warnings.push(t!(CATALOG, "auth.pkcs11_ignored"));
     }
     #[cfg(not(all(feature = "gssapi", unix)))]
     if cfg.gssapi {
-        st.warnings
-            .push("GSSAPI ignorado: requiere la feature `gssapi` y un sistema Unix".into());
+        st.warnings.push(t!(CATALOG, "auth.gssapi_ignored"));
     }
     // GSSAPI va antes que los demás métodos (como OpenSSH); no gasta presupuesto.
     #[cfg(all(feature = "gssapi", unix))]
@@ -140,11 +140,17 @@ pub(crate) async fn authenticate(
         }
     }
     let why = if st.exhausted {
-        "se agotaron los intentos permitidos"
+        t!(CATALOG, "auth.exhausted")
     } else {
-        "ningún método fue aceptado"
+        t!(CATALOG, "auth.no_method")
     };
-    Err(Error::Auth(format!("{why} ({}@{})", user, cfg.host)))
+    Err(Error::Auth(t!(
+        CATALOG,
+        "auth.failed",
+        why = why,
+        user = user,
+        host = cfg.host
+    )))
 }
 
 /// La contraseña se repite mientras quede presupuesto y el usuario la dé.
@@ -192,9 +198,8 @@ async fn try_kbd(st: &mut State<'_>) -> Result<bool> {
             } => {
                 rounds += 1;
                 if rounds > KBD_ROUNDS {
-                    st.warnings.push(format!(
-                        "keyboard-interactive: el servidor pidió más de {KBD_ROUNDS} rondas; se abandona"
-                    ));
+                    st.warnings
+                        .push(t!(CATALOG, "auth.kbd_rounds", max = KBD_ROUNDS));
                     return Ok(false);
                 }
                 let answers: Vec<String> = if prompts.is_empty() {
@@ -320,7 +325,7 @@ async fn try_gssapi(st: &mut State<'_>, delegate: bool) -> Result<bool> {
         .authenticate_gssapi_with_mic(st.user, vec![krb5_oid_der()], &mut g)
         .await;
     if let Some(m) = g.server_error.take() {
-        st.warnings.push(format!("GSSAPI del servidor: {m}"));
+        st.warnings.push(t!(CATALOG, "auth.gssapi_server", msg = m));
     }
     match r {
         Ok(r) => Ok(st.record(r)),
@@ -417,9 +422,11 @@ fn too_open(_path: &std::path::Path) -> Option<u32> {
 /// Carga la clave; pide passphrase si está cifrada. `None` = no usable.
 async fn load_key(st: &mut State<'_>, path: &std::path::Path) -> Option<russh::keys::PrivateKey> {
     if let Some(mode) = too_open(path) {
-        st.warnings.push(format!(
-            "clave {} ignorada: permisos {mode:03o} demasiado abiertos (usa chmod 600)",
-            path.display()
+        st.warnings.push(t!(
+            CATALOG,
+            "auth.key_perms",
+            path = path.display(),
+            mode = format!("{mode:03o}")
         ));
         return None;
     }

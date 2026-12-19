@@ -1,1 +1,6 @@
-{ "parse": "invalid format in {path}: {msg}" }
+{
+  "parse": "invalid format in {path}: {msg}",
+  "io": "I/O: {value}",
+  "secret": "system keyring: {value}",
+  "otp": "OTP: {value}"
+}

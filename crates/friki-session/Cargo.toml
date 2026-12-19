@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 friki-core = { path = "../friki-core" }
+friki-i18n = { path = "../friki-i18n" }
 friki-ssh = { path = "../friki-ssh" }
 friki-term = { path = "../friki-term" }
 friki-telnet = { path = "../friki-telnet" }

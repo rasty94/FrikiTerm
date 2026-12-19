@@ -1,11 +1,384 @@
 {
   "about": "SSH terminal client",
-  "exec": { "about": "Run a remote command without the TUI and return its exit status." },
-  "keygen": {
-    "about": "Generate an Ed25519 key pair.",
+  "args": {
+    "lang": "Interface language (default: `language` from config.toml, or the system language)"
+  },
+  "cp": {
+    "about": "scp-style copy between local and `target:path` (SFTP; `--scp` forces SCP)",
     "args": {
-      "file": "Path of the private key (default `~/.ssh/id_ed25519`).",
-      "comment": "Public key comment."
+      "connect_timeout": "Maximum seconds to connect and authenticate (overrides the session's)",
+      "encoding": "Remote character set (WHATWG label: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Forward the SSH agent to the remote host",
+      "forward_x11": "Forward X11 (untrusted, like `ssh -X`): the remote host will be able to see your screen and keyboard",
+      "fwd_dynamic": "Dynamic SOCKS5 proxy `[bind:]port`; repeatable",
+      "fwd_local": "Local forward `[bind:]port:host:host_port`; repeatable",
+      "fwd_remote": "Remote forward `[bind:]port:host:host_port`; repeatable",
+      "gssapi": "GSSAPI/Kerberos authentication (requires building with `gssapi`)",
+      "gssapi_delegate": "Delegate Kerberos credentials to the server (with --gssapi)",
+      "identity": "Private key file; repeatable",
+      "jump": "ProxyJump hops: `[user@]host[:port][,…]`",
+      "keepalive": "Seconds without traffic before sending a keepalive; 0 disables it (like ServerAliveInterval)",
+      "keepalive_max": "Unanswered keepalives after which the connection is closed (like ServerAliveCountMax)",
+      "legacy_algorithms": "Allow legacy algorithms (requires building with the `legacy` feature)",
+      "paths": "Sources and destination; exactly one side is `target:path`",
+      "pkcs11": "PKCS#11 module of the smartcard/HSM (requires building with `pkcs11`)",
+      "port": "Port (overrides the session's)",
+      "proxy": "Outbound proxy for the first TCP connection: `http://host:port` (CONNECT) or `socks5://host:port`. No credentials. With `--jump` it applies to the first hop",
+      "reconnect": "Automatic reconnection attempts if the connection is lost (0 = disabled). `ssh` only",
+      "require_strict_kex": "Abort if the server does not advertise strict KEX (Terrapin)",
+      "scp": "Use the SCP protocol instead of SFTP",
+      "user": "User (overrides the session's)"
+    }
+  },
+  "exec": {
+    "about": "Run a remote command without the TUI and return its exit status",
+    "args": {
+      "command": "Remote command; joined with spaces",
+      "connect_timeout": "Maximum seconds to connect and authenticate (overrides the session's)",
+      "encoding": "Remote character set (WHATWG label: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Forward the SSH agent to the remote host",
+      "forward_x11": "Forward X11 (untrusted, like `ssh -X`): the remote host will be able to see your screen and keyboard",
+      "fwd_dynamic": "Dynamic SOCKS5 proxy `[bind:]port`; repeatable",
+      "fwd_local": "Local forward `[bind:]port:host:host_port`; repeatable",
+      "fwd_remote": "Remote forward `[bind:]port:host:host_port`; repeatable",
+      "gssapi": "GSSAPI/Kerberos authentication (requires building with `gssapi`)",
+      "gssapi_delegate": "Delegate Kerberos credentials to the server (with --gssapi)",
+      "identity": "Private key file; repeatable",
+      "json": "Print `{\"stdout\",\"stderr\",\"exit_status\",\"exit_signal\"}` instead of the raw output",
+      "jump": "ProxyJump hops: `[user@]host[:port][,…]`",
+      "keepalive": "Seconds without traffic before sending a keepalive; 0 disables it (like ServerAliveInterval)",
+      "keepalive_max": "Unanswered keepalives after which the connection is closed (like ServerAliveCountMax)",
+      "legacy_algorithms": "Allow legacy algorithms (requires building with the `legacy` feature)",
+      "pkcs11": "PKCS#11 module of the smartcard/HSM (requires building with `pkcs11`)",
+      "port": "Port (overrides the session's)",
+      "proxy": "Outbound proxy for the first TCP connection: `http://host:port` (CONNECT) or `socks5://host:port`. No credentials. With `--jump` it applies to the first hop",
+      "reconnect": "Automatic reconnection attempts if the connection is lost (0 = disabled). `ssh` only",
+      "require_strict_kex": "Abort if the server does not advertise strict KEX (Terrapin)",
+      "target": "Saved session or `[user@]host[:port]`",
+      "user": "User (overrides the session's)"
+    }
+  },
+  "ftp": {
+    "about": "FTP and FTPS",
+    "get": {
+      "about": "Download a file (or a directory with `-r`)",
+      "args": {
+        "crl": "CRL file (PEM or DER); repeatable. Requires `--revocation`",
+        "host": "`host[:port]`",
+        "insecure_plaintext": "Allow a plaintext username and password (without `--tls`) for a non-anonymous user",
+        "revocation": "`soft`: reject what is revoked and warn about what no CRL covers; `strict`: reject that too",
+        "tls": "Explicit FTPS (AUTH TLS)"
+      }
+    },
+    "ls": {
+      "about": "List a directory",
+      "args": {
+        "crl": "CRL file (PEM or DER); repeatable. Requires `--revocation`",
+        "host": "`host[:port]`",
+        "insecure_plaintext": "Allow a plaintext username and password (without `--tls`) for a non-anonymous user",
+        "path": "Remote path",
+        "revocation": "`soft`: reject what is revoked and warn about what no CRL covers; `strict`: reject that too",
+        "tls": "Explicit FTPS (AUTH TLS)"
+      }
+    },
+    "put": {
+      "about": "Upload a file (or a directory with `-r`)",
+      "args": {
+        "crl": "CRL file (PEM or DER); repeatable. Requires `--revocation`",
+        "host": "`host[:port]`",
+        "insecure_plaintext": "Allow a plaintext username and password (without `--tls`) for a non-anonymous user",
+        "remote": "Remote path (default: the file name)",
+        "revocation": "`soft`: reject what is revoked and warn about what no CRL covers; `strict`: reject that too",
+        "tls": "Explicit FTPS (AUTH TLS)"
+      }
+    }
+  },
+  "fwd": {
+    "about": "Keep port forwards (-L/-R/-D) running without the TUI until Ctrl+C",
+    "args": {
+      "connect_timeout": "Maximum seconds to connect and authenticate (overrides the session's)",
+      "encoding": "Remote character set (WHATWG label: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Forward the SSH agent to the remote host",
+      "forward_x11": "Forward X11 (untrusted, like `ssh -X`): the remote host will be able to see your screen and keyboard",
+      "fwd_dynamic": "Dynamic SOCKS5 proxy `[bind:]port`; repeatable",
+      "fwd_local": "Local forward `[bind:]port:host:host_port`; repeatable",
+      "fwd_remote": "Remote forward `[bind:]port:host:host_port`; repeatable",
+      "gssapi": "GSSAPI/Kerberos authentication (requires building with `gssapi`)",
+      "gssapi_delegate": "Delegate Kerberos credentials to the server (with --gssapi)",
+      "identity": "Private key file; repeatable",
+      "jump": "ProxyJump hops: `[user@]host[:port][,…]`",
+      "keepalive": "Seconds without traffic before sending a keepalive; 0 disables it (like ServerAliveInterval)",
+      "keepalive_max": "Unanswered keepalives after which the connection is closed (like ServerAliveCountMax)",
+      "legacy_algorithms": "Allow legacy algorithms (requires building with the `legacy` feature)",
+      "pkcs11": "PKCS#11 module of the smartcard/HSM (requires building with `pkcs11`)",
+      "port": "Port (overrides the session's)",
+      "proxy": "Outbound proxy for the first TCP connection: `http://host:port` (CONNECT) or `socks5://host:port`. No credentials. With `--jump` it applies to the first hop",
+      "reconnect": "Automatic reconnection attempts if the connection is lost (0 = disabled). `ssh` only",
+      "require_strict_kex": "Abort if the server does not advertise strict KEX (Terrapin)",
+      "target": "Saved session or `[user@]host[:port]`",
+      "user": "User (overrides the session's)"
+    }
+  },
+  "get": {
+    "about": "Download `target:path` over SFTP",
+    "args": {
+      "connect_timeout": "Maximum seconds to connect and authenticate (overrides the session's)",
+      "encoding": "Remote character set (WHATWG label: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Forward the SSH agent to the remote host",
+      "forward_x11": "Forward X11 (untrusted, like `ssh -X`): the remote host will be able to see your screen and keyboard",
+      "fwd_dynamic": "Dynamic SOCKS5 proxy `[bind:]port`; repeatable",
+      "fwd_local": "Local forward `[bind:]port:host:host_port`; repeatable",
+      "fwd_remote": "Remote forward `[bind:]port:host:host_port`; repeatable",
+      "gssapi": "GSSAPI/Kerberos authentication (requires building with `gssapi`)",
+      "gssapi_delegate": "Delegate Kerberos credentials to the server (with --gssapi)",
+      "identity": "Private key file; repeatable",
+      "json": "Progress events as JSON (one per line) on stdout",
+      "jump": "ProxyJump hops: `[user@]host[:port][,…]`",
+      "keepalive": "Seconds without traffic before sending a keepalive; 0 disables it (like ServerAliveInterval)",
+      "keepalive_max": "Unanswered keepalives after which the connection is closed (like ServerAliveCountMax)",
+      "legacy_algorithms": "Allow legacy algorithms (requires building with the `legacy` feature)",
+      "local": "Local file or directory (default: the current directory)",
+      "pkcs11": "PKCS#11 module of the smartcard/HSM (requires building with `pkcs11`)",
+      "port": "Port (overrides the session's)",
+      "proxy": "Outbound proxy for the first TCP connection: `http://host:port` (CONNECT) or `socks5://host:port`. No credentials. With `--jump` it applies to the first hop",
+      "reconnect": "Automatic reconnection attempts if the connection is lost (0 = disabled). `ssh` only",
+      "recursive": "Download whole directories",
+      "remote": "`target:path`",
+      "require_strict_kex": "Abort if the server does not advertise strict KEX (Terrapin)",
+      "user": "User (overrides the session's)"
+    }
+  },
+  "keygen": {
+    "about": "Generate an Ed25519 key pair",
+    "args": {
+      "comment": "Public key comment",
+      "file": "Private key path (default `~/.ssh/id_ed25519`)",
+      "no_passphrase": "Do not ask for a passphrase"
+    }
+  },
+  "known-hosts": {
+    "about": "Manage FrikiTerm's own known_hosts file",
+    "import": {
+      "about": "Add the entries of an OpenSSH known_hosts file without duplicating existing ones",
+      "args": {
+        "path": "Default `~/.ssh/known_hosts`"
+      }
+    }
+  },
+  "ls": {
+    "about": "List a remote directory over SFTP: `target:path`",
+    "args": {
+      "connect_timeout": "Maximum seconds to connect and authenticate (overrides the session's)",
+      "encoding": "Remote character set (WHATWG label: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Forward the SSH agent to the remote host",
+      "forward_x11": "Forward X11 (untrusted, like `ssh -X`): the remote host will be able to see your screen and keyboard",
+      "fwd_dynamic": "Dynamic SOCKS5 proxy `[bind:]port`; repeatable",
+      "fwd_local": "Local forward `[bind:]port:host:host_port`; repeatable",
+      "fwd_remote": "Remote forward `[bind:]port:host:host_port`; repeatable",
+      "gssapi": "GSSAPI/Kerberos authentication (requires building with `gssapi`)",
+      "gssapi_delegate": "Delegate Kerberos credentials to the server (with --gssapi)",
+      "identity": "Private key file; repeatable",
+      "jump": "ProxyJump hops: `[user@]host[:port][,…]`",
+      "keepalive": "Seconds without traffic before sending a keepalive; 0 disables it (like ServerAliveInterval)",
+      "keepalive_max": "Unanswered keepalives after which the connection is closed (like ServerAliveCountMax)",
+      "legacy_algorithms": "Allow legacy algorithms (requires building with the `legacy` feature)",
+      "pkcs11": "PKCS#11 module of the smartcard/HSM (requires building with `pkcs11`)",
+      "port": "Port (overrides the session's)",
+      "proxy": "Outbound proxy for the first TCP connection: `http://host:port` (CONNECT) or `socks5://host:port`. No credentials. With `--jump` it applies to the first hop",
+      "reconnect": "Automatic reconnection attempts if the connection is lost (0 = disabled). `ssh` only",
+      "remote": "`target:path` (empty path = home directory)",
+      "require_strict_kex": "Abort if the server does not advertise strict KEX (Terrapin)",
+      "user": "User (overrides the session's)"
+    }
+  },
+  "pubkey-install": {
+    "about": "Install a public key in `~/.ssh/authorized_keys` (like ssh-copy-id)",
+    "args": {
+      "auth_identity": "Private key to authenticate with; repeatable",
+      "pubkey": "Public key to install (default: the first of ~/.ssh/id_*.pub)",
+      "target": "Saved session or `[user@]host[:port]`"
+    }
+  },
+  "put": {
+    "about": "Upload files to `target:path` over SFTP",
+    "args": {
+      "connect_timeout": "Maximum seconds to connect and authenticate (overrides the session's)",
+      "encoding": "Remote character set (WHATWG label: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Forward the SSH agent to the remote host",
+      "forward_x11": "Forward X11 (untrusted, like `ssh -X`): the remote host will be able to see your screen and keyboard",
+      "fwd_dynamic": "Dynamic SOCKS5 proxy `[bind:]port`; repeatable",
+      "fwd_local": "Local forward `[bind:]port:host:host_port`; repeatable",
+      "fwd_remote": "Remote forward `[bind:]port:host:host_port`; repeatable",
+      "gssapi": "GSSAPI/Kerberos authentication (requires building with `gssapi`)",
+      "gssapi_delegate": "Delegate Kerberos credentials to the server (with --gssapi)",
+      "identity": "Private key file; repeatable",
+      "jump": "ProxyJump hops: `[user@]host[:port][,…]`",
+      "keepalive": "Seconds without traffic before sending a keepalive; 0 disables it (like ServerAliveInterval)",
+      "keepalive_max": "Unanswered keepalives after which the connection is closed (like ServerAliveCountMax)",
+      "legacy_algorithms": "Allow legacy algorithms (requires building with the `legacy` feature)",
+      "paths": "Local files followed by `target:path`",
+      "pkcs11": "PKCS#11 module of the smartcard/HSM (requires building with `pkcs11`)",
+      "port": "Port (overrides the session's)",
+      "proxy": "Outbound proxy for the first TCP connection: `http://host:port` (CONNECT) or `socks5://host:port`. No credentials. With `--jump` it applies to the first hop",
+      "reconnect": "Automatic reconnection attempts if the connection is lost (0 = disabled). `ssh` only",
+      "require_strict_kex": "Abort if the server does not advertise strict KEX (Terrapin)",
+      "user": "User (overrides the session's)"
+    }
+  },
+  "script": {
+    "about": "Run a Rhai script without the TUI over an SSH session",
+    "args": {
+      "allow_connect": "Allow `crt.Session.Connect/Disconnect`",
+      "allow_read": "Directory the script may read; repeatable",
+      "allow_write": "Directory the script may write to; repeatable",
+      "args": "Script arguments (`crt.Arguments`), after `--`",
+      "connect_timeout": "Maximum seconds to connect and authenticate (overrides the session's)",
+      "encoding": "Remote character set (WHATWG label: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "file": "`.rhai` file",
+      "forward_agent": "Forward the SSH agent to the remote host",
+      "forward_x11": "Forward X11 (untrusted, like `ssh -X`): the remote host will be able to see your screen and keyboard",
+      "fwd_dynamic": "Dynamic SOCKS5 proxy `[bind:]port`; repeatable",
+      "fwd_local": "Local forward `[bind:]port:host:host_port`; repeatable",
+      "fwd_remote": "Remote forward `[bind:]port:host:host_port`; repeatable",
+      "gssapi": "GSSAPI/Kerberos authentication (requires building with `gssapi`)",
+      "gssapi_delegate": "Delegate Kerberos credentials to the server (with --gssapi)",
+      "identity": "Private key file; repeatable",
+      "jump": "ProxyJump hops: `[user@]host[:port][,…]`",
+      "keepalive": "Seconds without traffic before sending a keepalive; 0 disables it (like ServerAliveInterval)",
+      "keepalive_max": "Unanswered keepalives after which the connection is closed (like ServerAliveCountMax)",
+      "legacy_algorithms": "Allow legacy algorithms (requires building with the `legacy` feature)",
+      "pkcs11": "PKCS#11 module of the smartcard/HSM (requires building with `pkcs11`)",
+      "port": "Port (overrides the session's)",
+      "proxy": "Outbound proxy for the first TCP connection: `http://host:port` (CONNECT) or `socks5://host:port`. No credentials. With `--jump` it applies to the first hop",
+      "reconnect": "Automatic reconnection attempts if the connection is lost (0 = disabled). `ssh` only",
+      "require_strict_kex": "Abort if the server does not advertise strict KEX (Terrapin)",
+      "target": "SSH session it runs on (without one, the script has no screen)",
+      "user": "User (overrides the session's)"
+    }
+  },
+  "serial": {
+    "about": "Open a serial port in the TUI, or list the available ones with `list`",
+    "args": {
+      "device": "Device (`/dev/ttyUSB0`, `COM3`) or `list` to list the ports"
+    }
+  },
+  "sessions": {
+    "about": "Manage saved sessions",
+    "add": {
+      "about": "Save a new session",
+      "args": {
+        "target": "`[user@]host[:port]`"
+      }
+    },
+    "export-ssh-config": {
+      "about": "Write the SSH sessions as `ssh_config` `Host` blocks (no secrets)",
+      "args": {
+        "force": "Allow overwriting the output file if it already exists (e.g. `~/.ssh/config`)",
+        "output": "Output file; default: standard output"
+      }
+    },
+    "import": {
+      "about": "Import sessions from PuTTY or SecureCRT (without overwriting existing ones)",
+      "args": {
+        "dry_run": "List what would be imported without saving anything",
+        "from": "Source tool",
+        "path": "PuTTY: exported `.reg` file. SecureCRT: `Sessions` folder"
+      }
+    },
+    "import-ssh-config": {
+      "about": "Import the concrete `Host` blocks of an `ssh_config`",
+      "args": {
+        "force": "Overwrite sessions with the same name",
+        "path": "Default `~/.ssh/config`"
+      }
+    },
+    "list": {
+      "about": "List saved sessions"
+    }
+  },
+  "shell": {
+    "about": "Open a local shell (or the given command) in the TUI",
+    "args": {
+      "command": "Command to run (default `$SHELL`)"
+    }
+  },
+  "ssh": {
+    "about": "Open an interactive session in the TUI",
+    "args": {
+      "connect_timeout": "Maximum seconds to connect and authenticate (overrides the session's)",
+      "encoding": "Remote character set (WHATWG label: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "forward_agent": "Forward the SSH agent to the remote host",
+      "forward_x11": "Forward X11 (untrusted, like `ssh -X`): the remote host will be able to see your screen and keyboard",
+      "fwd_dynamic": "Dynamic SOCKS5 proxy `[bind:]port`; repeatable",
+      "fwd_local": "Local forward `[bind:]port:host:host_port`; repeatable",
+      "fwd_remote": "Remote forward `[bind:]port:host:host_port`; repeatable",
+      "gssapi": "GSSAPI/Kerberos authentication (requires building with `gssapi`)",
+      "gssapi_delegate": "Delegate Kerberos credentials to the server (with --gssapi)",
+      "identity": "Private key file; repeatable",
+      "jump": "ProxyJump hops: `[user@]host[:port][,…]`",
+      "keepalive": "Seconds without traffic before sending a keepalive; 0 disables it (like ServerAliveInterval)",
+      "keepalive_max": "Unanswered keepalives after which the connection is closed (like ServerAliveCountMax)",
+      "legacy_algorithms": "Allow legacy algorithms (requires building with the `legacy` feature)",
+      "pkcs11": "PKCS#11 module of the smartcard/HSM (requires building with `pkcs11`)",
+      "port": "Port (overrides the session's)",
+      "proxy": "Outbound proxy for the first TCP connection: `http://host:port` (CONNECT) or `socks5://host:port`. No credentials. With `--jump` it applies to the first hop",
+      "reconnect": "Automatic reconnection attempts if the connection is lost (0 = disabled). `ssh` only",
+      "require_strict_kex": "Abort if the server does not advertise strict KEX (Terrapin)",
+      "target": "Saved session or `[user@]host[:port]`",
+      "user": "User (overrides the session's)"
+    }
+  },
+  "sync": {
+    "about": "Synchronize a local folder with a remote one over SFTP",
+    "args": {
+      "both": "Both ways (the most recent date wins)",
+      "connect_timeout": "Maximum seconds to connect and authenticate (overrides the session's)",
+      "delete": "Delete at the destination what is not in the source",
+      "down": "Remote to local",
+      "dry_run": "Print the plan and change nothing",
+      "encoding": "Remote character set (WHATWG label: `iso-8859-1`, `shift_jis`, `koi8-r`...)",
+      "exclude": "Ignore what matches the glob; repeatable",
+      "forward_agent": "Forward the SSH agent to the remote host",
+      "forward_x11": "Forward X11 (untrusted, like `ssh -X`): the remote host will be able to see your screen and keyboard",
+      "fwd_dynamic": "Dynamic SOCKS5 proxy `[bind:]port`; repeatable",
+      "fwd_local": "Local forward `[bind:]port:host:host_port`; repeatable",
+      "fwd_remote": "Remote forward `[bind:]port:host:host_port`; repeatable",
+      "gssapi": "GSSAPI/Kerberos authentication (requires building with `gssapi`)",
+      "gssapi_delegate": "Delegate Kerberos credentials to the server (with --gssapi)",
+      "identity": "Private key file; repeatable",
+      "include": "Only files matching the glob; repeatable",
+      "jump": "ProxyJump hops: `[user@]host[:port][,…]`",
+      "keepalive": "Seconds without traffic before sending a keepalive; 0 disables it (like ServerAliveInterval)",
+      "keepalive_max": "Unanswered keepalives after which the connection is closed (like ServerAliveCountMax)",
+      "legacy_algorithms": "Allow legacy algorithms (requires building with the `legacy` feature)",
+      "local": "Local directory",
+      "pkcs11": "PKCS#11 module of the smartcard/HSM (requires building with `pkcs11`)",
+      "port": "Port (overrides the session's)",
+      "proxy": "Outbound proxy for the first TCP connection: `http://host:port` (CONNECT) or `socks5://host:port`. No credentials. With `--jump` it applies to the first hop",
+      "reconnect": "Automatic reconnection attempts if the connection is lost (0 = disabled). `ssh` only",
+      "remote": "`target:path` of the remote directory",
+      "require_strict_kex": "Abort if the server does not advertise strict KEX (Terrapin)",
+      "user": "User (overrides the session's)",
+      "yes": "Do not ask for confirmation with more than 20 deletions"
+    }
+  },
+  "telnet": {
+    "about": "Open a Telnet session in the TUI",
+    "args": {
+      "crl": "CRL file (PEM or DER); repeatable. Requires `--revocation`",
+      "host": "`host[:port]` (23, or 992 with `--tls`)",
+      "revocation": "`soft`: reject what is revoked and warn about what no CRL covers; `strict`: reject that too",
+      "tls": "Telnet over TLS with certificate verification"
+    }
+  },
+  "tftp-server": {
+    "about": "Serve a directory over TFTP (firmware and configurations for network devices)",
+    "args": {
+      "allow_write": "Accept uploads (read-only by default)",
+      "bind": "Listen address; for all interfaces, give `0.0.0.0:69` explicitly",
+      "max_size": "Maximum upload size, in bytes (default 1 GiB)",
+      "overwrite": "With `--allow-write`, allow replacing existing files",
+      "root": "Served directory; no path can escape it"
     }
   }
 }

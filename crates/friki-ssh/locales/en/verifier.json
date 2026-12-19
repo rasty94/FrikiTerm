@@ -1,0 +1,4 @@
+{
+  "changed_once": "host key of {host}:{port} CHANGED: accepted this time only, not saved",
+  "save_failed": "could not save the host key of {host}:{port} to {path}: {e}"
+}

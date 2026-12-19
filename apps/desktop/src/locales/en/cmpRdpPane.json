@@ -1,0 +1,18 @@
+{
+  "copyFailed": "Could not copy to the local clipboard",
+  "clipTooBig": "The clipboard text exceeds {mib} MiB and is not shared with the server",
+  "endedReason": "Session ended: {reason}",
+  "closed": "Session closed",
+  "onlySaved": "RDP can only be opened from a saved host or a quick connection",
+  "connecting": "Connecting",
+  "open": "Connected",
+  "stateClosed": "Closed",
+  "failed": "Error",
+  "remoteDesktop": "Remote desktop {title}",
+  "remoteDesktopOf": "Remote desktop of {title}",
+  "connectingRemote": "Connecting to the remote desktop…",
+  "reconnect": "Reconnect",
+  "dynamicTitle": "The resolution follows the window size.",
+  "scaledTitle": "The server does not support changing the resolution on the fly: the image is scaled to the window.",
+  "scaled": " · scaled"
+}

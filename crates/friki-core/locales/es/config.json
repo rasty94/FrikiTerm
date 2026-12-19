@@ -1,0 +1,38 @@
+{
+  "escape_hex": "escape \\x incompleto en `{s}`: se esperan dos dígitos hexadecimales",
+  "escape_unknown": "escape desconocido `\\{other}` en `{s}`",
+  "escape_trailing": "barra invertida final sin escape en `{s}`",
+  "version_invalid": "`version` debe ser un entero >= 1, no `{v}`",
+  "schema_too_new": "el fichero usa el esquema v{from} y esta versión solo entiende hasta v{max}: actualiza FrikiTerm",
+  "action_unknown": "acción desconocida `{a}` en [bindings]",
+  "binding_conflict": "las acciones `{other}` y `{action}` usan la misma tecla `{key}`",
+  "proxy_invalid": "proxy `{s}` no válido: {why} (se espera http://host:puerto o socks5://host:puerto)",
+  "proxy_why": {
+    "scheme": "esquema no soportado",
+    "no_extras": "sin credenciales, ruta ni parámetros",
+    "ipv6_unclosed": "IPv6 sin cerrar",
+    "port_missing": "falta el puerto",
+    "port": "puerto",
+    "host": "host"
+  },
+  "charset_unsupported": "juego de caracteres `{label}` no soportado (etiquetas WHATWG como utf-8, iso-8859-1, shift_jis, koi8-r, o cp437)",
+  "session_not_found": "sesión no encontrada",
+  "template_cycle": "herencia circular de plantillas: {chain} -> {t}",
+  "template_depth": "cadena de plantillas más profunda que {max}",
+  "template_missing": "la plantilla `{t}` no existe",
+  "session_name_invalid": "nombre de sesión no válido como nombre de fichero",
+  "template_in_use": "es la plantilla de: {users}",
+  "folder_invalid": "carpeta no válida: `{folder}`",
+  "import": {
+    "directive_ignored": "{label}: directiva {key} ignorada ({val})",
+    "wildcard_skipped": "Host {h}: patrón con comodines omitido",
+    "token_unsupported": "{alias}: {key} omitida, token {t} no soportado",
+    "global": "(global)"
+  },
+  "export": {
+    "not_ssh": "{name}: protocolo no SSH, omitida",
+    "bad_alias": "{name}: nombre no válido como alias de Host, omitida",
+    "proxy": "{name}: usa un proxy de salida, que ssh_config no puede expresar sin ProxyCommand; omitida",
+    "not_exportable": "{name}: {key} omitida, el valor `{raw}` no es exportable"
+  }
+}

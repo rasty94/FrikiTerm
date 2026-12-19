@@ -1,0 +1,18 @@
+{
+  "kind": {
+    "local": "local",
+    "dynamic": "dynamic",
+    "remote": "remote"
+  },
+  "exposed": "{kind} forward listening on {bind}:{port}: reachable from the network, not just from this machine",
+  "remote_rejected": "the server rejected the remote forward: {e}",
+  "listen_failed": "listen on {addr}:{port}: {e}",
+  "listen_addr": "listen address: {e}",
+  "accept_error": "forward: accept error: {e}",
+  "socks_version": "not SOCKS5",
+  "socks_auth": "the client requires authentication",
+  "socks_request": "invalid SOCKS5 request",
+  "socks_connect_only": "CONNECT only",
+  "socks_domain": "invalid domain",
+  "socks_atyp": "unsupported address type"
+}
