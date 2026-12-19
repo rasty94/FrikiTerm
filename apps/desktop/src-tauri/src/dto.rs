@@ -484,6 +484,8 @@ pub struct DesktopSettings {
     pub confirm_close: bool,
     /// Incluir las conexiones rápidas (sin secretos) al restaurar el espacio de trabajo.
     pub restore_quick: bool,
+    /// Idioma de la interfaz: `auto` (el del sistema), `es` o `en`.
+    pub language: String,
 }
 
 impl Default for DesktopSettings {
@@ -499,6 +501,7 @@ impl Default for DesktopSettings {
             right_click: RightClick::Menu,
             confirm_close: true,
             restore_quick: false,
+            language: "auto".into(),
         }
     }
 }

@@ -145,6 +145,8 @@ export const hostsMeta = (): Promise<Record<string, HostMeta>> => invoke("hosts_
 export const settingsGet = (): Promise<DesktopSettings> => invoke("settings_get");
 export const settingsSave = (settings: DesktopSettings): Promise<void> =>
   invoke("settings_save", { settings });
+/** Idioma de los mensajes del backend: "auto" | "es" | "en". */
+export const setLanguage = (lang: string): Promise<void> => invoke("set_language", { lang });
 /** Solo http(s); el backend lo abre en el navegador del SO. */
 export const termLogStart = (id: TermId): Promise<string> => invoke("term_log_start", { id });
 export const termLogStop = (id: TermId): Promise<void> => invoke("term_log_stop", { id });

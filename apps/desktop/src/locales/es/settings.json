@@ -1,0 +1,59 @@
+{
+  "title": "Ajustes",
+  "subtitle": "Se guardan al momento y se aplican a todas las sesiones. FrikiTerm v{version}",
+  "appearance": {
+    "title": "Apariencia",
+    "theme": "Tema",
+    "system": "Sistema",
+    "light": "Claro",
+    "dark": "Oscuro",
+    "language": "Idioma",
+    "auto": "Automático",
+    "es": "Español",
+    "en": "English"
+  },
+  "terminal": {
+    "title": "Terminal",
+    "font": "Fuente",
+    "fontPlaceholder": "Predeterminada (p. ej. Fira Code)",
+    "fontSize": "Tamaño de fuente",
+    "unitPx": "{min}–{max} px",
+    "cursor": "Cursor",
+    "block": "Bloque",
+    "underline": "Subrayado",
+    "bar": "Barra",
+    "blink": "Cursor parpadeante",
+    "scrollback": "Scrollback",
+    "unitLines": "líneas",
+    "copyOnSelect": "Copiar al seleccionar",
+    "rightClick": "Clic derecho",
+    "menu": "Menú contextual",
+    "paste": "Pegar"
+  },
+  "sessions": {
+    "title": "Sesiones",
+    "confirmClose": "Confirmar antes de cerrar una pestaña con sesión activa",
+    "restoreQuick": "Incluir conexiones rápidas al restaurar sesiones (solo usuario@host:puerto, sin contraseñas)"
+  },
+  "shortcutsSection": {
+    "title": "Atajos de teclado",
+    "macHint": "En macOS se usa Cmd.",
+    "otherHint": "Se usa Ctrl+Shift para no chocar con los atajos de la shell.",
+    "copyHint": "Copiar con {copy} solo si hay selección (si no, se envía ^C); pegar con {paste}."
+  },
+  "shortcuts": {
+    "newTab": "Nueva pestaña (conexión rápida)",
+    "closeTab": "Cerrar pestaña",
+    "nextTab": "Pestaña siguiente",
+    "prevTab": "Pestaña anterior",
+    "splitRight": "Dividir a la derecha",
+    "splitDown": "Dividir abajo",
+    "nextPane": "Siguiente panel",
+    "broadcast": "Enviar a todos los paneles (difusión)",
+    "find": "Buscar en el terminal",
+    "zoomIn": "Aumentar fuente",
+    "zoomOut": "Reducir fuente",
+    "zoomReset": "Tamaño de fuente por defecto"
+  },
+  "saveError": "No se pudieron guardar los ajustes: {error}"
+}

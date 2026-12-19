@@ -1,6 +1,7 @@
 // Estado global con runes. Las pestañas viven aquí para sobrevivir a cambios de vista.
 import type { ButtonBar, DesktopSettings, Prompt, PromptId, SessionConfig, Snippet, TermTarget, ThemePref } from "./types";
-import { hostsList, buttonbarsList, buttonbarsSave, settingsGet, settingsSave, snippetsList } from "./api";
+import { hostsList, buttonbarsList, buttonbarsSave, settingsGet, settingsSave, setLanguage, snippetsList } from "./api";
+import { setLangPref, t } from "./i18n.svelte";
 import { DEFAULT_SETTINGS, normalizeSettings } from "./settings";
 import { parseWorkspace, pushHistory, reorder, serializeNode, serializeWorkspace, type SavedNode, type SavedWorkspace } from "./layout";
 import { defaultSession } from "./session";
@@ -133,10 +134,17 @@ export async function saveButtonBars(bars: ButtonBar[]): Promise<void> {
   app.buttonBars = bars;
 }
 
+/** Idioma de la interfaz y de los mensajes del backend (si no hay backend, solo la interfaz). */
+function applyLanguage(pref: DesktopSettings["language"]): void {
+  setLangPref(pref);
+  void setLanguage(pref).catch(() => {});
+}
+
 /** Carga los ajustes del backend (el fichero manda; localStorage solo evita el parpadeo del tema). */
 export async function loadSettings(): Promise<void> {
   try {
     app.settings = normalizeSettings(await settingsGet());
+    applyLanguage(app.settings.language);
     app.theme = app.settings.theme;
     applyTheme(app.theme);
     cacheTheme(app.theme);
@@ -146,20 +154,22 @@ export async function loadSettings(): Promise<void> {
 }
 
 export async function updateSettings(patch: Partial<DesktopSettings>): Promise<void> {
-  const next = normalizeSettings({ ...app.settings, ...patch });
+  const prev = app.settings;
+  const next = normalizeSettings({ ...prev, ...patch });
   app.settings = next;
+  if (next.language !== prev.language) applyLanguage(next.language);
   app.theme = next.theme;
   applyTheme(next.theme);
   cacheTheme(next.theme);
   try {
     await settingsSave(next);
   } catch (e) {
-    toast(`No se pudieron guardar los ajustes: ${(e as { message?: string })?.message ?? e}`);
+    toast(t("settings.saveError", { error: (e as { message?: string })?.message ?? String(e) }));
   }
 }
 
 /** Modal propio: `window.confirm` no funciona sin permisos del plugin de diálogo. */
-export function askConfirm(text: string, ok = "Aceptar"): Promise<boolean> {
+export function askConfirm(text: string, ok = t("common.ok")): Promise<boolean> {
   app.confirm?.resolve(false);
   return new Promise((resolve) => {
     app.confirm = { text, ok, resolve };

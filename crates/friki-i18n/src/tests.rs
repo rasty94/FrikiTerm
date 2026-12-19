@@ -1,0 +1,107 @@
+use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+#[test]
+fn resolve_prefiere_explicito_luego_variable_luego_sistema() {
+    assert_eq!(resolve(Some("en"), Some("es"), Some("es-ES")), Lang::En);
+    assert_eq!(resolve(None, Some("es"), Some("en-US")), Lang::Es);
+    assert_eq!(resolve(Some("auto"), None, Some("es_ES.UTF-8")), Lang::Es);
+    assert_eq!(resolve(None, Some("fr"), Some("ES-mx")), Lang::Es);
+}
+
+#[test]
+fn resolve_cae_a_ingles() {
+    assert_eq!(resolve(None, None, Some("fr-FR")), Lang::En);
+    assert_eq!(resolve(None, None, None), Lang::En);
+    assert_eq!(resolve(Some("xx"), Some(""), None), Lang::En);
+    // `esperanto`/`est` no son español: solo `es` seguido de separador cuenta como preferencia explícita.
+    assert_eq!(Lang::parse("est"), None);
+}
+
+#[test]
+fn init_con_preferencia_fija_el_idioma_global() {
+    // Un solo test toca el global para no pelearse con otros en paralelo.
+    assert_eq!(init(Some("es")), Lang::Es);
+    assert_eq!(lang(), Lang::Es);
+    assert_eq!(init(Some("en")), Lang::En);
+    assert_eq!(lang(), Lang::En);
+    static CAT: Catalog = Catalog::new(&[(
+        "t",
+        r#"{"hola":"Hola, {n}","solo_es":"Solo es","a":{"b":"x"}}"#,
+        r#"{"hola":"Hello, {n}","a":{"b":"y"}}"#,
+    )]);
+    assert_eq!(t!(CAT, "t.hola", n = "Ana"), "Hello, Ana");
+    assert_eq!(t!(CAT, "t.a.b"), "y");
+    assert_eq!(t!(CAT, "t.solo_es"), "Solo es"); // respaldo al español
+    assert_eq!(t!(CAT, "t.nada"), "t.nada"); // sin clave: la clave
+    set_lang(Lang::Es);
+    assert_eq!(t!(CAT, "t.hola", n = 3), "Hola, 3");
+}
+
+/// Todos los `locales/` del repo (crates y backend de Desktop): mismos ficheros, mismas claves
+/// y mismos `{marcadores}` en es y en.
+#[test]
+fn todas_las_claves_existen_en_los_dos_idiomas() {
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(raiz.join("crates"))
+        .unwrap()
+        .map(|e| e.unwrap().path().join("locales"))
+        .filter(|p| p.is_dir())
+        .collect();
+    let tauri = raiz.join("apps/desktop/src-tauri/locales");
+    if tauri.is_dir() {
+        dirs.push(tauri);
+    }
+    let mut fallos = Vec::new();
+    for d in dirs {
+        let cargar = |lang: &str| -> BTreeMap<String, BTreeMap<String, String>> {
+            let mut r = BTreeMap::new();
+            for e in std::fs::read_dir(d.join(lang)).into_iter().flatten() {
+                let p = e.unwrap().path();
+                let area = p.file_stem().unwrap().to_str().unwrap().to_string();
+                let mut m = HashMap::new();
+                flatten_str(&area, &std::fs::read_to_string(&p).unwrap(), &mut m)
+                    .unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+                r.insert(area, m.into_iter().collect());
+            }
+            r
+        };
+        let (es, en) = (cargar("es"), cargar("en"));
+        let areas: BTreeSet<_> = es.keys().chain(en.keys()).collect();
+        for a in areas {
+            let (e, n) = (es.get(a), en.get(a));
+            let (Some(e), Some(n)) = (e, n) else {
+                fallos.push(format!(
+                    "{}: falta el fichero `{a}.json` en {}",
+                    d.display(),
+                    if e.is_none() { "es" } else { "en" }
+                ));
+                continue;
+            };
+            for (k, v) in e {
+                match n.get(k) {
+                    None => fallos.push(format!("{}: `{k}` no está en en/", d.display())),
+                    Some(t) if marcadores(v) != marcadores(t) => fallos.push(format!(
+                        "{}: `{k}` tiene marcadores distintos en es y en",
+                        d.display()
+                    )),
+                    _ => {}
+                }
+            }
+            fallos.extend(
+                n.keys()
+                    .filter(|k| !e.contains_key(*k))
+                    .map(|k| format!("{}: `{k}` no está en es/", d.display())),
+            );
+        }
+    }
+    assert!(fallos.is_empty(), "{}", fallos.join("\n"));
+}
+
+fn marcadores(s: &str) -> BTreeSet<&str> {
+    s.split('{')
+        .skip(1)
+        .filter_map(|p| p.split_once('}').map(|x| x.0))
+        .collect()
+}

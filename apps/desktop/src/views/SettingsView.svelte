@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app, updateSettings } from "../lib/state.svelte";
+  import { t } from "../lib/i18n.svelte";
   import { FONT_MAX, FONT_MIN, SCROLLBACK_MAX } from "../lib/settings";
   import { isMac, SHORTCUTS, shortcutLabel } from "../lib/shortcuts";
   import type { DesktopSettings } from "../lib/types";
@@ -24,72 +25,76 @@
 <div class="view settings">
   <header class="view-head">
     <div class="titles">
-      <h1>Ajustes</h1>
-      <span class="sub">Se guardan al momento y se aplican a todas las sesiones. FrikiTerm v{__APP_VERSION__}</span>
+      <h1>{t("settings.title")}</h1>
+      <span class="sub">{t("settings.subtitle", { version: __APP_VERSION__ })}</span>
     </div>
   </header>
 
   <section class="panel">
-    <h2>Apariencia</h2>
+    <h2>{t("settings.appearance.title")}</h2>
     <div class="row">
-      <span class="lbl">Tema</span>
-      {@render seg("Tema", s.theme, [["system", "Sistema"], ["light", "Claro"], ["dark", "Oscuro"]], (v) => set({ theme: v }))}
+      <span class="lbl">{t("settings.appearance.theme")}</span>
+      {@render seg(t("settings.appearance.theme"), s.theme, [["system", t("settings.appearance.system")], ["light", t("settings.appearance.light")], ["dark", t("settings.appearance.dark")]], (v) => set({ theme: v }))}
+    </div>
+    <div class="row">
+      <span class="lbl">{t("settings.appearance.language")}</span>
+      {@render seg(t("settings.appearance.language"), s.language, [["auto", t("settings.appearance.auto")], ["es", t("settings.appearance.es")], ["en", t("settings.appearance.en")]], (v) => set({ language: v }))}
     </div>
   </section>
 
   <section class="panel">
-    <h2>Terminal</h2>
+    <h2>{t("settings.terminal.title")}</h2>
     <label class="row">
-      <span class="lbl">Fuente</span>
-      <input class="wide" value={s.fontFamily} placeholder="Predeterminada (p. ej. Fira Code)" onchange={(e) => set({ fontFamily: val(e) })} />
+      <span class="lbl">{t("settings.terminal.font")}</span>
+      <input class="wide" value={s.fontFamily} placeholder={t("settings.terminal.fontPlaceholder")} onchange={(e) => set({ fontFamily: val(e) })} />
     </label>
     <label class="row">
-      <span class="lbl">Tamaño de fuente <small>{FONT_MIN}–{FONT_MAX} px</small></span>
+      <span class="lbl">{t("settings.terminal.fontSize")} <small>{t("settings.terminal.unitPx", { min: FONT_MIN, max: FONT_MAX })}</small></span>
       <input class="narrow" type="number" min={FONT_MIN} max={FONT_MAX} value={s.fontSize} onchange={(e) => set({ fontSize: num(e) })} />
     </label>
     <div class="row">
-      <span class="lbl">Cursor</span>
-      {@render seg("Cursor", s.cursorStyle, [["block", "Bloque"], ["underline", "Subrayado"], ["bar", "Barra"]], (v) => set({ cursorStyle: v }))}
+      <span class="lbl">{t("settings.terminal.cursor")}</span>
+      {@render seg(t("settings.terminal.cursor"), s.cursorStyle, [["block", t("settings.terminal.block")], ["underline", t("settings.terminal.underline")], ["bar", t("settings.terminal.bar")]], (v) => set({ cursorStyle: v }))}
     </div>
     <label class="row">
-      <span class="lbl">Cursor parpadeante</span>
+      <span class="lbl">{t("settings.terminal.blink")}</span>
       <input type="checkbox" checked={s.cursorBlink} onchange={(e) => set({ cursorBlink: chk(e) })} />
     </label>
     <label class="row">
-      <span class="lbl">Scrollback <small>líneas</small></span>
+      <span class="lbl">{t("settings.terminal.scrollback")} <small>{t("settings.terminal.unitLines")}</small></span>
       <input class="narrow" type="number" min="0" max={SCROLLBACK_MAX} step="1000" value={s.scrollback} onchange={(e) => set({ scrollback: num(e) })} />
     </label>
     <label class="row">
-      <span class="lbl">Copiar al seleccionar</span>
+      <span class="lbl">{t("settings.terminal.copyOnSelect")}</span>
       <input type="checkbox" checked={s.copyOnSelect} onchange={(e) => set({ copyOnSelect: chk(e) })} />
     </label>
     <div class="row">
-      <span class="lbl">Clic derecho</span>
-      {@render seg("Clic derecho", s.rightClick, [["menu", "Menú contextual"], ["paste", "Pegar"]], (v) => set({ rightClick: v }))}
+      <span class="lbl">{t("settings.terminal.rightClick")}</span>
+      {@render seg(t("settings.terminal.rightClick"), s.rightClick, [["menu", t("settings.terminal.menu")], ["paste", t("settings.terminal.paste")]], (v) => set({ rightClick: v }))}
     </div>
   </section>
 
   <section class="panel">
-    <h2>Sesiones</h2>
+    <h2>{t("settings.sessions.title")}</h2>
     <label class="row">
-      <span class="lbl">Confirmar antes de cerrar una pestaña con sesión activa</span>
+      <span class="lbl">{t("settings.sessions.confirmClose")}</span>
       <input type="checkbox" checked={s.confirmClose} onchange={(e) => set({ confirmClose: chk(e) })} />
     </label>
     <label class="row">
-      <span class="lbl">Incluir conexiones rápidas al restaurar sesiones (solo usuario@host:puerto, sin contraseñas)</span>
+      <span class="lbl">{t("settings.sessions.restoreQuick")}</span>
       <input type="checkbox" checked={s.restoreQuick} onchange={(e) => set({ restoreQuick: chk(e) })} />
     </label>
   </section>
 
   <section class="panel">
-    <h2>Atajos de teclado</h2>
+    <h2>{t("settings.shortcutsSection.title")}</h2>
     <p class="hint">
-      {mac ? "En macOS se usa Cmd." : "Se usa Ctrl+Shift para no chocar con los atajos de la shell."}
-      Copiar con {mac ? "⌘C" : "Ctrl+C"} solo si hay selección (si no, se envía ^C); pegar con {mac ? "⌘V" : "Ctrl+V"}.
+      {mac ? t("settings.shortcutsSection.macHint") : t("settings.shortcutsSection.otherHint")}
+      {t("settings.shortcutsSection.copyHint", { copy: mac ? "⌘C" : "Ctrl+C", paste: mac ? "⌘V" : "Ctrl+V" })}
     </p>
     <dl>
       {#each SHORTCUTS as d (d.action)}
-        <div class="row"><dt>{d.label}</dt><dd><kbd>{shortcutLabel(d, mac)}</kbd></dd></div>
+        <div class="row"><dt>{t(`settings.shortcuts.${d.action}`)}</dt><dd><kbd>{shortcutLabel(d, mac)}</kbd></dd></div>
       {/each}
     </dl>
   </section>

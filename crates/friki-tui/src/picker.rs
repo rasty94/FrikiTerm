@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use friki_core::config::{Protocol, SessionConfig, resolve_target, session_tree};
 
+use crate::i18n::{CATALOG, t};
 use crate::tag;
 
 const ROWS: usize = 8;
@@ -230,7 +231,7 @@ impl Picker {
         match resolve_target(&self.sessions, self.filter.trim()) {
             Some(s) if !self.filter.trim().is_empty() => PickerOut::Open(Box::new(s)),
             _ => {
-                self.error = Some("destino no válido: use [usuario@]host[:puerto]".into());
+                self.error = Some(t!(CATALOG, "picker.invalid_target"));
                 PickerOut::Pending
             }
         }
@@ -270,7 +271,7 @@ impl Picker {
             }
         }
         if rows.is_empty() {
-            v.push("  (sin coincidencias: Enter abre el texto como destino)".into());
+            v.push(t!(CATALOG, "picker.no_matches"));
         }
         if let Some(e) = &self.error {
             v.push(e.clone());

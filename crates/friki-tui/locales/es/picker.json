@@ -1,0 +1,4 @@
+{
+  "invalid_target": "destino no válido: use [usuario@]host[:puerto]",
+  "no_matches": "  (sin coincidencias: Enter abre el texto como destino)"
+}

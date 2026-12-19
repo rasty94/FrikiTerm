@@ -32,7 +32,7 @@ export function installBackend(): void {
   // Valores por defecto de src/lib/settings.ts.
   let settings: unknown = {
     theme: "system", fontFamily: "", fontSize: 13, cursorStyle: "block", cursorBlink: true,
-    scrollback: 10000, copyOnSelect: false, rightClick: "menu", confirmClose: true, restoreQuick: false,
+    scrollback: 10000, copyOnSelect: false, rightClick: "menu", confirmClose: true, restoreQuick: false, language: "auto",
   };
   // Entradas OTP en memoria (sin secretos: el mock no guarda claves).
   let otpEntries: any[] = [];
@@ -140,6 +140,7 @@ export function installBackend(): void {
       return { code: "123456", remaining: 30 - (Math.floor(Date.now() / 1000) % 30), period: 30 };
     },
     settings_get: () => settings,
+    set_language: () => undefined,
     settings_save: (a) => { settings = a.settings; },
     open_url: () => null,
     serial_ports: () => [

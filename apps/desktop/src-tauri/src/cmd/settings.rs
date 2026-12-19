@@ -24,6 +24,24 @@ pub fn validate(s: &DesktopSettings) -> Result<(), CmdError> {
     if s.font_family.len() > 200 || s.font_family.chars().any(char::is_control) {
         return Err(CmdError::invalid("familia de fuente no válida"));
     }
+    if !matches!(s.language.as_str(), "auto" | "es" | "en") {
+        return Err(CmdError::invalid("idioma no válido (auto, es o en)"));
+    }
+    Ok(())
+}
+
+/// Fija el idioma del backend al arrancar, según `desktop.toml` (`auto` = sistema).
+pub fn init_language() {
+    friki_i18n::init(Some(&load(&file()).language));
+}
+
+/// Cambia el idioma de los mensajes del backend (la interfaz lo avisa al cambiar el ajuste).
+#[tauri::command]
+pub async fn set_language(lang: String) -> Result<(), CmdError> {
+    if !matches!(lang.as_str(), "auto" | "es" | "en") {
+        return Err(CmdError::invalid("idioma no válido (auto, es o en)"));
+    }
+    friki_i18n::init(Some(&lang));
     Ok(())
 }
 

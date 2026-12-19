@@ -28,6 +28,7 @@ pub fn run() {
                 use tauri::Manager;
                 friki_core::paths::set_config_dir(_app.path().app_config_dir()?);
             }
+            settings::init_language();
             Ok(())
         })
         .manage(state::AppState::default())
@@ -76,6 +77,7 @@ pub fn run() {
             otp::otp_code,
             settings::settings_get,
             settings::settings_save,
+            settings::set_language,
             settings::open_url,
             serial::serial_ports,
             serial::pick_identity_file,

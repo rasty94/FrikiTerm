@@ -27,6 +27,7 @@ gssapi = ["friki-ssh/gssapi"]
 
 [dependencies]
 friki-core = { path = "../friki-core" }
+friki-i18n = { path = "../friki-i18n" }
 friki-ssh = { path = "../friki-ssh" }
 friki-term = { path = "../friki-term" }
 friki-tui = { path = "../friki-tui" }

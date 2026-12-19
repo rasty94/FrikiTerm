@@ -521,6 +521,8 @@ pub struct AppConfig {
     pub bindings: std::collections::BTreeMap<String, KeyChord>,
     /// Perfil de los destinos ad hoc (`user@host`), que no tienen fichero de sesión.
     pub default_terminal: TerminalProfile,
+    /// Idioma de la interfaz: `auto` (el del sistema), `es` o `en`.
+    pub language: String,
 }
 
 impl Default for AppConfig {
@@ -553,6 +555,7 @@ impl Default for AppConfig {
             .into_iter()
             .collect(),
             default_terminal: TerminalProfile::default(),
+            language: "auto".into(),
         }
     }
 }
@@ -1793,6 +1796,16 @@ Host late
         assert_eq!(got.bindings, AppConfig::default().bindings);
         assert_eq!(got.default_terminal.scrollback, 5);
         assert_eq!(got.default_terminal.theme, "default");
+        // Ficheros antiguos sin `language`: automático.
+        assert_eq!(got.language, "auto");
+    }
+
+    #[test]
+    fn app_config_language_se_lee() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("config.toml");
+        std::fs::write(&p, "language = \"en\"\n").unwrap();
+        assert_eq!(load_app_config(&p).unwrap().language, "en");
     }
 
     #[test]

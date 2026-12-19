@@ -42,6 +42,7 @@ const COMMANDS: &[&str] = &[
     "otp_code",
     "settings_get",
     "settings_save",
+    "set_language",
     "open_url",
     "serial_ports",
     "pick_identity_file",

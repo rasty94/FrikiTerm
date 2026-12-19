@@ -21,6 +21,7 @@ rdp = ["dep:friki-rdp"]
 
 [dependencies]
 friki-core = { path = "../../../crates/friki-core" }
+friki-i18n = { path = "../../../crates/friki-i18n" }
 friki-ssh = { path = "../../../crates/friki-ssh" }
 friki-xfer = { path = "../../../crates/friki-xfer" }
 friki-session = { path = "../../../crates/friki-session" }

@@ -1,0 +1,4 @@
+{
+  "invalid_target": "invalid target: use [user@]host[:port]",
+  "no_matches": "  (no matches: Enter opens the text as a target)"
+}

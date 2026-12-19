@@ -14,6 +14,7 @@
 mod app;
 mod copy_mode;
 mod dialog;
+mod i18n;
 mod input;
 mod keys;
 mod layout;

@@ -11,6 +11,9 @@ pub struct Cli {
     /// Sin subcomando abre la TUI con el selector de sesiones.
     #[command(subcommand)]
     pub command: Option<Command>,
+    /// Idioma de la interfaz (por defecto, `language` de config.toml o el del sistema).
+    #[arg(long, global = true, value_name = "es|en", value_parser = ["es", "en"])]
+    pub lang: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -80,7 +83,8 @@ fn split_colon(s: &str) -> Option<Vec<String>> {
 }
 
 fn port(s: &str) -> Result<u16, String> {
-    s.parse().map_err(|_| format!("puerto no válido: `{s}`"))
+    s.parse()
+        .map_err(|_| friki_i18n::t!(crate::i18n::CATALOG, "msg.invalid_port", value = s))
 }
 
 /// `[bind:]puerto:host:puerto_host` (OpenSSH). Devuelve (bind, puerto, host, puerto_host).

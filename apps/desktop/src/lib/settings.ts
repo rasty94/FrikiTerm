@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   rightClick: "menu",
   confirmClose: true,
   restoreQuick: false,
+  language: "auto",
 };
 
 const pick = <T extends string>(v: unknown, all: readonly T[], d: T): T =>
@@ -39,6 +40,7 @@ export function normalizeSettings(raw: Partial<Record<keyof DesktopSettings, unk
     rightClick: pick(r.rightClick, ["paste", "menu"], d.rightClick),
     confirmClose: bool(r.confirmClose, d.confirmClose),
     restoreQuick: bool(r.restoreQuick, d.restoreQuick),
+    language: pick(r.language, ["auto", "es", "en"], d.language),
   };
 }
 

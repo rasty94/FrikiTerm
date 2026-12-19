@@ -1,0 +1,11 @@
+{
+  "about": "SSH terminal client",
+  "exec": { "about": "Run a remote command without the TUI and return its exit status." },
+  "keygen": {
+    "about": "Generate an Ed25519 key pair.",
+    "args": {
+      "file": "Path of the private key (default `~/.ssh/id_ed25519`).",
+      "comment": "Public key comment."
+    }
+  }
+}
