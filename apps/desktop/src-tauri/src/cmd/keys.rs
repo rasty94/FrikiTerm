@@ -293,6 +293,9 @@ pub mod android {
     #[derive(Serialize)]
     struct KeepAliveArgs {
         count: usize,
+        // Textos de la notificación en el idioma de la app (los recursos de Android siguen al sistema).
+        channel: String,
+        text: String,
     }
 
     /// Servicio en primer plano mientras haya terminales abiertas (`KeepAliveService.kt`): sin él,
@@ -305,8 +308,18 @@ pub mod android {
         // Cuenta y llamada bajo el mismo cerrojo: el último en llamar deja el estado real.
         let _g = KEEP_ALIVE.lock().unwrap_or_else(|e| e.into_inner());
         let count = count();
+        let text = if count == 1 {
+            t!("android.sessions_one")
+        } else {
+            t!("android.sessions_many", n = count)
+        };
+        let args = KeepAliveArgs {
+            count,
+            channel: t!("android.channel"),
+            text,
+        };
         if let Err(e) =
-            h.0.run_mobile_plugin::<serde_json::Value>("keepAlive", KeepAliveArgs { count })
+            h.0.run_mobile_plugin::<serde_json::Value>("keepAlive", args)
         {
             eprintln!("{}", t!("keys.foreground_service", count = count, e = e));
         }

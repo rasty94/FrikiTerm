@@ -24,6 +24,8 @@ class NameArgs {
 @InvokeArg
 class KeepAliveArgs {
   var count: Int = 0
+  var channel: String = ""
+  var text: String = ""
 }
 
 // Nombre real de un `content://` (el plugin dialog no lo devuelve). Basado en
@@ -35,7 +37,8 @@ class NamePlugin(private val activity: Activity) : Plugin(activity) {
   // Con sesiones abiertas, servicio en primer plano (con su notificación); sin ninguna, se para.
   @Command
   fun keepAlive(invoke: Invoke) {
-    val n = invoke.parseArgs(KeepAliveArgs::class.java).count
+    val args = invoke.parseArgs(KeepAliveArgs::class.java)
+    val n = args.count
     val intent = Intent(activity, KeepAliveService::class.java)
     try {
       if (n > 0) {
@@ -47,7 +50,12 @@ class NamePlugin(private val activity: Activity) : Plugin(activity) {
           askedNotifications = true
           ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         }
-        ContextCompat.startForegroundService(activity, intent.putExtra(KeepAliveService.EXTRA_COUNT, n))
+        ContextCompat.startForegroundService(
+          activity,
+          intent.putExtra(KeepAliveService.EXTRA_COUNT, n)
+            .putExtra(KeepAliveService.EXTRA_CHANNEL, args.channel)
+            .putExtra(KeepAliveService.EXTRA_TEXT, args.text)
+        )
       } else {
         activity.stopService(intent)
       }

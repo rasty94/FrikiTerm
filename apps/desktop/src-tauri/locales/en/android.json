@@ -1,0 +1,5 @@
+{
+  "channel": "Open sessions",
+  "sessions_one": "1 open session",
+  "sessions_many": "{n} open sessions"
+}

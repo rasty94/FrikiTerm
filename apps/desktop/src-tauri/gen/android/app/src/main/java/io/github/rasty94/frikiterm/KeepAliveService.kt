@@ -17,6 +17,8 @@ import androidx.core.app.ServiceCompat
 class KeepAliveService : Service() {
   companion object {
     const val EXTRA_COUNT = "count"
+    const val EXTRA_CHANNEL = "channel"
+    const val EXTRA_TEXT = "text"
     private const val CHANNEL = "sessions"
     private const val ID = 1
   }
@@ -27,7 +29,11 @@ class KeepAliveService : Service() {
     val n = intent?.getIntExtra(EXTRA_COUNT, 1) ?: 1
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       getSystemService(NotificationManager::class.java).createNotificationChannel(
-        NotificationChannel(CHANNEL, "Sesiones abiertas", NotificationManager.IMPORTANCE_LOW)
+        NotificationChannel(
+          CHANNEL,
+          intent?.getStringExtra(EXTRA_CHANNEL)?.ifEmpty { null } ?: "FrikiTerm",
+          NotificationManager.IMPORTANCE_LOW
+        )
       )
     }
     val open = PendingIntent.getActivity(
@@ -35,7 +41,8 @@ class KeepAliveService : Service() {
       Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
-    val text = if (n == 1) "1 sesión abierta" else "$n sesiones abiertas"
+    // El texto llega traducido desde Rust (idioma elegido en la app, no el del sistema).
+    val text = intent?.getStringExtra(EXTRA_TEXT)?.ifEmpty { null } ?: "$n"
     val notif = NotificationCompat.Builder(this, CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_session)
       .setContentTitle("FrikiTerm")
