@@ -1,6 +1,7 @@
 //! Temas de color del panel: sustituyen el color por defecto (primer plano y fondo) y los
 //! 16 colores ANSI. El tema `default` no toca nada y deja la paleta del terminal anfitrión.
 
+use crate::i18n::{CATALOG, t};
 use friki_term::Color as TColor;
 use ratatui::style::Color;
 
@@ -82,9 +83,7 @@ impl Theme {
             "light" => (LIGHT, None),
             _ => (
                 Self::default(),
-                Some(format!(
-                    "tema `{name}` desconocido (default, solarized-dark, light): se usa default"
-                )),
+                Some(t!(CATALOG, "status.unknown_theme", name = name)),
             ),
         }
     }

@@ -1,0 +1,17 @@
+{
+  "receiving": "recibiendo",
+  "sending": "enviando",
+  "cancel_tail": " (Esc cancela)",
+  "zmodem_receive_confirm": "Recibir ficheros por Zmodem en {dir}?",
+  "zmodem_remote_waiting": "El remoto espera ficheros (rz).",
+  "zmodem_run_rz": "Ejecute antes `rz` en el remoto.",
+  "kermit_run_r": "Ejecute antes `kermit -r` en el remoto.",
+  "kermit_receive_confirm": "Recibir ficheros por Kermit en {dir}? (ejecute `kermit -s`)",
+  "cancelled_partial": "transferencia {name} cancelada; fichero parcial: {file}",
+  "cancelled": "transferencia {name} cancelada",
+  "files_received": "Recibidos {count} fichero(s):",
+  "files_sent": "Enviados {count} fichero(s):",
+  "failed": "{name}: transferencia fallida",
+  "send_title": "{name}: enviar ficheros",
+  "send_paths_label": "Rutas (separadas por ;): "
+}

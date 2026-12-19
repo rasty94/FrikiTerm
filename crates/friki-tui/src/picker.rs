@@ -277,7 +277,7 @@ impl Picker {
             v.push(e.clone());
         }
         v.push(String::new());
-        v.push("Enter abre  Esc cancela  flechas eligen  izq/der pliegan".into());
+        v.push(t!(CATALOG, "picker.footer"));
         v
     }
 }

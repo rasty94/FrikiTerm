@@ -1,0 +1,14 @@
+{
+  "forward_error": "port forwarding {forward}: {error}",
+  "reconnect_failed": "reconnection failed after {max} attempts: {reason}",
+  "session_ended": "[session ended: code {code}]",
+  "session_lost": "[session lost: {error}]",
+  "config_error": "configuration: {error}",
+  "sessions_error": "saved sessions: {error}",
+  "reconnecting": "\r\n[reconnecting... attempt {n} of {max}]\r\n",
+  "connection_warnings": "Connection warnings",
+  "rename_title": "Rename tab",
+  "rename_label": "Name: ",
+  "help_title": "Help",
+  "picker_title": "Open session"
+}

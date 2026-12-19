@@ -6,6 +6,7 @@
 //! coincidencia (un `send` seguido de `wait_for_strings` no pierde la respuesta si llega
 //! antes de que empiece la espera). Una coincidencia consume hasta su final.
 
+use crate::i18n::{CATALOG, t};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -99,7 +100,7 @@ impl Shared {
 
     fn check(&self) -> Result<(), String> {
         if self.cancelled.load(Ordering::SeqCst) {
-            Err("script cancelado".into())
+            Err(t!(CATALOG, "script.cancelled"))
         } else {
             Ok(())
         }
@@ -184,7 +185,7 @@ impl PaneHost {
                     return Ok(Some((i, before)));
                 }
                 if g.writer.is_none() {
-                    return Err("el panel no está conectado".into());
+                    return Err(t!(CATALOG, "script.pane_not_connected"));
                 }
             }
             if tokio::time::timeout_at(deadline, notified).await.is_err() {
@@ -199,7 +200,7 @@ impl ScriptHost for PaneHost {
     async fn send(&self, text: &str) -> Result<(), String> {
         self.shared.check()?;
         let w = self.shared.lock().writer.clone();
-        let w = w.ok_or("el panel no está conectado")?;
+        let w = w.ok_or_else(|| t!(CATALOG, "script.pane_not_connected"))?;
         w.write(text.as_bytes()).await.map_err(|e| e.to_string())
     }
 
@@ -235,16 +236,17 @@ impl ScriptHost for PaneHost {
         self.shared.check()?;
         let (tx, rx) = oneshot::channel();
         if !(self.req)(HostReq::Connect(target.to_string(), tx)) {
-            return Err("la aplicación se está cerrando".into());
+            return Err(t!(CATALOG, "script.app_closing"));
         }
-        rx.await.map_err(|_| "conexión abandonada".to_string())?
+        rx.await
+            .map_err(|_| t!(CATALOG, "script.connection_abandoned"))?
     }
 
     async fn disconnect(&self) -> Result<(), String> {
         if (self.req)(HostReq::Disconnect) {
             Ok(())
         } else {
-            Err("la aplicación se está cerrando".into())
+            Err(t!(CATALOG, "script.app_closing"))
         }
     }
 

@@ -1,0 +1,17 @@
+{
+  "receiving": "receiving",
+  "sending": "sending",
+  "cancel_tail": " (Esc cancels)",
+  "zmodem_receive_confirm": "Receive files via Zmodem into {dir}?",
+  "zmodem_remote_waiting": "The remote is waiting for files (rz).",
+  "zmodem_run_rz": "Run `rz` on the remote first.",
+  "kermit_run_r": "Run `kermit -r` on the remote first.",
+  "kermit_receive_confirm": "Receive files via Kermit into {dir}? (run `kermit -s`)",
+  "cancelled_partial": "{name} transfer cancelled; partial file: {file}",
+  "cancelled": "{name} transfer cancelled",
+  "files_received": "Received {count} file(s):",
+  "files_sent": "Sent {count} file(s):",
+  "failed": "{name}: transfer failed",
+  "send_title": "{name}: send files",
+  "send_paths_label": "Paths (separated by ;): "
+}

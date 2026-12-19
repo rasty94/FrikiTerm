@@ -17,6 +17,7 @@
 //! Ctrl+v rectangular (repetir la tecla la cancela); `y`/Enter copia (sin selección
 //! copia la línea del cursor) y sale; Esc/`q` sale sin copiar.
 
+use crate::i18n::{CATALOG, t};
 use base64::Engine;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use friki_term::{Pos, Terminal};
@@ -59,9 +60,7 @@ pub fn copy_with(
     system: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<Clipboard, String> {
     if text.len() > MAX_COPY {
-        return Err(format!(
-            "selección demasiado grande (máx. {MAX_COPY} bytes)"
-        ));
+        return Err(t!(CATALOG, "status.copy_too_big", max = MAX_COPY));
     }
     Ok(match system(text) {
         Ok(()) => Clipboard::System,
@@ -345,9 +344,9 @@ impl CopyMode {
         }
         // Estado, a la derecha de la última fila.
         let mode = match self.selecting() {
-            Some(true) => "BLOQUE",
-            Some(false) => "VISUAL",
-            None => "COPIA",
+            Some(true) => t!(CATALOG, "status.copy_block"),
+            Some(false) => t!(CATALOG, "status.copy_visual"),
+            None => t!(CATALOG, "status.copy"),
         };
         let info = format!(" {mode} {}/{} ", self.cursor.0 + 1, self.last_row(term) + 1);
         let w = u16::try_from(info.width())
