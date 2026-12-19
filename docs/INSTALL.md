@@ -147,7 +147,7 @@ El APK de la release (`FrikiTerm_X.Y.Z_android-aarch64.apk`) es una **beta**: so
 2. Cópialo al dispositivo y ábrelo. Android pedirá permitir **instalar apps de origen desconocido** para la app desde la que lo abres (navegador o gestor de ficheros); es un ajuste por app y puedes retirarlo después.
 3. Las actualizaciones son manuales: instala el APK nuevo encima (mismo certificado de firma, se conservan los datos).
 
-Qué no hay en esta beta: SFTP, puerto serie ni importar `~/.ssh/config`. La terminal local abre el shell de Android (`/system/bin/sh`), con lo poco que permite a una app. Qué hay que saber:
+Qué no hay en esta beta: SFTP (llega en la versión siguiente a la v0.1.4, con los ficheros en `Android/data/<app>/files/Download/FrikiTerm` y sin poder elegir otra carpeta), puerto serie ni importar `~/.ssh/config`. La terminal local abre el shell de Android (`/system/bin/sh`), con lo poco que permite a una app. Qué hay que saber:
 
 - Mientras haya sesiones abiertas, FrikiTerm muestra una notificación fija («N sesiones abiertas»): es el servicio en primer plano que mantiene la red al cambiar de app, porque sin él Android corta las conexiones a los pocos segundos. La primera vez, Android pide permiso para notificaciones; si se deniega, las sesiones se mantienen igual, pero la notificación no se ve. Quitar la app de Recientes cierra todas las sesiones.
 - Las contraseñas, frases de clave y semillas OTP se guardan cifradas con Android Keystore.

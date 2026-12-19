@@ -30,25 +30,15 @@ Detalle de cada fase en `DONE.md`.
 
 ## 3. Terminal
 
-- [ ] Colores, fuentes, conjuntos de caracteres y UTF-8 correcto.
+- [ ] CP437 (no está en `encoding_rs`) y probar los juegos de caracteres contra un equipo real (Latin-1, Shift_JIS, consola serie).
 
 ## 7. Scripting
 
-- [ ] Lenguaje decidido (sección 1) y API pública mínima equivalente: `Application`, `Session`, `Screen`, `Tab`, `FileTransfer`, `Dialog`, `GlobalConfiguration`, `SessionConfiguration`.
-
-## 8. Sesiones y configuración
-
-- [ ] Gestor de sesiones: plantillas y herencia de opciones (las carpetas ya están: campo `folder` y árbol en la TUI y en Desktop).
+- [ ] `GlobalConfiguration` (no hay ajustes globales que exponer todavía) y `Tab.Caption` real en la TUI (hoy vacío).
 
 ## 9. TLS
 
-- [ ] Revocación por OCSP (la de CRL está hecha, 2026-12-16): rustls/webpki no valida la respuesta grapada y consultarla en línea exige un cliente HTTP y un parser OCSP. Falta también un campo en la interfaz de Desktop para `tls_revocation` (hoy solo en el TOML y la CLI).
-
-## 10. Pruebas
-
-
-## 11. Requisitos negativos: lo que el producto de referencia hace peor o no documenta
-
+- [ ] Revocación por OCSP (la de CRL está hecha, 2026-12-16): rustls/webpki no valida la respuesta grapada y consultarla en línea exige un cliente HTTP y un parser OCSP.
 
 ## 12. Dependencias candidatas (a validar con `cargo deny`)
 
@@ -85,7 +75,7 @@ Detalle de cada fase en `DONE.md`.
 
 Alcance: cliente SSH/SFTP con OTP sobre Tauri v2. Sin terminal local ni puerto serie en esta versión.
 
-- [ ] **SFTP en Android** (fuera de la beta 0.1.2, que es solo SSH): el panel local usa `home()`, que en Android no existe, y elegir carpeta devuelve `None`. Diseñar descargas/subidas con el directorio de la app y el selector o compartir del sistema.
+- [ ] **SFTP en Android**: probarlo en un dispositivo o emulador. Elegir cualquier carpeta (SAF, `content://`) y compartir del sistema, a futuro. El aviso de dónde se guardan los ficheros solo está en el `title` del botón, que en táctil no se ve.
 
 ## 17. RDP contra Windows (siguiente versión, añadido 2026-12-15)
 
@@ -93,7 +83,6 @@ Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Deskto
 
 - [ ] **Prototipo (MVP)**: hecho e integrado el 2026-12-15 (`crates/friki-rdp`, vista en Desktop) y probado contra `ironrdp-server` (NLA, rectángulos sin pérdida y RemoteFX, teclado, huella). Tamaño de la ventana (`displaycontrol`) y portapapeles de texto (`cliprdr`) hechos el 2026-12-15, probados contra `ironrdp-server` (sin arrancar la app: falta ver si la WebView pide permiso al leer el portapapeles). Cursor remoto hecho el mismo día (probado contra `ironrdp-server`; la posición que manda el servidor se ignora porque la WebView no mueve el puntero). Conexión rápida (`rdp://`) hecha el mismo día. **Falta**: probarlo contra Windows. Plan original: en una rama, tras la feature `rdp`: NLA (NTLM), huella del certificado TLS guardada la primera vez y aviso si cambia (como `known_hosts`), escritorio en un `<canvas>` con rectángulos parciales enviados desde Rust, teclado y ratón, tamaño ajustado a la ventana y portapapeles de texto. Seguro por defecto: NLA obligatoria, sin la seguridad RDP antigua (RC4).
 - [ ] **Rendimiento configurable** (hecho el 2026-12-15: `rdp_quality` y gobernador con histéresis, 3 muestras para bajar y 10 para subir; calibrado el 2026-12-15 con siete redes simuladas, sin cambiar umbrales: `docs/RDP-CALIDAD.md`. **Falta**: una medida de latencia mejor, porque la actual («pulsación → siguiente cambio de pantalla») se queda corta en redes lentas y el modo automático tarda 24–39 s en bajar la calidad; probar un `RefreshRectangle` de 1×1 iniciado por el cliente contra Windows. Y calibrar con redes reales usando `FRIKI_RDP_STATS`) por host: perfiles (bajo, medio, alto) y un modo **automático** que ajusta la calidad según la conexión medida (RTT, ancho de banda, tiempo de decodificado y pintado). Lo que se negocia al conectar (profundidad de color, códecs) solo cambia al reconectar; el resto (fotogramas por segundo, agrupado de rectángulos), en caliente.
-- [ ] Llegar por un bastión: RDP a través de ProxyJump o `-L` sin exponer el 3389.
 - [ ] Prueba a mano contra Windows 11 y Windows Server en una máquina virtual.
 - [ ] Después del MVP: audio, unidades compartidas, Kerberos, RD Gateway, importar `.rdp` y Android (ratón táctil y teclado).
 
