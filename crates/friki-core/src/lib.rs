@@ -1,8 +1,9 @@
 //! Tipos compartidos: sesiones, `known_hosts`, secretos y rutas.
-//! No depende de ningún otro crate del workspace.
+//! Solo depende de `friki-i18n` (idioma de los mensajes) entre los crates del workspace.
 
 pub mod config;
 mod fsutil;
+mod i18n;
 pub mod import;
 pub mod known_hosts;
 pub mod otp;
@@ -15,7 +16,7 @@ pub mod transport;
 pub enum Error {
     #[error("E/S: {0}")]
     Io(#[from] std::io::Error),
-    #[error("formato inválido en {path}: {msg}")]
+    #[error("{}", crate::i18n::parse_error(path, msg))]
     Parse { path: String, msg: String },
     #[error("llavero del sistema: {0}")]
     Secret(String),

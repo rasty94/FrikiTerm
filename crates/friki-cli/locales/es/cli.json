@@ -1,0 +1,11 @@
+{
+  "about": "Cliente SSH de terminal",
+  "exec": { "about": "Ejecuta un comando remoto sin TUI y devuelve su estado." },
+  "keygen": {
+    "about": "Genera un par de claves Ed25519.",
+    "args": {
+      "file": "Ruta de la clave privada (por defecto `~/.ssh/id_ed25519`).",
+      "comment": "Comentario de la clave pública."
+    }
+  }
+}

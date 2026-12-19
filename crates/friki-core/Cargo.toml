@@ -7,6 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+friki-i18n = { path = "../friki-i18n" }
 async-trait = "0.1"
 base64 = "0.23.1"
 data-encoding = "2.11.1"

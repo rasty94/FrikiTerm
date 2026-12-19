@@ -1,0 +1,12 @@
+[package]
+name = "friki-i18n"
+description = "Idioma de la interfaz (es/en): detección, locale global y catálogos de cadenas por crate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde_json = "1"
+sys-locale = "0.3"

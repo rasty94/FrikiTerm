@@ -1,0 +1,59 @@
+{
+  "title": "Settings",
+  "subtitle": "Saved instantly and applied to all sessions. FrikiTerm v{version}",
+  "appearance": {
+    "title": "Appearance",
+    "theme": "Theme",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark",
+    "language": "Language",
+    "auto": "Automatic",
+    "es": "Español",
+    "en": "English"
+  },
+  "terminal": {
+    "title": "Terminal",
+    "font": "Font",
+    "fontPlaceholder": "Default (e.g. Fira Code)",
+    "fontSize": "Font size",
+    "unitPx": "{min}–{max} px",
+    "cursor": "Cursor",
+    "block": "Block",
+    "underline": "Underline",
+    "bar": "Bar",
+    "blink": "Blinking cursor",
+    "scrollback": "Scrollback",
+    "unitLines": "lines",
+    "copyOnSelect": "Copy on select",
+    "rightClick": "Right click",
+    "menu": "Context menu",
+    "paste": "Paste"
+  },
+  "sessions": {
+    "title": "Sessions",
+    "confirmClose": "Confirm before closing a tab with an active session",
+    "restoreQuick": "Include quick connections when restoring sessions (user@host:port only, no passwords)"
+  },
+  "shortcutsSection": {
+    "title": "Keyboard shortcuts",
+    "macHint": "On macOS, Cmd is used.",
+    "otherHint": "Ctrl+Shift is used so as not to clash with shell shortcuts.",
+    "copyHint": "Copy with {copy} only when there is a selection (otherwise ^C is sent); paste with {paste}."
+  },
+  "shortcuts": {
+    "newTab": "New tab (quick connection)",
+    "closeTab": "Close tab",
+    "nextTab": "Next tab",
+    "prevTab": "Previous tab",
+    "splitRight": "Split right",
+    "splitDown": "Split down",
+    "nextPane": "Next pane",
+    "broadcast": "Send to all panes (broadcast)",
+    "find": "Search in the terminal",
+    "zoomIn": "Increase font size",
+    "zoomOut": "Decrease font size",
+    "zoomReset": "Default font size"
+  },
+  "saveError": "Could not save the settings: {error}"
+}

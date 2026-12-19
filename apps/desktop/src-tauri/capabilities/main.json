@@ -48,6 +48,7 @@
     "allow-otp-code",
     "allow-settings-get",
     "allow-settings-save",
+    "allow-set-language",
     "allow-open-url",
     "allow-serial-ports",
     "allow-pick-identity-file",

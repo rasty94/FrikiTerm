@@ -1853,6 +1853,7 @@ dependencies = [
  "directories",
  "encoding_rs",
  "fd-lock",
+ "friki-i18n",
  "hmac 0.13.0",
  "keyring",
  "keyring-core",
@@ -1873,6 +1874,7 @@ dependencies = [
  "async-trait",
  "directories",
  "friki-core",
+ "friki-i18n",
  "friki-rdp",
  "friki-serial",
  "friki-session",
@@ -1892,6 +1894,14 @@ dependencies = [
  "tokio",
  "toml 1.2.3+spec-1.1.0",
  "zeroize",
+]
+
+[[package]]
+name = "friki-i18n"
+version = "0.1.5"
+dependencies = [
+ "serde_json",
+ "sys-locale",
 ]
 
 [[package]]
@@ -6672,6 +6682,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

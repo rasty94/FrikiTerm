@@ -9,6 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use anyhow::{anyhow, bail};
+#[cfg(test)]
 use clap::Parser;
 use friki_cli::cli::{
     Cli, Command, ExecArgs, KeygenArgs, KnownHostsAction, SessionsAction, SshArgs,
@@ -35,7 +36,8 @@ fn main() {
 }
 
 async fn amain() {
-    let cli = match Cli::try_parse() {
+    friki_cli::i18n::init_lang(&std::env::args().collect::<Vec<_>>());
+    let cli = match friki_cli::i18n::try_parse() {
         Ok(cli) => cli,
         Err(e) => {
             let code = if e.use_stderr() { EXIT_USAGE } else { 0 };

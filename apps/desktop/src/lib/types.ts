@@ -339,6 +339,8 @@ export interface DesktopSettings {
   confirmClose: boolean;
   /** Restaurar también las conexiones rápidas (usuario@host:puerto; nunca guardan contraseñas). */
   restoreQuick: boolean;
+  /** Idioma de la interfaz: "auto" = el del sistema. */
+  language: "auto" | "es" | "en";
 }
 
 /** Metadatos de un host (no secretos); los escribe el backend. `hosts_meta()` -> Record<nombre, HostMeta>. */
