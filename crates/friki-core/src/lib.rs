@@ -3,6 +3,7 @@
 
 pub mod config;
 mod fsutil;
+pub mod import;
 pub mod known_hosts;
 pub mod otp;
 pub mod paths;
