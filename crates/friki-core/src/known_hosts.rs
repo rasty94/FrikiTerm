@@ -12,6 +12,8 @@ use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
 use crate::Result;
+use crate::i18n::CATALOG;
+use friki_i18n::t;
 
 /// Clave pública de host en formato OpenSSH (`algoritmo base64`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -226,7 +228,11 @@ impl KnownHosts {
         if !valid_host(host) {
             return Err(crate::Error::Parse {
                 path: self.path.display().to_string(),
-                msg: format!("nombre de host no válido para known_hosts: {host:?}"),
+                msg: t!(
+                    CATALOG,
+                    "net.known_hosts.bad_host",
+                    host = format!("{host:?}")
+                ),
             });
         }
         let token = host_token(host, port);
@@ -295,10 +301,9 @@ pub fn import_file(dst: &Path, src: &Path) -> Result<ImportReport> {
                 continue;
             }
             if l.starts_with("@cert-authority") {
-                report.warnings.push(format!(
-                    "línea {}: @cert-authority no se importa (no soportado)",
-                    n + 1
-                ));
+                report
+                    .warnings
+                    .push(t!(CATALOG, "net.known_hosts.cert_authority", line = n + 1));
             } else if let Some(c) = canonical(l) {
                 if known.insert(c.clone()) {
                     nuevo.push_str(&c);
@@ -310,7 +315,7 @@ pub fn import_file(dst: &Path, src: &Path) -> Result<ImportReport> {
             } else {
                 report
                     .warnings
-                    .push(format!("línea {}: ilegible, omitida", n + 1));
+                    .push(t!(CATALOG, "net.known_hosts.unreadable", line = n + 1));
             }
         }
         if report.added > 0 {

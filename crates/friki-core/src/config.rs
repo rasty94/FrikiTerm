@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::CATALOG;
 use crate::{Error, Result};
+use friki_i18n::t;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -459,13 +461,11 @@ pub fn parse_key_bytes(s: &str) -> std::result::Result<Vec<u8>, String> {
                 // Dos dígitos hexadecimales => máximo 0xFF, cabe en u8.
                 (Some(hi), Some(lo)) => out.push((hi * 16 + lo) as u8),
                 _ => {
-                    return Err(format!(
-                        "escape \\x incompleto en `{s}`: se esperan dos dígitos hexadecimales"
-                    ));
+                    return Err(t!(CATALOG, "config.escape_hex", s = s));
                 }
             },
-            Some(other) => return Err(format!("escape desconocido `\\{other}` en `{s}`")),
-            None => return Err(format!("barra invertida final sin escape en `{s}`")),
+            Some(other) => return Err(t!(CATALOG, "config.escape_unknown", other = other, s = s)),
+            None => return Err(t!(CATALOG, "config.escape_trailing", s = s)),
         }
     }
     Ok(out)
@@ -497,11 +497,14 @@ fn parse_versioned<T: serde::de::DeserializeOwned>(text: &str, path: &Path) -> R
     let from = match doc.get("version") {
         None => 1,
         Some(toml::Value::Integer(n)) if *n >= 1 => u32::try_from(*n).unwrap_or(u32::MAX),
-        Some(v) => return Err(perr(format!("`version` debe ser un entero >= 1, no `{v}`"))),
+        Some(v) => return Err(perr(t!(CATALOG, "config.version_invalid", v = v))),
     };
     if from > SCHEMA_VERSION {
-        return Err(perr(format!(
-            "el fichero usa el esquema v{from} y esta versión solo entiende hasta v{SCHEMA_VERSION}: actualiza FrikiTerm"
+        return Err(perr(t!(
+            CATALOG,
+            "config.schema_too_new",
+            from = from,
+            max = SCHEMA_VERSION
         )));
     }
     migrate(doc, from)
@@ -579,7 +582,7 @@ pub fn load_app_config(path: &Path) -> Result<AppConfig> {
         .keys()
         .find(|a| !defaults.bindings.contains_key(*a))
     {
-        return Err(perr(format!("acción desconocida `{a}` en [bindings]")));
+        return Err(perr(t!(CATALOG, "config.action_unknown", a = a)));
     }
     for (action, key) in defaults.bindings {
         cfg.bindings.entry(action).or_insert(key);
@@ -588,8 +591,12 @@ pub fn load_app_config(path: &Path) -> Result<AppConfig> {
     let mut by_key: std::collections::BTreeMap<&str, &str> = Default::default();
     for (action, key) in &cfg.bindings {
         if let Some(other) = by_key.insert(key.as_str(), action.as_str()) {
-            return Err(perr(format!(
-                "las acciones `{other}` y `{action}` usan la misma tecla `{key}`"
+            return Err(perr(t!(
+                CATALOG,
+                "config.binding_conflict",
+                other = other,
+                action = action,
+                key = key
             )));
         }
     }
@@ -647,42 +654,40 @@ pub enum ProxyKind {
 /// obligatorio. Se rechazan credenciales (`user:pass@`), ruta, consulta y otros esquemas:
 /// no se soportan y es mejor fallar que conectar sin el proxy o filtrar una contraseña al TOML.
 pub fn parse_proxy(s: &str) -> std::result::Result<(ProxyKind, String, u16), String> {
-    let bad = |why: &str| {
-        format!(
-            "proxy `{s}` no válido: {why} (se espera http://host:puerto o socks5://host:puerto)"
-        )
-    };
+    let bad = |why: String| t!(CATALOG, "config.proxy_invalid", s = s, why = why);
     let (kind, rest) = if let Some(r) = s.strip_prefix("http://") {
         (ProxyKind::Http, r)
     } else if let Some(r) = s.strip_prefix("socks5://") {
         (ProxyKind::Socks5, r)
     } else {
-        return Err(bad("esquema no soportado"));
+        return Err(bad(t!(CATALOG, "config.proxy_why.scheme")));
     };
     if rest.contains(['@', '/', '?', '#']) {
-        return Err(bad("sin credenciales, ruta ni parámetros"));
+        return Err(bad(t!(CATALOG, "config.proxy_why.no_extras")));
     }
     let (host, port) = if let Some(r) = rest.strip_prefix('[') {
-        let (h, tail) = r.split_once(']').ok_or_else(|| bad("IPv6 sin cerrar"))?;
+        let (h, tail) = r
+            .split_once(']')
+            .ok_or_else(|| bad(t!(CATALOG, "config.proxy_why.ipv6_unclosed")))?;
         (
             h,
             tail.strip_prefix(':')
-                .ok_or_else(|| bad("falta el puerto"))?,
+                .ok_or_else(|| bad(t!(CATALOG, "config.proxy_why.port_missing")))?,
         )
     } else {
         rest.rsplit_once(':')
-            .ok_or_else(|| bad("falta el puerto"))?
+            .ok_or_else(|| bad(t!(CATALOG, "config.proxy_why.port_missing")))?
     };
     let port: u16 = port
         .parse()
         .ok()
         .filter(|p| *p != 0)
-        .ok_or_else(|| bad("puerto"))?;
+        .ok_or_else(|| bad(t!(CATALOG, "config.proxy_why.port")))?;
     if host.is_empty()
         || host.contains(char::is_whitespace)
         || (!rest.starts_with('[') && host.contains(':'))
     {
-        return Err(bad("host"));
+        return Err(bad(t!(CATALOG, "config.proxy_why.host")));
     }
     Ok((kind, host.to_string(), port))
 }
@@ -691,9 +696,7 @@ fn check_encoding(label: &str) -> std::result::Result<(), String> {
     if charset_valido(label) {
         return Ok(());
     }
-    Err(format!(
-        "juego de caracteres `{label}` no soportado (etiquetas WHATWG como utf-8, iso-8859-1, shift_jis, koi8-r, o cp437)"
-    ))
+    Err(t!(CATALOG, "config.charset_unsupported", label = label))
 }
 
 /// Profundidad máxima de la cadena `template` (sesión, plantilla, plantilla de la plantilla…).
@@ -757,7 +760,7 @@ fn tabla_efectiva(crudos: &[Crudo], nombre: &str, cadena: &mut Vec<String>) -> R
     let Some((_, path, propia)) = crudos.iter().find(|c| c.0 == nombre) else {
         return Err(Error::Parse {
             path: nombre.to_string(),
-            msg: "sesión no encontrada".into(),
+            msg: t!(CATALOG, "config.session_not_found"),
         });
     };
     let perr = |msg: String| Error::Parse {
@@ -768,18 +771,22 @@ fn tabla_efectiva(crudos: &[Crudo], nombre: &str, cadena: &mut Vec<String>) -> R
     let mut tabla = toml::Table::new();
     if let Some(t) = propia.get("template").and_then(toml::Value::as_str) {
         if cadena.iter().any(|c| c.as_str() == t) {
-            return Err(perr(format!(
-                "herencia circular de plantillas: {} -> {t}",
-                cadena.join(" -> ")
+            return Err(perr(t!(
+                CATALOG,
+                "config.template_cycle",
+                chain = cadena.join(" -> "),
+                t = t
             )));
         }
         if cadena.len() >= MAX_TEMPLATE_DEPTH {
-            return Err(perr(format!(
-                "cadena de plantillas más profunda que {MAX_TEMPLATE_DEPTH}"
+            return Err(perr(t!(
+                CATALOG,
+                "config.template_depth",
+                max = MAX_TEMPLATE_DEPTH
             )));
         }
         if !crudos.iter().any(|c| c.0 == t) {
-            return Err(perr(format!("la plantilla `{t}` no existe")));
+            return Err(perr(t!(CATALOG, "config.template_missing", t = t)));
         }
         tabla = tabla_efectiva(crudos, t, cadena)?;
         tabla.retain(|k, _| !NO_HEREDADAS.contains(&k));
@@ -830,7 +837,7 @@ fn session_path(dir: &Path, name: &str) -> Result<PathBuf> {
     if bad {
         return Err(Error::Parse {
             path: name.to_string(),
-            msg: "nombre de sesión no válido como nombre de fichero".into(),
+            msg: t!(CATALOG, "config.session_name_invalid"),
         });
     }
     Ok(dir.join(format!("{name}.toml")))
@@ -848,7 +855,7 @@ pub fn delete_session(dir: &Path, name: &str) -> Result<()> {
     if !usan.is_empty() {
         return Err(Error::Parse {
             path: path.display().to_string(),
-            msg: format!("es la plantilla de: {}", usan.join(", ")),
+            msg: t!(CATALOG, "config.template_in_use", users = usan.join(", ")),
         });
     }
     match std::fs::remove_file(path) {
@@ -864,8 +871,13 @@ pub fn save_session(dir: &Path, session: &SessionConfig) -> Result<PathBuf> {
         path: path.display().to_string(),
         msg,
     };
-    let folder = normalize_folder(&session.folder)
-        .ok_or_else(|| perr(format!("carpeta no válida: `{}`", session.folder)))?;
+    let folder = normalize_folder(&session.folder).ok_or_else(|| {
+        perr(t!(
+            CATALOG,
+            "config.folder_invalid",
+            folder = session.folder
+        ))
+    })?;
     if let Some(px) = session.proxy.as_deref().filter(|p| !p.trim().is_empty()) {
         parse_proxy(px).map_err(perr)?;
     }
@@ -1049,14 +1061,20 @@ fn import_with_env(
     let mut by_alias: std::collections::HashMap<String, usize> = Default::default();
     // Índices en `out` del bloque abierto.
     let mut current: Vec<usize> = Vec::new();
-    let mut label = String::from("(global)");
+    let mut label = t!(CATALOG, "config.import.global");
     let mut seen: Vec<std::collections::HashSet<&'static str>> = Vec::new();
     for line in text.lines() {
         let Some((key, val)) = split_directive(line) else {
             continue;
         };
         if IGNORED_DIRECTIVES.contains(&key.as_str()) {
-            warnings.push(format!("{label}: directiva {key} ignorada ({val})"));
+            warnings.push(t!(
+                CATALOG,
+                "config.import.directive_ignored",
+                label = label,
+                key = key,
+                val = val
+            ));
         }
         match key.as_str() {
             "host" => {
@@ -1064,7 +1082,7 @@ fn import_with_env(
                 label = val.clone();
                 for h in val.split_whitespace() {
                     if h.contains(['*', '?', '!']) {
-                        warnings.push(format!("Host {h}: patrón con comodines omitido"));
+                        warnings.push(t!(CATALOG, "config.import.wildcard_skipped", h = h));
                         continue;
                     }
                     let i = *by_alias.entry(h.to_string()).or_insert_with(|| {
@@ -1092,7 +1110,13 @@ fn import_with_env(
                     let alias = s.name.clone();
                     let mut expand = |v: &str, user: Option<&str>| {
                         expand_tokens(v, &alias, home, local_user, user).map_err(|t| {
-                            warnings.push(format!("{alias}: {key} omitida, token {t} no soportado"))
+                            warnings.push(t!(
+                                CATALOG,
+                                "config.import.token_unsupported",
+                                alias = alias,
+                                key = key,
+                                t = t
+                            ))
                         })
                     };
                     match key.as_str() {
@@ -1178,7 +1202,7 @@ pub fn export_ssh_config(sessions: &[SessionConfig]) -> (String, Vec<String>) {
     let mut warns = Vec::new();
     for s in sessions {
         if s.protocol != Protocol::Ssh {
-            warns.push(format!("{}: protocolo no SSH, omitida", s.name));
+            warns.push(t!(CATALOG, "config.export.not_ssh", name = s.name));
             continue;
         }
         if s.name.is_empty()
@@ -1186,27 +1210,28 @@ pub fn export_ssh_config(sessions: &[SessionConfig]) -> (String, Vec<String>) {
             || s.name.contains(char::is_whitespace)
             || s.name.chars().any(char::is_control)
         {
-            warns.push(format!(
-                "{:?}: nombre no válido como alias de Host, omitida",
-                s.name
+            warns.push(t!(
+                CATALOG,
+                "config.export.bad_alias",
+                name = format!("{:?}", s.name)
             ));
             continue;
         }
         // ssh_config no tiene clave para un proxy HTTP/SOCKS (solo ProxyCommand, que depende
         // de la herramienta instalada): exportarla sin él conectaría directo sin avisar.
         if s.proxy.is_some() {
-            warns.push(format!(
-                "{}: usa un proxy de salida, que ssh_config no puede expresar sin ProxyCommand; omitida",
-                s.name
-            ));
+            warns.push(t!(CATALOG, "config.export.proxy", name = s.name));
             continue;
         }
         let mut lines: Vec<(&str, String)> = Vec::new();
         let mut put = |key: &'static str, val: Option<String>, raw: &str| match val {
             Some(v) => lines.push((key, v)),
-            None => warns.push(format!(
-                "{}: {key} omitida, el valor `{raw}` no es exportable",
-                s.name
+            None => warns.push(t!(
+                CATALOG,
+                "config.export.not_exportable",
+                name = s.name,
+                key = key,
+                raw = raw
             )),
         };
         put("HostName", ssh_value(&s.host, true), &s.host);

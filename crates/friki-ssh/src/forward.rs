@@ -1,5 +1,7 @@
 //! Redirecciones de puertos: local (`-L`), remota (`-R`) y dinámica SOCKS5 (`-D`).
 
+use crate::i18n::CATALOG;
+use friki_i18n::t;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, PoisonError};
@@ -50,8 +52,12 @@ fn local_bind(bind: &str) -> (String, bool) {
 }
 
 fn exposed_warning(kind: &str, bind: &str, port: u16) -> String {
-    format!(
-        "redirección {kind} escuchando en {bind}:{port}: queda accesible desde la red, no solo desde esta máquina"
+    t!(
+        CATALOG,
+        "forward.exposed",
+        kind = t!(CATALOG, &format!("forward.kind.{kind}")),
+        bind = bind,
+        port = port
     )
 }
 
@@ -76,7 +82,7 @@ pub(crate) async fn start(
             Ok((listen, Active::Task(task), warn))
         }
         Forward::Dynamic { bind, port } => {
-            let (listener, listen, warn) = listen("dinámica", bind, *port).await?;
+            let (listener, listen, warn) = listen("dynamic", bind, *port).await?;
             let h = handle.clone();
             let task = tokio::spawn(accept_loop(info.clone(), listener, move |mut s, peer| {
                 let h = h.clone();
@@ -120,9 +126,7 @@ pub(crate) async fn start(
                 }
                 Err(e) => {
                     lock().remove(&(addr.clone(), u32::from(*port)));
-                    return Err(Error::Other(format!(
-                        "el servidor rechazó la redirección remota: {e}"
-                    )));
+                    return Err(Error::Other(t!(CATALOG, "forward.remote_rejected", e = e)));
                 }
             };
             if *port == 0 {
@@ -130,7 +134,7 @@ pub(crate) async fn start(
             }
             let ip = addr.parse().unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
             let listen = SocketAddr::new(ip, u16::try_from(real).unwrap_or(0));
-            let warn = exposed.then(|| exposed_warning("remota", bind, listen.port()));
+            let warn = exposed.then(|| exposed_warning("remote", bind, listen.port()));
             Ok((listen, Active::Remote { addr, port: real }, warn))
         }
     }
@@ -144,10 +148,18 @@ async fn listen(
     let (addr, exposed) = local_bind(bind);
     let l = TcpListener::bind((addr.as_str(), port))
         .await
-        .map_err(|e| Error::Other(format!("escuchar en {addr}:{port}: {e}")))?;
+        .map_err(|e| {
+            Error::Other(t!(
+                CATALOG,
+                "forward.listen_failed",
+                addr = addr,
+                port = port,
+                e = e
+            ))
+        })?;
     let listen = l
         .local_addr()
-        .map_err(|e| Error::Other(format!("dirección de escucha: {e}")))?;
+        .map_err(|e| Error::Other(t!(CATALOG, "forward.listen_addr", e = e)))?;
     let warn = exposed.then(|| exposed_warning(kind, &addr, listen.port()));
     Ok((l, listen, warn))
 }
@@ -172,7 +184,7 @@ where
                 });
             }
             Err(e) => {
-                info.runtime_warning(format!("redirección: error en accept: {e}"));
+                info.runtime_warning(t!(CATALOG, "forward.accept_error", e = e));
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         }
@@ -229,24 +241,24 @@ pub(crate) async fn socks5<S: AsyncRead + AsyncWrite + Unpin>(
     let mut head = [0u8; 2];
     s.read_exact(&mut head).await?;
     if head[0] != 5 {
-        return Err(proto("no es SOCKS5"));
+        return Err(proto(&t!(CATALOG, "forward.socks_version")));
     }
     let mut methods = vec![0u8; usize::from(head[1])];
     s.read_exact(&mut methods).await?;
     if !methods.contains(&0) {
         s.write_all(&[5, 0xFF]).await?;
-        return Err(proto("el cliente exige autenticación"));
+        return Err(proto(&t!(CATALOG, "forward.socks_auth")));
     }
     s.write_all(&[5, 0]).await?;
 
     let mut req = [0u8; 4];
     s.read_exact(&mut req).await?;
     if req[0] != 5 {
-        return Err(proto("petición SOCKS5 inválida"));
+        return Err(proto(&t!(CATALOG, "forward.socks_request")));
     }
     if req[1] != 1 {
         s.write_all(&socks_reply(7)).await?; // orden no soportada
-        return Err(proto("solo CONNECT"));
+        return Err(proto(&t!(CATALOG, "forward.socks_connect_only")));
     }
     let host = match req[3] {
         1 => {
@@ -268,13 +280,13 @@ pub(crate) async fn socks5<S: AsyncRead + AsyncWrite + Unpin>(
                 Ok(n) if !n.is_empty() => n,
                 _ => {
                     s.write_all(&socks_reply(8)).await?;
-                    return Err(proto("dominio inválido"));
+                    return Err(proto(&t!(CATALOG, "forward.socks_domain")));
                 }
             }
         }
         _ => {
             s.write_all(&socks_reply(8)).await?; // tipo de dirección no soportado
-            return Err(proto("tipo de dirección no soportado"));
+            return Err(proto(&t!(CATALOG, "forward.socks_atyp")));
         }
     };
     let mut p = [0u8; 2];

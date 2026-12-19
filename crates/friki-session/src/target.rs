@@ -3,6 +3,9 @@
 
 use std::net::SocketAddr;
 
+use crate::i18n::CATALOG;
+use friki_i18n::t;
+
 use friki_core::config::{Forward, Protocol, SessionConfig, TerminalProfile};
 use friki_telnet::TelnetOptions;
 use friki_term::Terminal as Emulator;
@@ -15,7 +18,8 @@ pub fn tag(p: Protocol) -> &'static str {
         Protocol::TelnetTls => "telnets",
         Protocol::Raw => "raw",
         Protocol::Tn3270 => "tn3270",
-        Protocol::Serial => "serie",
+        // `lookup` devuelve `&'static str` porque el catálogo es `static`.
+        Protocol::Serial => CATALOG.lookup("target.tag.serial").unwrap_or("serie"),
         Protocol::LocalShell => "local",
         Protocol::Rdp => "rdp",
     }
@@ -29,11 +33,16 @@ pub fn label(s: &SessionConfig) -> String {
         Protocol::Telnet | Protocol::TelnetTls | Protocol::Raw | Protocol::Tn3270 => {
             format!("{} {}:{}", tag(s.protocol), s.host, s.port)
         }
-        Protocol::Serial => format!("serie {}@{}", s.serial.device, s.serial.baud),
-        Protocol::LocalShell => s
-            .local_command
-            .as_deref()
-            .map_or_else(|| "shell local".into(), |c| format!("local: {c}")),
+        Protocol::Serial => t!(
+            CATALOG,
+            "target.label.serial",
+            device = s.serial.device,
+            baud = s.serial.baud
+        ),
+        Protocol::LocalShell => s.local_command.as_deref().map_or_else(
+            || t!(CATALOG, "target.label.local_shell"),
+            |c| t!(CATALOG, "target.label.local_command", cmd = c),
+        ),
     }
 }
 

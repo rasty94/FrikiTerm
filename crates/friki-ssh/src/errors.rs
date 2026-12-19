@@ -1,16 +1,19 @@
 use russh::Error as R;
 
+use crate::i18n::CATALOG;
+use friki_i18n::t;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Resolución, conexión, timeout o corte de red.
-    #[error("red: {0}")]
+    #[error("{}", crate::i18n::tr_prefix("errors.network", .0))]
     Network(String),
-    #[error("autenticación: {0}")]
+    #[error("{}", crate::i18n::tr_prefix("errors.auth", .0))]
     Auth(String),
-    #[error("clave de host rechazada: {0}")]
+    #[error("{}", crate::i18n::tr_prefix("errors.host_key", .0))]
     HostKey(String),
     /// Sin algoritmos comunes con el servidor.
-    #[error("negociación de algoritmos: {0}")]
+    #[error("{}", crate::i18n::tr_prefix("errors.negotiation", .0))]
     Negotiation(String),
     #[error("{0}")]
     Other(String),
@@ -20,7 +23,7 @@ pub enum Error {
 /// (russh lo reporta como un error genérico de clave desconocida).
 pub(crate) fn classify(e: R, host_rejected: bool) -> Error {
     if host_rejected {
-        return Error::HostKey("el verificador rechazó la clave del servidor".into());
+        return Error::HostKey(t!(CATALOG, "errors.verifier_rejected"));
     }
     let msg = e.to_string();
     match e {

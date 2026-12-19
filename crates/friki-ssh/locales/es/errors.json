@@ -1,0 +1,9 @@
+{
+  "network": "red: {value}",
+  "auth": "autenticación: {value}",
+  "host_key": "clave de host rechazada: {value}",
+  "negotiation": "negociación de algoritmos: {value}",
+  "verifier_rejected": "el verificador rechazó la clave del servidor",
+  "queue_full": "cola de escritura llena",
+  "channel_closed": "canal cerrado"
+}

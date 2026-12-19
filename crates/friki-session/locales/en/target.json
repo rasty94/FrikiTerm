@@ -1,0 +1,10 @@
+{
+  "tag": {
+    "serial": "serial"
+  },
+  "label": {
+    "serial": "serial {device}@{baud}",
+    "local_shell": "local shell",
+    "local_command": "local: {cmd}"
+  }
+}

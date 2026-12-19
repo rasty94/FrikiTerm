@@ -5,7 +5,9 @@ use std::sync::{Mutex, PoisonError};
 
 use friki_core::known_hosts::{HostKey, HostKeyStatus, KnownHosts};
 
+use crate::i18n::CATALOG;
 use crate::{HostKeyDecision, HostKeyVerifier};
+use friki_i18n::t;
 
 /// Verificador por defecto (y único) basado en `friki_core::known_hosts`.
 ///
@@ -102,17 +104,24 @@ where
         let decision = decide(status, |s| (self.ask)(host, port, key, s)).await;
         if changed && decision == HostKeyDecision::AcceptOnce {
             // Clave cambiada aceptada a mano (sin guardar): debe quedar en el aviso de la conexión.
-            self.warn(format!(
-                "clave de host de {host}:{port} CAMBIADA: aceptada solo esta vez, no guardada"
+            self.warn(t!(
+                CATALOG,
+                "verifier.changed_once",
+                host = host,
+                port = port
             ));
         }
         if decision == HostKeyDecision::AcceptAndSave
             && let Err(e) = known.add(host, port, key)
         {
             // El usuario aceptó pero no se pudo guardar: se acepta solo esta vez, con aviso.
-            self.warn(format!(
-                "no se pudo guardar la clave de host de {host}:{port} en {}: {e}",
-                self.path.display()
+            self.warn(t!(
+                CATALOG,
+                "verifier.save_failed",
+                host = host,
+                port = port,
+                path = self.path.display(),
+                e = e
             ));
             return HostKeyDecision::AcceptOnce;
         }

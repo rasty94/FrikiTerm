@@ -7,7 +7,9 @@ use friki_core::config::{ProxyKind, parse_proxy};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use crate::i18n::CATALOG;
 use crate::{Error, Result};
+use friki_i18n::t;
 
 /// Tope de la respuesta HTTP del proxy (línea de estado y cabeceras).
 const MAX_HEADERS: usize = 8 * 1024;
@@ -33,9 +35,12 @@ pub(crate) async fn connect(
     };
     match tokio::time::timeout(limit, work).await {
         Ok(r) => r.map_err(fail),
-        Err(_) => Err(fail(format!(
-            "tiempo agotado ({}s) abriendo {host}:{port}",
-            limit.as_secs()
+        Err(_) => Err(fail(t!(
+            CATALOG,
+            "proxy.timeout",
+            secs = limit.as_secs(),
+            host = host,
+            port = port
         ))),
     }
 }
@@ -55,7 +60,7 @@ where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     if host.is_empty() || host.contains(|c: char| c.is_whitespace() || c.is_control()) {
-        return Err(format!("destino no válido para CONNECT: {host:?}"));
+        return Err(t!(CATALOG, "proxy.bad_target", host = format!("{host:?}")));
     }
     let a = authority(host, port);
     s.write_all(format!("CONNECT {a} HTTP/1.1\r\nHost: {a}\r\n\r\n").as_bytes())
@@ -65,12 +70,10 @@ where
     let mut b = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
         if head.len() >= MAX_HEADERS {
-            return Err(format!(
-                "respuesta con cabeceras de más de {MAX_HEADERS} bytes"
-            ));
+            return Err(t!(CATALOG, "proxy.headers_too_big", max = MAX_HEADERS));
         }
         if s.read(&mut b).await.map_err(|e| e.to_string())? == 0 {
-            return Err("el proxy cerró la conexión sin responder".into());
+            return Err(t!(CATALOG, "proxy.closed"));
         }
         head.push(b[0]);
     }
@@ -84,9 +87,10 @@ where
     if ok {
         Ok(())
     } else {
-        Err(format!(
-            "CONNECT rechazado: {}",
-            line.chars().take(120).collect::<String>()
+        Err(t!(
+            CATALOG,
+            "proxy.connect_rejected",
+            line = line.chars().take(120).collect::<String>()
         ))
     }
 }
@@ -102,10 +106,10 @@ where
     let mut r = [0u8; 2];
     s.read_exact(&mut r).await.map_err(io)?;
     if r[0] != 5 {
-        return Err("la respuesta no es SOCKS5".into());
+        return Err(t!(CATALOG, "proxy.not_socks5"));
     }
     if r[1] != 0 {
-        return Err("el proxy exige autenticación (no soportada)".into());
+        return Err(t!(CATALOG, "proxy.auth_required"));
     }
     let mut req = vec![5, 1, 0];
     match host.parse::<IpAddr>() {
@@ -113,7 +117,7 @@ where
         Ok(IpAddr::V6(a)) => req.extend([4].into_iter().chain(a.octets())),
         Err(_) => {
             let n = u8::try_from(host.len()).ok().filter(|n| *n > 0);
-            let n = n.ok_or("nombre de host vacío o de más de 255 bytes")?;
+            let n = n.ok_or_else(|| t!(CATALOG, "proxy.bad_host_len"))?;
             req.extend([3, n]);
             req.extend(host.as_bytes());
         }
@@ -123,21 +127,21 @@ where
     let mut h = [0u8; 4];
     s.read_exact(&mut h).await.map_err(io)?;
     if h[0] != 5 {
-        return Err("la respuesta no es SOCKS5".into());
+        return Err(t!(CATALOG, "proxy.not_socks5"));
     }
     if h[1] != 0 {
         let why = match h[1] {
-            1 => "fallo general del servidor",
-            2 => "conexión no permitida por el proxy",
-            3 => "red inalcanzable",
-            4 => "host inalcanzable",
-            5 => "conexión rechazada por el destino",
-            6 => "TTL agotado",
-            7 => "orden no soportada",
-            8 => "tipo de dirección no soportado",
-            _ => "error desconocido",
+            1 => t!(CATALOG, "proxy.socks_err.general"),
+            2 => t!(CATALOG, "proxy.socks_err.not_allowed"),
+            3 => t!(CATALOG, "proxy.socks_err.net_unreachable"),
+            4 => t!(CATALOG, "proxy.socks_err.host_unreachable"),
+            5 => t!(CATALOG, "proxy.socks_err.refused"),
+            6 => t!(CATALOG, "proxy.socks_err.ttl"),
+            7 => t!(CATALOG, "proxy.socks_err.command"),
+            8 => t!(CATALOG, "proxy.socks_err.atyp"),
+            _ => t!(CATALOG, "proxy.socks_err.unknown"),
         };
-        return Err(format!("SOCKS5 rechazó la conexión: {why} ({})", h[1]));
+        return Err(t!(CATALOG, "proxy.socks_rejected", why = why, code = h[1]));
     }
     // Dirección enlazada + puerto: se lee entera para no dejar bytes en el flujo.
     let extra = match h[3] {
@@ -148,7 +152,7 @@ where
             s.read_exact(&mut n).await.map_err(io)?;
             n[0] as usize
         }
-        _ => return Err("tipo de dirección desconocido en la respuesta".into()),
+        _ => return Err(t!(CATALOG, "proxy.bad_atyp")),
     };
     let mut rest = vec![0u8; extra + 2];
     s.read_exact(&mut rest).await.map_err(io)?;

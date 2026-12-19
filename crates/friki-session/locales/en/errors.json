@@ -1,0 +1,6 @@
+{
+  "tn3270_missing": "TN3270 is not included in this build",
+  "rdp_desktop_only": "RDP can only be opened from the desktop app",
+  "serial_android": "Serial port is not available on Android",
+  "authorized_not_utf8": "{path} is not UTF-8; leaving it untouched"
+}

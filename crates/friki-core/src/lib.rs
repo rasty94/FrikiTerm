@@ -14,13 +14,13 @@ pub mod transport;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("E/S: {0}")]
+    #[error("{}", crate::i18n::tr_prefix("errors.io", .0))]
     Io(#[from] std::io::Error),
     #[error("{}", crate::i18n::parse_error(path, msg))]
     Parse { path: String, msg: String },
-    #[error("llavero del sistema: {0}")]
+    #[error("{}", crate::i18n::tr_prefix("errors.secret", .0))]
     Secret(String),
-    #[error("OTP: {0}")]
+    #[error("{}", crate::i18n::tr_prefix("errors.otp", .0))]
     Otp(String),
 }
 

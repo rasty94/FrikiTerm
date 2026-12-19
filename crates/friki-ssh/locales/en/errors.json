@@ -1,0 +1,9 @@
+{
+  "network": "network: {value}",
+  "auth": "authentication: {value}",
+  "host_key": "host key rejected: {value}",
+  "negotiation": "algorithm negotiation: {value}",
+  "verifier_rejected": "the verifier rejected the server key",
+  "queue_full": "write queue is full",
+  "channel_closed": "channel closed"
+}
