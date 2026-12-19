@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **Importar de PuTTY y SecureCRT**: `friki sessions import --from putty|securecrt <ruta> [--dry-run]` y «Importar de…» en Desktop (no en Android). PuTTY: el `.reg` exportado del registro (`HKCU\Software\SimonTatham\PuTTY\Sessions`) o la carpeta `~/.putty/sessions`; traduce host, puerto, usuario, protocolo (SSH, Telnet, RAW, serie), terminal, juego de caracteres y proxy SOCKS5/HTTP. SecureCRT: la carpeta `Sessions` (sus subcarpetas pasan a carpetas) o un `.ini`; SSH2 y Telnet. Nunca se importan contraseñas; las claves `.ppk`, rlogin, SSH1 y lo que no se traduce dejan un aviso. Las sesiones que ya existen no se pisan. Termius no está porque no documenta ninguna exportación de hosts. Probado con ficheros de ejemplo, no con exportaciones reales.
 - **Avisos de seguridad**: queda constancia cuando se acepta una sola vez una clave de host cambiada, al conectar por Telnet sin TLS, con S3 en claro (`FRIKI_S3_INSECURE=1`) y al dar permisos ampliados a `friki script`. Inventario de lo que se relaja y dónde queda el rastro en `docs/SEGURIDAD-DEGRADACIONES.md`.
 - **CP437**: juego de caracteres de las consolas IBM PC y BBS (`encoding = "cp437"`), también en el selector de Desktop.
 - **Scripts**: `crt.GetScriptTab().Caption` devuelve en la TUI el nombre de la pestaña.
