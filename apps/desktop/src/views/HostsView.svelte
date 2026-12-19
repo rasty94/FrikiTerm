@@ -147,12 +147,13 @@
   // Importación de PuTTY/SecureCRT: el backend abre el diálogo (carpeta para SecureCRT).
   async function importFrom(e: Event) {
     const select = e.currentTarget as HTMLSelectElement;
-    const source = select.value as "putty" | "securecrt" | "";
+    const source = select.value as "putty" | "securecrt" | "mremoteng" | "remmina" | "";
+    const nombres = { putty: "PuTTY", securecrt: "SecureCRT", mremoteng: "mRemoteNG", remmina: "Remmina" };
     select.value = "";
     if (!source) return;
     try {
       const r = await hostsImport(source);
-      toast(t("hosts.importedFrom", { n: r.added, source: source === "putty" ? "PuTTY" : "SecureCRT" }), "info");
+      toast(t("hosts.importedFrom", { n: r.added, source: nombres[source] }), "info");
       if (r.warnings.length) toast(r.warnings.join(" · "), "info");
       await refresh();
     } catch (err) {
@@ -217,6 +218,8 @@
             <option value="">{t("hosts.importFrom")}</option>
             <option value="putty">{t("hosts.putty")}</option>
             <option value="securecrt">{t("hosts.securecrt")}</option>
+            <option value="mremoteng">{t("hosts.mremoteng")}</option>
+            <option value="remmina">{t("hosts.remmina")}</option>
           </select>
         {/if}
         <button class="primary" onclick={() => (editor = { host: null })}><Icon name="plus" />{t("hosts.newHost")}</button>

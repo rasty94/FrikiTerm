@@ -329,9 +329,9 @@ pub enum SessionsAction {
     /// Importa sesiones de PuTTY o SecureCRT (sin sobrescribir las existentes).
     Import {
         /// Herramienta de origen.
-        #[arg(long, value_parser = ["putty", "securecrt"])]
+        #[arg(long, value_parser = ["putty", "securecrt", "mremoteng", "remmina"])]
         from: String,
-        /// PuTTY: fichero `.reg` exportado. SecureCRT: carpeta `Sessions`.
+        /// PuTTY: fichero `.reg` exportado. SecureCRT: carpeta `Sessions`. mRemoteNG: `confCons.xml`. Remmina: fichero `.remmina` o carpeta.
         path: PathBuf,
         /// Lista lo que se importaría sin guardar nada.
         #[arg(long)]

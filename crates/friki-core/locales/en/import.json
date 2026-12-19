@@ -26,5 +26,28 @@
     "emulation": "{name}: emulation {emu} is not imported, falling back to Xterm",
     "transformer": "{name}: output transformer {other} is not imported",
     "password": "{name}: the saved password is not imported"
+  },
+  "mremoteng": {
+    "encrypted": "the whole file is encrypted (FullFileEncryption) and cannot be read; export it from mRemoteNG unencrypted",
+    "not_connections": "not an mRemoteNG confCons.xml (no Connections element)",
+    "too_deep": "{name}: folders nested too deeply, its contents are skipped",
+    "protocol": "{name}: protocol {other} not supported, skipped",
+    "no_hostname": "{name}: no Hostname, skipped",
+    "bad_port": "{name}: invalid port ({v}), skipped",
+    "no_port": "{name}: no port and the protocol has no default, skipped",
+    "domain": "{name}: the domain is not imported (only used for RDP with a user)",
+    "putty_session": "{name}: the linked PuTTY session is not imported",
+    "password": "{name}: the saved password is not imported"
+  },
+  "remmina": {
+    "not_found": "{path} does not exist",
+    "dir_unreadable": "{path}: could not read the folder ({e})",
+    "unreadable": "{name}: could not be read ({e}), skipped",
+    "no_section": "{name}: no [remmina] section, skipped",
+    "protocol": "{name}: protocol {other} not supported, skipped",
+    "no_server": "{name}: no server, skipped",
+    "bad_port": "{name}: invalid port, skipped",
+    "tunnel": "{name}: the SSH tunnel is only translated to ProxyJump for SSH; imported without a tunnel",
+    "password": "{name}: the saved password is not imported"
   }
 }

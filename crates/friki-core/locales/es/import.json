@@ -26,5 +26,28 @@
     "emulation": "{name}: emulación {emu} no se importa, queda Xterm",
     "transformer": "{name}: transformador de salida {other} no se importa",
     "password": "{name}: la contraseña guardada no se importa"
+  },
+  "mremoteng": {
+    "encrypted": "el fichero está cifrado entero (FullFileEncryption) y no se puede leer; expórtalo desde mRemoteNG sin cifrar",
+    "not_connections": "no es un confCons.xml de mRemoteNG (falta el elemento Connections)",
+    "too_deep": "{name}: carpetas demasiado anidadas, se omite su contenido",
+    "protocol": "{name}: protocolo {other} no soportado, omitida",
+    "no_hostname": "{name}: sin Hostname, omitida",
+    "bad_port": "{name}: puerto no válido ({v}), omitida",
+    "no_port": "{name}: sin puerto y el protocolo no tiene uno por defecto, omitida",
+    "domain": "{name}: el dominio no se importa (solo se usa en RDP con usuario)",
+    "putty_session": "{name}: la sesión de PuTTY enlazada no se importa",
+    "password": "{name}: la contraseña guardada no se importa"
+  },
+  "remmina": {
+    "not_found": "no existe {path}",
+    "dir_unreadable": "{path}: no se pudo leer la carpeta ({e})",
+    "unreadable": "{name}: no se pudo leer ({e}), omitida",
+    "no_section": "{name}: sin sección [remmina], omitida",
+    "protocol": "{name}: protocolo {other} no soportado, omitida",
+    "no_server": "{name}: sin server, omitida",
+    "bad_port": "{name}: puerto no válido, omitida",
+    "tunnel": "{name}: el túnel SSH solo se traduce a ProxyJump en SSH; se importa sin túnel",
+    "password": "{name}: la contraseña guardada no se importa"
   }
 }

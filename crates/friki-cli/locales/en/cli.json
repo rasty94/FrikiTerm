@@ -282,7 +282,7 @@
       "args": {
         "dry_run": "List what would be imported without saving anything",
         "from": "Source tool",
-        "path": "PuTTY: exported `.reg` file. SecureCRT: `Sessions` folder"
+        "path": "PuTTY: exported `.reg` file. SecureCRT: `Sessions` folder. mRemoteNG: `confCons.xml`. Remmina: `.remmina` file or folder"
       }
     },
     "import-ssh-config": {
