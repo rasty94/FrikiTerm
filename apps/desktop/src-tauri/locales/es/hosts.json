@@ -11,5 +11,6 @@
   "bad_name": "nombre no válido: '{name}'",
   "bad_folder": "carpeta no válida: '{folder}'",
   "exists": "la sesión '{name}' ya existe",
-  "skipped": "{count} omitidas por existir"
+  "skipped": "{count} omitidas por existir",
+  "rdp_filter": "Escritorio remoto (.rdp)"
 }

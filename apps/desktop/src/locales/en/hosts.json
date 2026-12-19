@@ -29,6 +29,8 @@
   "importAppTitle": "Import from PuTTY or SecureCRT",
   "importFrom": "Import from…",
   "putty": "PuTTY (.reg)",
+  "rdp": "Remote Desktop (.rdp)",
+  "rdpName": "Remote Desktop",
   "securecrt": "SecureCRT (folder)",
   "recents": "Recent",
   "noResults": "No results",

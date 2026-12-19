@@ -278,11 +278,11 @@
       }
     },
     "import": {
-      "about": "Import sessions from PuTTY or SecureCRT (without overwriting existing ones)",
+      "about": "Import sessions from PuTTY, SecureCRT or Remote Desktop .rdp files (without overwriting existing ones)",
       "args": {
         "dry_run": "List what would be imported without saving anything",
         "from": "Source tool",
-        "path": "PuTTY: exported `.reg` file. SecureCRT: `Sessions` folder"
+        "path": "PuTTY: exported `.reg` file. SecureCRT: `Sessions` folder. rdp: a `.rdp` file or a folder of them"
       }
     },
     "import-ssh-config": {

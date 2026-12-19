@@ -26,5 +26,21 @@
     "emulation": "{name}: emulation {emu} is not imported, falling back to Xterm",
     "transformer": "{name}: output transformer {other} is not imported",
     "password": "{name}: the saved password is not imported"
+  },
+  "rdp": {
+    "not_found": "{path} does not exist",
+    "too_many": "folder has too many .rdp files: only the first {max} are read",
+    "unreadable": "{name}: cannot be read ({e}), skipped",
+    "too_big": "file too large to be an .rdp",
+    "no_address": "{name}: no \"full address\", skipped",
+    "bad_address": "{name}: invalid \"full address\", skipped",
+    "bad_port": "{name}: invalid port, skipped",
+    "gateway": "{name}: RD Gateway (gatewayhostname) is not supported, connecting directly",
+    "kdc_proxy": "{name}: the KDC proxy (kdcproxyname) is not imported",
+    "password": "{name}: the saved password or credential is not imported",
+    "remoteapp": "{name}: RemoteApp / alternate shell is not supported, the full desktop opens",
+    "redirections": "{name}: drive, printer, port, smart card and audio redirection are not supported",
+    "nla": "{name}: enablecredsspsupport:0 is not imported, FrikiTerm always uses NLA",
+    "ignored": "{name}: {n} properties with no equivalent are ignored ({list})"
   }
 }

@@ -58,7 +58,7 @@ enum Prompt {
 - `host_save(host, previous_name: Option<String>)`: valida el nombre con `safe_name`, el puerto, la carpeta, y rechaza `protocol != Tn3270`. Al renombrar, borra el fichero anterior.
 - `host_delete(name)`
 - `hosts_import_ssh_config() -> { added, warnings }`
-- `hosts_import(source: "putty" | "securecrt", path?: string) -> { added, warnings }`: sin `path` abre el diálogo nativo (carpeta para SecureCRT, fichero para PuTTY). Sin importar en Android (`not_on_android`). Comparte con `hosts_import_ssh_config` el guardado sin pisar (`friki_core::config::guardar_importadas`).
+- `hosts_import(source: "putty" | "securecrt" | "rdp", path?: string) -> { added, warnings }`: sin `path` abre el diálogo nativo (carpeta para SecureCRT, fichero para PuTTY, fichero `.rdp` filtrado por extensión para `rdp`). Sin importar en Android (`not_on_android`). Comparte con `hosts_import_ssh_config` el guardado sin pisar (`friki_core::config::guardar_importadas`).
 
 ### Terminal
 
