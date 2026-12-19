@@ -127,6 +127,8 @@ pub struct PaneHost {
     req: Arc<dyn Fn(HostReq) -> bool + Send + Sync>,
     /// Sesiones guardadas, por nombre, reducidas a lo que ve el script (sin secretos).
     sessions: Vec<(String, SessionInfo)>,
+    /// Nombre de la pestaña donde corre el script (`Tab.Caption`).
+    caption: String,
 }
 
 impl PaneHost {
@@ -135,7 +137,15 @@ impl PaneHost {
             shared,
             req,
             sessions: Vec::new(),
+            caption: String::new(),
         }
+    }
+
+    /// shortcut: título fijado al lanzar el script; si la pestaña se renombra o el remoto
+    /// cambia su título después, el script no lo ve.
+    pub fn with_caption(mut self, caption: &str) -> Self {
+        self.caption = caption.to_string();
+        self
     }
 
     /// Copia solo host, puerto, usuario y protocolo: contraseñas y claves no salen de aquí.
@@ -251,6 +261,10 @@ impl ScriptHost for PaneHost {
             .iter()
             .find(|(n, _)| n == name)
             .map(|(_, info)| info.clone())
+    }
+
+    fn caption(&self) -> String {
+        self.caption.clone()
     }
 }
 
@@ -382,5 +396,12 @@ mod tests {
         sh.set_screen(&t.screen());
         assert_eq!(h.screen_text(), vec!["hola", "mundo", ""]);
         assert_eq!(h.cursor(), (2, 6));
+    }
+
+    #[test]
+    fn caption_es_el_nombre_de_la_pestana() {
+        let (h, ..) = host();
+        assert_eq!(h.caption(), "");
+        assert_eq!(h.with_caption("Core router").caption(), "Core router");
     }
 }
