@@ -1910,6 +1910,7 @@ version = "0.1.5"
 dependencies = [
  "async-trait",
  "friki-core",
+ "friki-i18n",
  "portable-pty",
  "tokio",
 ]
@@ -1920,6 +1921,7 @@ version = "0.1.5"
 dependencies = [
  "base64 0.23.1",
  "friki-core",
+ "friki-i18n",
  "ironrdp",
  "ironrdp-tls",
  "ironrdp-tokio",
@@ -1936,6 +1938,7 @@ version = "0.1.5"
 dependencies = [
  "async-trait",
  "friki-core",
+ "friki-i18n",
  "serialport",
  "tokio",
 ]
@@ -1947,6 +1950,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "friki-core",
+ "friki-i18n",
  "friki-pty",
  "friki-serial",
  "friki-ssh",
@@ -1963,6 +1967,7 @@ version = "0.1.5"
 dependencies = [
  "async-trait",
  "friki-core",
+ "friki-i18n",
  "rand 0.10.4",
  "russh",
  "thiserror 2.0.21",
@@ -1976,6 +1981,7 @@ version = "0.1.5"
 dependencies = [
  "async-trait",
  "friki-core",
+ "friki-i18n",
  "rustls",
  "rustls-native-certs",
  "tokio",
@@ -1988,6 +1994,7 @@ version = "0.1.5"
 dependencies = [
  "encoding_rs",
  "friki-core",
+ "friki-i18n",
  "libc",
  "time",
  "unicode-width",
@@ -2000,6 +2007,7 @@ version = "0.1.5"
 dependencies = [
  "async-trait",
  "friki-core",
+ "friki-i18n",
  "friki-ssh",
  "globset",
  "libc",

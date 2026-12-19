@@ -118,8 +118,13 @@ impl Catalog {
 
     /// Texto sin interpolar en el idioma activo (con respaldo al español), si existe la clave.
     pub fn lookup(&self, key: &str) -> Option<&str> {
+        self.lookup_in(lang(), key)
+    }
+
+    /// Como [`Catalog::lookup`] pero en un idioma dado, sin tocar el global (para pruebas en paralelo).
+    pub fn lookup_in(&self, l: Lang, key: &str) -> Option<&str> {
         let m = self.maps();
-        let first = if lang() == Lang::Es { 0 } else { 1 };
+        let first = if l == Lang::Es { 0 } else { 1 };
         m[first]
             .get(key)
             .or_else(|| m[0].get(key))

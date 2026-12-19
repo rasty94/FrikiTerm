@@ -1,5 +1,6 @@
 //! Pruebas de extremo a extremo del binario `friki` contra el sshd de pruebas.
 //! `eval "$(scripts/test-sshd.sh up)"` y `cargo test -p friki-cli -- --include-ignored`.
+//! Se fija `FRIKI_LANG=es` en cada ejecución: las aserciones comparan textos en español.
 
 use std::io::{BufRead, BufReader, Read};
 use std::net::TcpStream;
@@ -40,7 +41,8 @@ fn env(tag: &str) -> Env {
 impl Env {
     fn cmd(&self, args: &[&str]) -> Command {
         let mut c = Command::new(env!("CARGO_BIN_EXE_friki"));
-        c.env("FRIKI_HOME", self.home.path())
+        c.env("FRIKI_LANG", "es")
+            .env("FRIKI_HOME", self.home.path())
             .env_remove("SSH_AUTH_SOCK")
             .arg(args[0])
             // Antes del resto: `exec` traga como comando todo lo que sigue al destino.
@@ -240,6 +242,7 @@ fn cp_varios_origenes_remotos() {
 #[test]
 fn cp_origenes_en_hosts_distintos_es_error_de_uso() {
     let o = Command::new(env!("CARGO_BIN_EXE_friki"))
+        .env("FRIKI_LANG", "es")
         .args(["cp", "h1:a", "h2:b", "."])
         .stdin(Stdio::null())
         .output()
@@ -275,6 +278,7 @@ fn pubkey_install_es_idempotente() {
     let work = tempfile::tempdir().expect("tempdir");
     let key = work.path().join("nueva");
     let o = Command::new(env!("CARGO_BIN_EXE_friki"))
+        .env("FRIKI_LANG", "es")
         .args([
             "keygen",
             "-f",
@@ -303,6 +307,7 @@ fn pubkey_install_es_idempotente() {
     // `-I` autentica con la clave de pruebas; `-i` es la que se instala.
     let install = |e: &Env| {
         let o = Command::new(env!("CARGO_BIN_EXE_friki"))
+            .env("FRIKI_LANG", "es")
             .env("FRIKI_HOME", e.home.path())
             .env_remove("SSH_AUTH_SOCK")
             .args(["pubkey-install", &e.host, "-i", &s(&pubfile), "-I", &e.key])
@@ -322,6 +327,7 @@ fn pubkey_install_es_idempotente() {
 
     // Se puede entrar con la clave nueva.
     let o = Command::new(env!("CARGO_BIN_EXE_friki"))
+        .env("FRIKI_LANG", "es")
         .env("FRIKI_HOME", e.home.path())
         .env_remove("SSH_AUTH_SOCK")
         .args([
@@ -379,6 +385,7 @@ fn script_devuelve_su_codigo() {
 fn require_strict_kex_sale_con_254() {
     let e = env("strict");
     let o = Command::new(env!("CARGO_BIN_EXE_friki"))
+        .env("FRIKI_LANG", "es")
         .env("FRIKI_HOME", e.home.path())
         .env_remove("SSH_AUTH_SOCK")
         .args([
@@ -454,6 +461,7 @@ fn fwd_local_llega_al_banner_ssh() {
 #[test]
 fn sin_destino_remoto_es_error_de_uso() {
     let o = Command::new(env!("CARGO_BIN_EXE_friki"))
+        .env("FRIKI_LANG", "es")
         .args(["ls", "sin-dos-puntos"])
         .output()
         .expect("friki");

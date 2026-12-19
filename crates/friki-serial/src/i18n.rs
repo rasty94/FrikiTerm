@@ -10,14 +10,12 @@ pub(crate) use t;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use friki_i18n::{Lang, set_lang};
+    use friki_i18n::Lang;
 
     #[test]
     fn traduce_al_ingles() {
-        set_lang(Lang::En);
-        let en = t!(CATALOG, "serial.queue_full");
-        set_lang(Lang::Es);
-        assert_eq!(en, "write queue full");
-        assert_ne!(t!(CATALOG, "serial.queue_full"), en);
+        let en = Some("write queue full");
+        assert_eq!(CATALOG.lookup_in(Lang::En, "serial.queue_full"), en);
+        assert_ne!(CATALOG.lookup_in(Lang::Es, "serial.queue_full"), en);
     }
 }

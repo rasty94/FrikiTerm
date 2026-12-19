@@ -10,14 +10,12 @@ pub(crate) use t;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use friki_i18n::{Lang, set_lang};
+    use friki_i18n::Lang;
 
     #[test]
     fn traduce_al_ingles() {
-        set_lang(Lang::En);
-        let en = t!(CATALOG, "pty.closed");
-        set_lang(Lang::Es);
-        assert_eq!(en, "PTY closed");
-        assert_ne!(t!(CATALOG, "pty.closed"), en);
+        let en = Some("PTY closed");
+        assert_eq!(CATALOG.lookup_in(Lang::En, "pty.closed"), en);
+        assert_ne!(CATALOG.lookup_in(Lang::Es, "pty.closed"), en);
     }
 }
