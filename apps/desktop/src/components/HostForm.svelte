@@ -61,6 +61,12 @@
   };
   const EMULATIONS: Emulation[] = ["xterm", "vt100", "vt220", "linux", "ansi", "sco-ansi", "wyse50", "wyse60", "tvi910", "tvi925"];
   const BACKSPACE: BackspaceMode[] = ["delete", "ctrl-h"];
+  // Etiquetas WHATWG que acepta friki-core (`encoding_for`); el backend vuelve a validarlas.
+  const CHARSETS: [string, string][] = [
+    ["utf-8", "UTF-8"], ["iso-8859-1", "Latin-1 (ISO-8859-1)"], ["iso-8859-15", "Latin-9 (ISO-8859-15)"],
+    ["windows-1252", "Windows-1252"], ["ibm866", "CP866 (ibm866)"], ["koi8-r", "KOI8-R"],
+    ["shift_jis", "Shift_JIS"], ["gbk", "GBK"], ["big5", "Big5"], ["euc-kr", "EUC-KR"],
+  ];
   const PARITY: Parity[] = ["none", "odd", "even"];
   const FLOW: FlowControl[] = ["none", "software", "hardware"];
 
@@ -378,6 +384,11 @@
         <p class="hint">Las contraseñas nunca se guardan: se piden al conectar.</p>
       {:else if current === "terminal"}
         <label>TERM <input bind:value={draft.term} /></label>
+        <label>Juego de caracteres
+          <select bind:value={draft.encoding}>
+            {#each CHARSETS as [v, l] (v)}<option value={v}>{l}</option>{/each}
+          </select>
+        </label>
         <div class="row2">
           <label>Emulación
             <select bind:value={draft.terminal.emulation}>

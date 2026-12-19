@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 friki-core = { path = "../friki-core" }
 vt100 = "0.18.1"
+encoding_rs = "0.8.35"
 unicode-width = "0.2"
 time = { version = "0.3.55", default-features = false, features = ["local-offset"] }
 

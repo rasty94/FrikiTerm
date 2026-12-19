@@ -869,7 +869,7 @@ impl<'a> App<'a> {
         };
         let (cols, rows) = p.size;
         // Tras una reconexión se conserva el emulador (y su historial).
-        let emu = p
+        let mut emu = p
             .emu
             .take()
             .unwrap_or_else(|| Emulator::with_profile(rows, cols, &p.session.terminal));
@@ -877,6 +877,7 @@ impl<'a> App<'a> {
         let mut warnings = o.warnings;
         warnings.extend(o.fwd_errors);
         warnings.extend(emu.profile_warnings());
+        warnings.extend(emu.set_encoding(&p.session.encoding).err());
         warnings.extend(theme_warn);
         warnings.append(&mut self.config_warnings);
         let mut out = Out {

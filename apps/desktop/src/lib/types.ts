@@ -102,6 +102,8 @@ export interface SessionConfig {
   keepalive_max?: number;
   /** Intentos de reconexión automática de SSH (ausente o 0 = desactivada). */
   reconnect_attempts?: number;
+  /** Juego de caracteres del remoto, etiqueta WHATWG (ausente = "utf-8"). */
+  encoding?: string;
 }
 
 export type RdpQuality = "auto" | "low" | "medium" | "high";
