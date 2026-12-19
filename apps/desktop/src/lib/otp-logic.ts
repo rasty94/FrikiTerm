@@ -1,5 +1,6 @@
 // Lógica pura del OTP (sin DOM ni IPC). `validateManual` espeja `check_entry` y `to_entry` de cmd/otp.rs.
 import type { OtpAddReq, OtpAlgorithm, OtpEntry, SessionConfig } from "./types";
+import { t } from "./i18n.svelte";
 
 export const OTP_ALGORITHMS: OtpAlgorithm[] = ["sha1", "sha256", "sha512"];
 export const MAX_TEXT = 64;
@@ -35,19 +36,19 @@ export interface ManualForm {
 /** Primer problema del alta a mano, o `null`. El secreto nunca aparece en el mensaje. */
 export function validateManual(f: ManualForm): string | null {
   const label = f.label.trim();
-  if (label.length === 0 || [...label].length > MAX_TEXT) return "La etiqueta debe tener entre 1 y 64 caracteres";
-  if ([...f.issuer.trim()].length > MAX_TEXT) return "El emisor no puede pasar de 64 caracteres";
-  if (!Number.isInteger(f.digits) || f.digits < 6 || f.digits > 8) return "Los dígitos deben ser 6, 7 u 8";
-  if (!Number.isInteger(f.period) || f.period < 1 || f.period > MAX_PERIOD) return "El periodo debe estar entre 1 y 300 segundos";
+  if (label.length === 0 || [...label].length > MAX_TEXT) return t("lib.otp.label");
+  if ([...f.issuer.trim()].length > MAX_TEXT) return t("lib.otp.issuer");
+  if (!Number.isInteger(f.digits) || f.digits < 6 || f.digits > 8) return t("lib.otp.digits");
+  if (!Number.isInteger(f.period) || f.period < 1 || f.period > MAX_PERIOD) return t("lib.otp.period");
   const clean = f.secret.replace(/[\s=]/g, "").toUpperCase();
-  if (!clean) return "Falta el secreto (Base32)";
-  if (!/^[A-Z2-7]+$/.test(clean)) return "El secreto no es Base32 válido";
+  if (!clean) return t("lib.otp.secretMissing");
+  if (!/^[A-Z2-7]+$/.test(clean)) return t("lib.otp.secretInvalid");
   return null;
 }
 
 /** Una URI `otpauth://` como mínimo; el resto lo valida el backend. */
 export function validateUri(uri: string): string | null {
-  return uri.trim().startsWith("otpauth://") ? null : "Pega una URI que empiece por otpauth://";
+  return uri.trim().startsWith("otpauth://") ? null : t("lib.otp.uri");
 }
 
 /** Alta de la pestaña «Manual» ya validada. Emisor vacío = sin emisor. */

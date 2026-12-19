@@ -1,0 +1,16 @@
+{
+  "saved": "Snippets guardados",
+  "title": "Snippets",
+  "subtitle": "Comandos reutilizables que puedes enviar a una o varias sesiones a la vez.",
+  "new": "Nuevo",
+  "save": "Guardar",
+  "unnamed": "(sin nombre)",
+  "loading": "Cargando…",
+  "none": "Sin snippets todavía",
+  "name": "Nombre",
+  "deleteTitle": "Eliminar snippet",
+  "delete": "Eliminar",
+  "command": "Comando",
+  "noneSelected": "Ningún snippet seleccionado",
+  "noneHint": "Crea uno con <strong>Nuevo</strong> y guárdalo para tenerlo siempre a mano."
+}

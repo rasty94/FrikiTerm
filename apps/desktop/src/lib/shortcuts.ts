@@ -1,3 +1,5 @@
+import { t } from "./i18n.svelte";
+
 // Atajos globales. macOS usa Cmd; el resto Ctrl+Shift para no pisar los de la shell (^C, ^W, ^D…).
 export type ShortcutAction =
   | "newTab" | "closeTab" | "nextTab" | "prevTab" | "splitRight" | "splitDown" | "nextPane"
@@ -13,25 +15,25 @@ interface Def {
 }
 
 export const SHORTCUTS: Def[] = [
-  { action: "newTab", label: "Nueva pestaña (conexión rápida)", mac: ["meta+KeyT"], other: ["ctrl+shift+KeyT"] },
-  { action: "closeTab", label: "Cerrar pestaña", mac: ["meta+KeyW"], other: ["ctrl+shift+KeyW"] },
-  { action: "nextTab", label: "Pestaña siguiente", mac: ["ctrl+Tab", "meta+shift+BracketRight"], other: ["ctrl+Tab", "ctrl+PageDown"] },
-  { action: "prevTab", label: "Pestaña anterior", mac: ["ctrl+shift+Tab", "meta+shift+BracketLeft"], other: ["ctrl+shift+Tab", "ctrl+PageUp"] },
-  { action: "splitRight", label: "Dividir a la derecha", mac: ["meta+KeyD"], other: ["ctrl+shift+KeyD"] },
-  { action: "splitDown", label: "Dividir abajo", mac: ["meta+shift+KeyD"], other: ["ctrl+shift+KeyE"] },
-  { action: "nextPane", label: "Siguiente panel", mac: ["meta+BracketRight"], other: ["ctrl+shift+KeyO"] },
-  { action: "broadcast", label: "Enviar a todos los paneles (difusión)", mac: ["meta+shift+KeyB"], other: ["ctrl+shift+KeyB"] },
-  { action: "find", label: "Buscar en el terminal", mac: ["meta+KeyF"], other: ["ctrl+shift+KeyF"] },
-  { action: "zoomIn", label: "Aumentar fuente", mac: ["meta+Equal", "meta+shift+Equal"], other: ["ctrl+shift+Equal"] },
-  { action: "zoomOut", label: "Reducir fuente", mac: ["meta+Minus"], other: ["ctrl+shift+Minus"] },
-  { action: "zoomReset", label: "Tamaño de fuente por defecto", mac: ["meta+Digit0"], other: ["ctrl+shift+Digit0"] },
-  { action: "view:hosts", label: "Ir a Hosts", mac: ["meta+Digit1"], other: ["ctrl+shift+Digit1"] },
-  { action: "view:terminal", label: "Ir a Terminal", mac: ["meta+Digit2"], other: ["ctrl+shift+Digit2"] },
-  { action: "view:sftp", label: "Ir a SFTP", mac: ["meta+Digit3"], other: ["ctrl+shift+Digit3"] },
-  { action: "view:keychain", label: "Ir a Llavero", mac: ["meta+Digit4"], other: ["ctrl+shift+Digit4"] },
-  { action: "view:snippets", label: "Ir a Snippets", mac: ["meta+Digit5"], other: ["ctrl+shift+Digit5"] },
-  { action: "view:forwards", label: "Ir a Redirecciones", mac: ["meta+Digit6"], other: ["ctrl+shift+Digit6"] },
-  { action: "view:settings", label: "Ir a Ajustes", mac: ["meta+Comma"], other: ["ctrl+shift+Comma"] },
+  { action: "newTab", get label() { return t("lib.shortcuts.newTab"); }, mac: ["meta+KeyT"], other: ["ctrl+shift+KeyT"] },
+  { action: "closeTab", get label() { return t("lib.shortcuts.closeTab"); }, mac: ["meta+KeyW"], other: ["ctrl+shift+KeyW"] },
+  { action: "nextTab", get label() { return t("lib.shortcuts.nextTab"); }, mac: ["ctrl+Tab", "meta+shift+BracketRight"], other: ["ctrl+Tab", "ctrl+PageDown"] },
+  { action: "prevTab", get label() { return t("lib.shortcuts.prevTab"); }, mac: ["ctrl+shift+Tab", "meta+shift+BracketLeft"], other: ["ctrl+shift+Tab", "ctrl+PageUp"] },
+  { action: "splitRight", get label() { return t("lib.shortcuts.splitRight"); }, mac: ["meta+KeyD"], other: ["ctrl+shift+KeyD"] },
+  { action: "splitDown", get label() { return t("lib.shortcuts.splitDown"); }, mac: ["meta+shift+KeyD"], other: ["ctrl+shift+KeyE"] },
+  { action: "nextPane", get label() { return t("lib.shortcuts.nextPane"); }, mac: ["meta+BracketRight"], other: ["ctrl+shift+KeyO"] },
+  { action: "broadcast", get label() { return t("lib.shortcuts.broadcast"); }, mac: ["meta+shift+KeyB"], other: ["ctrl+shift+KeyB"] },
+  { action: "find", get label() { return t("lib.shortcuts.find"); }, mac: ["meta+KeyF"], other: ["ctrl+shift+KeyF"] },
+  { action: "zoomIn", get label() { return t("lib.shortcuts.zoomIn"); }, mac: ["meta+Equal", "meta+shift+Equal"], other: ["ctrl+shift+Equal"] },
+  { action: "zoomOut", get label() { return t("lib.shortcuts.zoomOut"); }, mac: ["meta+Minus"], other: ["ctrl+shift+Minus"] },
+  { action: "zoomReset", get label() { return t("lib.shortcuts.zoomReset"); }, mac: ["meta+Digit0"], other: ["ctrl+shift+Digit0"] },
+  { action: "view:hosts", get label() { return t("lib.shortcuts.view_hosts"); }, mac: ["meta+Digit1"], other: ["ctrl+shift+Digit1"] },
+  { action: "view:terminal", get label() { return t("lib.shortcuts.view_terminal"); }, mac: ["meta+Digit2"], other: ["ctrl+shift+Digit2"] },
+  { action: "view:sftp", get label() { return t("lib.shortcuts.view_sftp"); }, mac: ["meta+Digit3"], other: ["ctrl+shift+Digit3"] },
+  { action: "view:keychain", get label() { return t("lib.shortcuts.view_keychain"); }, mac: ["meta+Digit4"], other: ["ctrl+shift+Digit4"] },
+  { action: "view:snippets", get label() { return t("lib.shortcuts.view_snippets"); }, mac: ["meta+Digit5"], other: ["ctrl+shift+Digit5"] },
+  { action: "view:forwards", get label() { return t("lib.shortcuts.view_forwards"); }, mac: ["meta+Digit6"], other: ["ctrl+shift+Digit6"] },
+  { action: "view:settings", get label() { return t("lib.shortcuts.view_settings"); }, mac: ["meta+Comma"], other: ["ctrl+shift+Comma"] },
 ];
 
 export interface KeyLike {
@@ -65,14 +67,13 @@ export function matchShortcut(e: KeyLike, mac: boolean): ShortcutAction | null {
 }
 
 const CODE_LABEL: Record<string, string> = {
-  BracketRight: "]", BracketLeft: "[", Equal: "+", Minus: "-", Comma: ",", Tab: "Tab", PageDown: "AvPág", PageUp: "RePág",
-};
+  BracketRight: "]", BracketLeft: "[", Equal: "+", Minus: "-", Comma: ",", Tab: "Tab", };
 
 /** "meta+shift+KeyD" -> "⌘⇧D" (mac) o "Ctrl+Shift+D". */
 export function formatCombo(combo: string, mac: boolean): string {
   const parts = combo.split("+");
   const code = parts.pop() ?? "";
-  const key = CODE_LABEL[code] ?? code.replace(/^(Key|Digit)/, "");
+  const key = CODE_LABEL[code] ?? (code === "PageDown" ? t("lib.shortcuts.pageDown") : code === "PageUp" ? t("lib.shortcuts.pageUp") : code).replace(/^(Key|Digit)/, "");
   const mod = (m: string) => (mac ? { meta: "⌘", ctrl: "⌃", shift: "⇧", alt: "⌥" }[m] : { meta: "Win", ctrl: "Ctrl", shift: "Shift", alt: "Alt" }[m]);
   const mods = parts.map(mod);
   return mac ? mods.join("") + key : [...mods, key].join("+");

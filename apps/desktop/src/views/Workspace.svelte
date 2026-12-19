@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app, dismissRestore, restoreWorkspace, tabById, toggleBroadcast } from "../lib/state.svelte";
+  import { t } from "../lib/i18n.svelte";
   import { isMac, matchShortcut } from "../lib/shortcuts";
   import TabBar from "../components/TabBar.svelte";
   import Split from "../components/Split.svelte";
@@ -24,11 +25,11 @@
 <section class="ws">
   <TabBar />
   {#if app.restore}
-    <div class="restore" role="region" aria-label="Restaurar sesiones anteriores">
+    <div class="restore" role="region" aria-label={t("workspace.restoreRegion")}>
       <Icon name="refresh" size={15} />
-      <span>Tienes {restoreCount === 1 ? "1 pestaña" : `${restoreCount} pestañas`} de la sesión anterior. Se reconectará al restaurar.</span>
-      <button class="primary sm" onclick={restoreWorkspace}>Restaurar sesiones anteriores</button>
-      <button class="sm" onclick={dismissRestore}>Descartar</button>
+      <span>{restoreCount === 1 ? t("workspace.restoreOne") : t("workspace.restoreMany", { n: restoreCount })}</span>
+      <button class="primary sm" onclick={restoreWorkspace}>{t("workspace.restore")}</button>
+      <button class="sm" onclick={dismissRestore}>{t("workspace.dismiss")}</button>
     </div>
   {/if}
   <div class="bodies">
@@ -37,11 +38,11 @@
     {:else}
       <div class="empty-state">
         <span class="ico"><Icon name="terminal" size={22} /></span>
-        <h2>Sin sesiones abiertas</h2>
-        <p>Abre un host guardado o conecta directamente con <code>usuario@host:puerto</code>.</p>
+        <h2>{t("workspace.emptyTitle")}</h2>
+        <p>{@html t("workspace.emptyHint")}</p>
         <div class="cta">
-          <button class="primary" onclick={() => (app.view = "hosts")}><Icon name="server" />Ir a Hosts</button>
-          <button onclick={() => app.quick++}><Icon name="zap" />Conexión rápida</button>
+          <button class="primary" onclick={() => (app.view = "hosts")}><Icon name="server" />{t("workspace.goHosts")}</button>
+          <button onclick={() => app.quick++}><Icon name="zap" />{t("workspace.quickConnect")}</button>
         </div>
       </div>
     {/each}

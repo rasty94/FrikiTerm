@@ -1,0 +1,16 @@
+{
+  "saved": "Snippets saved",
+  "title": "Snippets",
+  "subtitle": "Reusable commands you can send to one or several sessions at once.",
+  "new": "New",
+  "save": "Save",
+  "unnamed": "(unnamed)",
+  "loading": "Loading…",
+  "none": "No snippets yet",
+  "name": "Name",
+  "deleteTitle": "Delete snippet",
+  "delete": "Delete",
+  "command": "Command",
+  "noneSelected": "No snippet selected",
+  "noneHint": "Create one with <strong>New</strong> and save it to keep it always at hand."
+}

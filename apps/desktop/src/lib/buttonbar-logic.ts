@@ -1,6 +1,7 @@
 // Lógica pura de barras de botones: validación (espejo de check_button_bars en Rust),
 // bytes de un botón y paneles destino. Sin IPC ni estado: se prueba con `npm test`.
 import type { ButtonBar, ButtonRef, SessionConfig, Snippet, TermTarget } from "./types";
+import { t } from "./i18n.svelte";
 import type { Leaf } from "./state.svelte";
 import { broadcastTargets } from "./layout";
 import { snippetBytes } from "./snippet-logic";
@@ -43,22 +44,22 @@ function badText(s: string): boolean {
 
 /** Devuelve el primer problema de la lista, o null si es válida. */
 export function validateButtonBars(list: ButtonBar[]): string | null {
-  if (list.length > MAX_BARS) return "Demasiadas barras de botones";
+  if (list.length > MAX_BARS) return t("lib.buttonbar.tooManyBars");
   const seen = new Set<string>();
   for (const bar of list) {
     const name = bar.name.trim();
-    if (badText(name)) return "Cada barra necesita un nombre (hasta 64 caracteres, sin saltos de línea)";
-    if (seen.has(name)) return `Nombre de barra duplicado: ${name}`;
+    if (badText(name)) return t("lib.buttonbar.nameRequired");
+    if (seen.has(name)) return t("lib.buttonbar.duplicate", { name });
     seen.add(name);
-    if (bar.buttons.length > MAX_BUTTONS) return `Demasiados botones en «${name}»`;
+    if (bar.buttons.length > MAX_BUTTONS) return t("lib.buttonbar.tooManyButtons", { name });
     for (const b of bar.buttons) {
-      if (badText(b.label)) return `Hay un botón sin etiqueta en «${name}»`;
+      if (badText(b.label)) return t("lib.buttonbar.noLabel", { name });
       const text = b.text ?? "";
       if (b.snippet === "") {
-        if (text === "") return `El botón «${b.label.trim()}» de «${name}» necesita un snippet o un texto`;
-        if ([...text].length > MAX_BUTTON_TEXT) return `El texto del botón «${b.label.trim()}» es demasiado largo`;
-        if (unescapeText(text) === null) return `Escape no válido en el botón «${b.label.trim()}» (usa \\r \\n \\t \\e \\\\ o \\xHH)`;
-      } else if (badText(b.snippet)) return `Hay un botón sin snippet en «${name}»`;
+        if (text === "") return t("lib.buttonbar.needsContent", { label: b.label.trim(), name });
+        if ([...text].length > MAX_BUTTON_TEXT) return t("lib.buttonbar.textTooLong", { label: b.label.trim() });
+        if (unescapeText(text) === null) return t("lib.buttonbar.badEscape", { label: b.label.trim() });
+      } else if (badText(b.snippet)) return t("lib.buttonbar.noSnippet", { name });
     }
   }
   return null;

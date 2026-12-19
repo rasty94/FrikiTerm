@@ -1,5 +1,6 @@
 // Validación de redirecciones (-L / -R / -D) antes de llamar a fwd_start. Rust valida otra vez.
 import type { Forward } from "./types";
+import { t } from "./i18n.svelte";
 
 export type FwdKind = "local" | "remote" | "dynamic";
 
@@ -30,17 +31,17 @@ const HOST_RE = /^[A-Za-z0-9._:\-\[\]]+$/;
 
 export function validateForward(d: FwdDraft): FwdResult {
   const bind = d.bind.trim() || "127.0.0.1";
-  if (!BIND_RE.test(bind)) return { ok: false, error: "Dirección de escucha no válida" };
+  if (!BIND_RE.test(bind)) return { ok: false, error: t("lib.forward.badBind") };
   const port = parsePort(d.port);
-  if (port === null) return { ok: false, error: "Puerto local debe estar entre 1 y 65535" };
+  if (port === null) return { ok: false, error: t("lib.forward.badLocalPort") };
   const warning = !isLoopbackBind(bind);
 
   if (d.kind === "dynamic") {
     return { ok: true, spec: { kind: "dynamic", bind, port }, warning };
   }
   const host = d.host.trim();
-  if (!host || !HOST_RE.test(host)) return { ok: false, error: "Host de destino no válido" };
+  if (!host || !HOST_RE.test(host)) return { ok: false, error: t("lib.forward.badHost") };
   const hostPort = parsePort(d.hostPort);
-  if (hostPort === null) return { ok: false, error: "Puerto de destino debe estar entre 1 y 65535" };
+  if (hostPort === null) return { ok: false, error: t("lib.forward.badHostPort") };
   return { ok: true, spec: { kind: d.kind, bind, port, host, host_port: hostPort }, warning };
 }
