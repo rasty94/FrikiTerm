@@ -38,11 +38,11 @@
   "shortcutsSection": {
     "title": "Keyboard shortcuts",
     "macHint": "On macOS, Cmd is used.",
-    "otherHint": "Ctrl+Shift is used so as not to clash with shell shortcuts.",
+    "otherHint": "Ctrl+Shift is used to avoid clashing with shell shortcuts.",
     "copyHint": "Copy with {copy} only when there is a selection (otherwise ^C is sent); paste with {paste}."
   },
   "shortcuts": {
-    "newTab": "New tab (quick connection)",
+    "newTab": "New tab (quick connect)",
     "closeTab": "Close tab",
     "nextTab": "Next tab",
     "prevTab": "Previous tab",
@@ -50,7 +50,7 @@
     "splitDown": "Split down",
     "nextPane": "Next pane",
     "broadcast": "Send to all panes (broadcast)",
-    "find": "Search in the terminal",
+    "find": "Find in terminal",
     "zoomIn": "Increase font size",
     "zoomOut": "Decrease font size",
     "zoomReset": "Default font size"

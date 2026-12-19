@@ -1,8 +1,8 @@
 {
   "rename": "Rename",
   "duplicate": "Duplicate tab",
-  "broadcastOff": "Disable «Send to all»",
-  "broadcastOn": "Enable «Send to all»",
+  "broadcastOff": "Turn off “Send to all”",
+  "broadcastOn": "Turn on “Send to all”",
   "close": "Close",
   "closeOthers": "Close others",
   "tabName": "Tab name",

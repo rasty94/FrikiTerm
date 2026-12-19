@@ -4,7 +4,7 @@
     "not_on_android": "{what}: not available on Android"
   },
   "state": {
-    "prompt_unknown": "unknown or already answered prompt",
+    "prompt_unknown": "unknown prompt, or it has already been answered",
     "prompt_mismatch": "the answer does not match the prompt",
     "prompt_gone": "the prompt is no longer waiting for an answer",
     "conn_unknown": "unknown connection"
@@ -13,8 +13,8 @@
     "bad_host": "invalid destination host",
     "bad_port": "invalid destination port",
     "bad_bind": "invalid listen address",
-    "bind_warning": "warning: listening on {ip}; other machines on the network will be able to use the forwarding",
-    "unknown": "unknown forwarding"
+    "bind_warning": "warning: listening on {ip}; other machines on the network will be able to use this forward",
+    "unknown": "unknown forward"
   },
   "otp": {
     "label_len": "the label must be between 1 and 64 characters long",

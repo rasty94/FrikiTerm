@@ -11,8 +11,8 @@
   "changed_host": {
     "title": "WARNING: THE HOST KEY HAS CHANGED",
     "mitm": "This could be a man-in-the-middle (MITM) attack.",
-    "new_fingerprint": "New fingerprint: {fingerprint}",
-    "old_fingerprint": "Old fingerprint: {fingerprint}",
+    "new_fingerprint": "New fingerprint:      {fingerprint}",
+    "old_fingerprint": "Previous fingerprint: {fingerprint}",
     "hint1": "Esc cancels. To accept just this time, type yes and press Enter.",
     "hint2": "The new key is not saved."
   },

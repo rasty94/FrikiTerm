@@ -4,7 +4,7 @@
   "cancelled": "transfer cancelled",
   "no_free_name": "no free name available",
   "remote_error": "remote error: {msg}",
-  "remote_silent": "the remote does not respond",
+  "remote_silent": "the remote host does not respond",
   "too_many_batch": "too many files in the batch",
   "corrupt_name": "corrupt name",
   "over_announced": "the file exceeds the announced size",

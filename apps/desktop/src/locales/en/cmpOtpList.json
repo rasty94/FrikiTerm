@@ -1,9 +1,9 @@
 {
   "copied": "Code for {label} copied",
-  "confirmDelete": "Delete the OTP entry «{label}»? Its secret is also removed from the keychain.",
+  "confirmDelete": "Delete the OTP entry “{label}”? Its secret will also be removed from the keychain.",
   "delete": "Delete",
-  "deleted": "Entry «{label}» deleted",
-  "added": "Entry «{label}» added",
+  "deleted": "Entry “{label}” deleted",
+  "added": "Entry “{label}” added",
   "title": "OTP codes (MFA)",
   "sub": "Secrets live in the system keychain. Only the current codes are shown here.",
   "generateFor": "Generate code for {label}",

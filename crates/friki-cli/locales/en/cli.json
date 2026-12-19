@@ -286,7 +286,7 @@
       }
     },
     "import-ssh-config": {
-      "about": "Import the concrete `Host` blocks of an `ssh_config`",
+      "about": "Import specific `Host` blocks from an `ssh_config`",
       "args": {
         "force": "Overwrite sessions with the same name",
         "path": "Default `~/.ssh/config`"
