@@ -343,6 +343,7 @@
       title="Local"
       path={local.path}
       rootName={localName}
+      note={pickHint ?? undefined}
       entries={local.entries}
       loading={local.loading}
       error={local.error}

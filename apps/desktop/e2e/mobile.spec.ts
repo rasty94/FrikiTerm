@@ -85,6 +85,14 @@ test.describe("Android", () => {
     await page.getByText("web-01").first().click({ button: "right" });
     await expect(page.getByRole("menuitem", { name: "Abrir SFTP" })).toBeVisible();
   });
+
+  test("SFTP: dónde se guardan los ficheros se ve en pantalla, no solo en el title", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: "SFTP", exact: true }).click();
+    const local = page.getByRole("region", { name: "Local" });
+    await expect(local.getByText(/En Android los ficheros se guardan en \/home\/e2e\/Documents/)).toBeVisible();
+    await expect(local.getByRole("button", { name: "Elegir carpeta local" })).toBeDisabled();
+  });
 });
 
 test("móvil: un toque sobre una URL del terminal la abre", async ({ page }) => {
