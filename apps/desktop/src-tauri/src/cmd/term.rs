@@ -11,6 +11,7 @@ use friki_core::paths;
 use friki_core::transport::{StreamEvent, StreamReader, StreamWriter};
 use friki_session::{Asker, Reply};
 use friki_term::SessionLogger;
+use friki_term::charset::Charset;
 use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::mpsc;
@@ -241,6 +242,14 @@ fn flush(output: &Channel<InvokeResponseBody>, buf: &mut Vec<u8>) -> bool {
         .is_ok()
 }
 
+/// Teclado (UTF-8) al juego de caracteres del remoto; sin conversión si es UTF-8.
+fn to_remote(charset: &Option<Charset>, d: Vec<u8>) -> Vec<u8> {
+    match charset {
+        Some(cs) => cs.encode(d),
+        None => d,
+    }
+}
+
 /// Bombea la salida (agrupada) y las órdenes hasta que termina el flujo o se cierra. Devuelve el evento final.
 async fn pump(
     writer: &dyn StreamWriter,
@@ -249,6 +258,7 @@ async fn pump(
     output: &Channel<InvokeResponseBody>,
     logger: &mut Option<Box<SessionLogger>>,
     size: &mut (u16, u16),
+    charset: &mut Option<Charset>,
 ) -> TermEvent {
     let mut buf = Vec::new();
     let mut due: Option<Instant> = None;
@@ -261,7 +271,7 @@ async fn pump(
                     if logger.as_mut().is_some_and(|l| l.log_input(&d).is_err()) {
                         *logger = None;
                     }
-                    if let Err(e) = writer.write(&d).await {
+                    if let Err(e) = writer.write(&to_remote(charset, d)).await {
                         break TermEvent::Lost { reason: Some(e.to_string()) };
                     }
                 }
@@ -277,6 +287,10 @@ async fn pump(
                     if logger.as_mut().is_some_and(|l| l.log_output(&d).is_err()) {
                         *logger = None;
                     }
+                    let d = match charset.as_mut() {
+                        Some(cs) => cs.decode(&d).into_bytes(),
+                        None => d,
+                    };
                     if buf.is_empty() {
                         due = Some(Instant::now() + FLUSH_EVERY);
                     }
@@ -375,8 +389,10 @@ async fn run_term(
         if let Some((c, r)) = latest.take() {
             let _ = writer.resize(c, r).await;
         }
+        // Juego de caracteres por conexión: un decodificador nuevo tras cada reconexión.
+        let mut charset = friki_core::config::encoding_for(&cfg.encoding).and_then(Charset::new);
         for d in std::mem::take(&mut early) {
-            let _ = writer.write(&d).await;
+            let _ = writer.write(&to_remote(&charset, d)).await;
         }
         let mut end = pump(
             &*writer,
@@ -385,6 +401,7 @@ async fn run_term(
             &output,
             &mut logger,
             &mut size,
+            &mut charset,
         )
         .await;
         let retry = matches!(end, TermEvent::Lost { .. })

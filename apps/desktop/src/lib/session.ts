@@ -32,6 +32,7 @@ export function defaultSession(p: Partial<SessionConfig> & { host: string }): Se
     rdp_clipboard: true,
     keepalive_max: 3,
     reconnect_attempts: 0,
+    encoding: "utf-8",
     ...p,
   };
 }

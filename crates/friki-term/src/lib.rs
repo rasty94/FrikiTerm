@@ -13,6 +13,7 @@ use std::io::Write;
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 
+pub mod charset;
 mod pre;
 mod wyse;
 
@@ -228,6 +229,8 @@ pub struct Terminal {
     backspace: BackspaceMode,
     keymap: Vec<((Key, Modifiers), Vec<u8>)>,
     warnings: Vec<String>,
+    /// Juego de caracteres del remoto; `None` = UTF-8 (sin conversión).
+    charset: Option<charset::Charset>,
 }
 
 /// Lectura de filas absolutas sobre una copia de la pantalla (así `&self` no toca la vista
@@ -358,7 +361,17 @@ impl Terminal {
             backspace: profile.backspace,
             keymap,
             warnings,
+            charset: None,
         }
+    }
+
+    /// Juego de caracteres del remoto (etiqueta de `SessionConfig::encoding`). Reinicia el
+    /// decodificador: llamarlo al conectar, no a mitad de flujo.
+    pub fn set_encoding(&mut self, label: &str) -> std::result::Result<(), String> {
+        let enc = friki_core::config::encoding_for(label)
+            .ok_or_else(|| format!("juego de caracteres `{label}` no soportado"))?;
+        self.charset = charset::Charset::new(enc);
+        Ok(())
     }
 
     /// Entradas del `keymap` del perfil que no se pudieron aplicar (tecla o bytes inválidos).
@@ -473,7 +486,10 @@ impl Terminal {
     }
 
     pub fn process(&mut self, bytes: &[u8]) {
-        self.pre.run(bytes, &mut self.parser);
+        match self.charset.as_mut() {
+            Some(cs) => self.pre.run(cs.decode(bytes).as_bytes(), &mut self.parser),
+            None => self.pre.run(bytes, &mut self.parser),
+        }
     }
 
     /// Respuestas a consultas del remoto (DSR, CPR, DA1/DA2) acumuladas por `process`; el
@@ -623,7 +639,20 @@ impl Terminal {
     }
 
     /// Respeta el modo cursor de aplicación y el keypad.
+    /// Bytes de una tecla para el remoto, ya en su juego de caracteres.
     pub fn encode_key(&self, key: Key, mods: Modifiers) -> Vec<u8> {
+        let b = self.key_bytes(key, mods);
+        self.to_remote(b)
+    }
+
+    fn to_remote(&self, bytes: Vec<u8>) -> Vec<u8> {
+        match self.charset.as_ref() {
+            Some(cs) => cs.encode(bytes),
+            None => bytes,
+        }
+    }
+
+    fn key_bytes(&self, key: Key, mods: Modifiers) -> Vec<u8> {
         if let Some((_, b)) = self.keymap.iter().find(|(k, _)| *k == (key, mods)) {
             return b.clone();
         }
@@ -758,11 +787,12 @@ impl Terminal {
             .chars()
             .filter(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
             .collect();
-        if self.parser.screen().bracketed_paste() {
+        let bytes = if self.parser.screen().bracketed_paste() {
             format!("\x1b[200~{clean}\x1b[201~").into_bytes()
         } else {
             clean.into_bytes()
-        }
+        };
+        self.to_remote(bytes)
     }
 }
 

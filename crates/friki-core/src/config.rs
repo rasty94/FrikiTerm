@@ -59,6 +59,13 @@ pub struct SessionConfig {
     /// Solo tiene efecto si friki-ssh se compila con la feature `legacy`.
     pub legacy_algorithms: bool,
     pub term: String,
+    /// Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`...). El
+    /// emulador y el teclado van en UTF-8; la conversión la hace `friki-term`.
+    #[serde(
+        default = "default_encoding",
+        skip_serializing_if = "is_default_encoding"
+    )]
+    pub encoding: String,
     /// Intentos máximos sumando todos los métodos (TODO.md §2).
     pub max_auth_attempts: u32,
     pub connect_timeout_secs: u64,
@@ -164,6 +171,21 @@ fn is_keepalive_max(v: &u32) -> bool {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_encoding() -> String {
+    "utf-8".into()
+}
+
+fn is_default_encoding(v: &str) -> bool {
+    v == "utf-8"
+}
+
+/// Codificación de una etiqueta de juego de caracteres. Solo las compatibles con ASCII y con
+/// salida propia: UTF-16 y `replacement` se descartan (`encoding_rs` las codifica en UTF-8).
+pub fn encoding_for(label: &str) -> Option<&'static encoding_rs::Encoding> {
+    let enc = encoding_rs::Encoding::for_label(label.as_bytes())?;
+    (enc.output_encoding() == enc && enc.is_ascii_compatible()).then_some(enc)
 }
 
 fn is_true(v: &bool) -> bool {
@@ -305,6 +327,7 @@ impl Default for SessionConfig {
             proxy: None,
             legacy_algorithms: false,
             term: "xterm-256color".into(),
+            encoding: default_encoding(),
             max_auth_attempts: 3,
             connect_timeout_secs: 15,
             keepalive_secs: Some(30),
@@ -643,6 +666,15 @@ pub fn parse_proxy(s: &str) -> std::result::Result<(ProxyKind, String, u16), Str
     Ok((kind, host.to_string(), port))
 }
 
+fn check_encoding(label: &str) -> std::result::Result<(), String> {
+    match encoding_for(label) {
+        Some(_) => Ok(()),
+        None => Err(format!(
+            "juego de caracteres `{label}` no soportado (etiquetas WHATWG como utf-8, iso-8859-1, shift_jis, koi8-r)"
+        )),
+    }
+}
+
 /// Profundidad máxima de la cadena `template` (sesión, plantilla, plantilla de la plantilla…).
 pub const MAX_TEMPLATE_DEPTH: usize = 8;
 
@@ -760,6 +792,10 @@ pub fn load_sessions(dir: &Path) -> Result<Vec<SessionConfig>> {
                 msg,
             })?;
         }
+        check_encoding(&s.encoding).map_err(|msg| Error::Parse {
+            path: path.display().to_string(),
+            msg,
+        })?;
         // Carpeta inválida al cargar = raíz; no rompe la carga.
         s.folder = normalize_folder(&s.folder).unwrap_or_default();
         out.push(s);
@@ -812,6 +848,10 @@ pub fn save_session(dir: &Path, session: &SessionConfig) -> Result<PathBuf> {
     if let Some(px) = session.proxy.as_deref().filter(|p| !p.trim().is_empty()) {
         parse_proxy(px).map_err(perr)?;
     }
+    check_encoding(&session.encoding).map_err(|msg| Error::Parse {
+        path: path.display().to_string(),
+        msg,
+    })?;
     let mut session = session.clone();
     session.folder = folder;
     let text = match session.template.clone() {
@@ -1295,6 +1335,32 @@ mod tests {
         )
         .unwrap();
         assert!(load_sessions(d.path()).is_err());
+    }
+
+    #[test]
+    fn encoding_por_defecto_y_validacion() {
+        let old: SessionConfig = toml::from_str("name = \"a\"\nhost = \"h\"\n").unwrap();
+        assert_eq!(old.encoding, "utf-8");
+        assert!(!toml::to_string_pretty(&old).unwrap().contains("encoding"));
+        assert!(encoding_for("iso-8859-1").is_some());
+        assert!(encoding_for("Shift_JIS").is_some());
+        assert!(encoding_for("utf-16le").is_none());
+        assert!(encoding_for("no-existe").is_none());
+
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(
+            d.path().join("a.toml"),
+            "host = \"h\"\nencoding = \"latin7-no\"\n",
+        )
+        .unwrap();
+        assert!(load_sessions(d.path()).is_err());
+        std::fs::remove_file(d.path().join("a.toml")).unwrap();
+        std::fs::write(
+            d.path().join("b.toml"),
+            "host = \"h\"\nencoding = \"koi8-r\"\n",
+        )
+        .unwrap();
+        assert_eq!(load_sessions(d.path()).unwrap()[0].encoding, "koi8-r");
     }
 
     #[test]

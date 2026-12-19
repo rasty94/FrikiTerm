@@ -118,6 +118,13 @@ pub fn parse_remote(s: &str) -> Result<Forward, String> {
     })
 }
 
+/// Etiqueta de juego de caracteres que entienda `friki-core` (validada al parsear).
+fn parse_encoding(s: &str) -> Result<String, String> {
+    friki_core::config::encoding_for(s)
+        .map(|_| s.to_string())
+        .ok_or_else(|| format!("juego de caracteres no soportado: {s}"))
+}
+
 /// `[bind:]puerto` (SOCKS5).
 pub fn parse_dynamic(s: &str) -> Result<Forward, String> {
     let err = || format!("`{s}`: se esperaba [bind:]puerto");
@@ -210,6 +217,9 @@ pub struct ConnArgs {
     /// Intentos de reconexión automática si se pierde la conexión (0 = desactivada). Solo en `ssh`.
     #[arg(long, value_name = "N")]
     pub reconnect: Option<u32>,
+    /// Juego de caracteres del remoto (etiqueta WHATWG: `iso-8859-1`, `shift_jis`, `koi8-r`...).
+    #[arg(long, value_name = "ETIQUETA", value_parser = parse_encoding)]
+    pub encoding: Option<String>,
 }
 
 impl ConnArgs {
@@ -244,6 +254,9 @@ impl ConnArgs {
         }
         if let Some(r) = self.reconnect {
             cfg.reconnect_attempts = r;
+        }
+        if let Some(e) = self.encoding {
+            cfg.encoding = e;
         }
         cfg.forward_agent |= self.forward_agent;
         cfg.forward_x11 |= self.forward_x11;
