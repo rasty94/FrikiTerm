@@ -98,3 +98,8 @@ export function formatMtime(secs: number | null): string {
   if (secs === null) return "—";
   return MTIME_FMT.format(new Date(secs * 1000));
 }
+
+/** Aviso del botón «Elegir carpeta local»: en Android no se elige carpeta, los ficheros van al directorio de la app. */
+export function pickLocalHint(android: boolean, root: string): string | null {
+  return android ? `En Android los ficheros se guardan en ${root}` : null;
+}

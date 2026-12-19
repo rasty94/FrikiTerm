@@ -10,7 +10,7 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use friki_xfer::local::LocalFs;
 use friki_xfer::queue::{Direction as QDir, Job, Queue, QueueEvent, QueueOptions, Resume};
 use friki_xfer::{Entry, Kind, RemoteFs, join, safe_name};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use tokio::sync::{mpsc, oneshot};
 
@@ -138,10 +138,6 @@ fn entry_dto(e: Entry) -> EntryDto {
 
 #[tauri::command]
 pub async fn sftp_open(state: State<'_, AppState>, conn: ConnId) -> Result<SftpId, CmdError> {
-    // shortcut: sin SFTP en Android (no hay directorio personal para el panel local), hasta diseñarlo allí.
-    if cfg!(target_os = "android") {
-        return crate::error::not_on_android("SFTP");
-    }
     sftp_open_op(&state, conn).await
 }
 
@@ -155,14 +151,29 @@ pub async fn sftp_open_op(state: &AppState, conn: ConnId) -> Result<SftpId, CmdE
     }))
 }
 
+/// Raíz inicial del panel local. En Android, `FrikiTerm/` dentro de la carpeta de descargas de la app
+/// (`Android/data/<app>/files/Download`, sin permisos); en escritorio, el directorio personal.
 #[tauri::command]
-pub async fn local_root(_state: State<'_, AppState>) -> Result<String, CmdError> {
+pub async fn local_root(app: AppHandle, _state: State<'_, AppState>) -> Result<String, CmdError> {
+    if cfg!(target_os = "android") {
+        // shortcut: solo el directorio de la app; para elegir cualquier carpeta hace falta SAF (content://).
+        let dir = app
+            .path()
+            .download_dir()
+            .map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))?
+            .join("FrikiTerm");
+        std::fs::create_dir_all(&dir).map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))?;
+        return Ok(dir.to_string_lossy().into_owned());
+    }
     Ok(home()?.to_string_lossy().into_owned())
 }
 
-/// El diálogo lo abre Rust con tauri-plugin-dialog.
+/// El diálogo lo abre Rust con tauri-plugin-dialog. En Android la UI no lo ofrece (ver `local_root`).
 #[tauri::command]
 pub async fn local_pick_root(app: AppHandle) -> Result<Option<String>, CmdError> {
+    if cfg!(target_os = "android") {
+        return crate::error::not_on_android("Elegir carpeta local");
+    }
     Ok(pick(&app, true)
         .await
         .map(|p| p.to_string_lossy().into_owned()))

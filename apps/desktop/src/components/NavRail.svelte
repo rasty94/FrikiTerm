@@ -3,10 +3,8 @@
   import type { IconName } from "../lib/icons";
   import type { ThemePref } from "../lib/types";
   import Icon from "./Icon.svelte";
-  import { isAndroid } from "../lib/shortcuts";
 
-  // shortcut: SFTP oculto en Android (sin directorio personal para el panel local), hasta diseñarlo allí.
-  const allItems: { name: ViewName; label: string; icon: IconName }[] = [
+  const items: { name: ViewName; label: string; icon: IconName }[] = [
     { name: "hosts", label: "Hosts", icon: "server" },
     { name: "terminal", label: "Terminal", icon: "terminal" },
     { name: "sftp", label: "SFTP", icon: "folder" },
@@ -14,7 +12,6 @@
     { name: "snippets", label: "Snippets", icon: "braces" },
     { name: "forwards", label: "Redirecciones", icon: "arrows" },
   ];
-  const items = allItems.filter((it) => !(isAndroid() && it.name === "sftp"));
 
   // Mismo vocabulario que el selector de Ajustes; el ciclo es sistema -> claro -> oscuro -> sistema.
   const THEME_NEXT: Record<ThemePref, ThemePref> = { system: "light", light: "dark", dark: "system" };

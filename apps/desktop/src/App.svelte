@@ -43,8 +43,6 @@
 
   function run(action: ShortcutAction) {
     const tab = tabById(app.activeTab);
-    // shortcut: sin SFTP en Android hasta diseñar su panel local allí.
-    if (action === "view:sftp" && isAndroid()) return;
     if (action.startsWith("view:")) app.view = action.slice(5) as typeof app.view;
     else if (action === "newTab") app.quick++;
     else if (action === "closeTab") {

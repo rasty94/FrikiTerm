@@ -21,7 +21,8 @@
   import { addConn, queueJobs, removeConn, sessions, setConnSftp } from "../lib/sessions.svelte";
   import { app } from "../lib/state.svelte";
   import type { ConnId, EntryDto, FsRef } from "../lib/types";
-  import { joinPath, rootLabel, type SortKey, type SortState } from "../lib/sftp-logic";
+  import { joinPath, pickLocalHint, rootLabel, type SortKey, type SortState } from "../lib/sftp-logic";
+  import { isAndroid } from "../lib/shortcuts";
 
   type Side = "local" | "remote";
   interface Pane {
@@ -59,6 +60,8 @@
   const sshHosts = $derived(app.hosts.filter((h) => h.protocol === "ssh"));
   /** Nombre de la raíz local; su ruta (`local.path`) es relativa a ella ("" = la raíz). */
   const localName = $derived(local.fs?.kind === "local" ? rootLabel(local.fs.root) : "Local");
+  /** En Android no se elige carpeta local: el panel trabaja en el directorio de la app (`local_root`). */
+  const pickHint = $derived(pickLocalHint(isAndroid(), local.fs?.kind === "local" ? local.fs.root : "el directorio de la app"));
   const activeInfo = $derived(sessions.conns.find((c) => c.id === activeConn) ?? null);
   /** Valor del selector del panel remoto: "c:<id>" conexión abierta, "h:<nombre>" host guardado. */
   const remoteValue = $derived(activeConn !== null ? `c:${activeConn}` : "");
@@ -351,7 +354,7 @@
       ontransfer={(src) => onRowTransfer("local", src)}
     >
       {#snippet headerExtra()}
-        <button class="icon-btn" title="Elegir carpeta local…" aria-label="Elegir carpeta local" onclick={pickLocalRoot}><Icon name="folder" /></button>
+        <button class="icon-btn" title={pickHint ?? "Elegir carpeta local…"} aria-label="Elegir carpeta local" onclick={pickLocalRoot} disabled={pickHint !== null}><Icon name="folder" /></button>
         <span class="vsep" aria-hidden="true"></span>
         {@render fileOps("local")}
       {/snippet}
@@ -436,5 +439,6 @@
   .dialog h3 { font-size: 15px; overflow-wrap: anywhere; }
   .dialog p { margin: 0; color: var(--fg-dim); }
   .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
-  @media (max-width: 720px) { .panes { grid-template-columns: 1fr; } }
+  /* En una columna, local y remoto se reparten la altura y cada tabla hace scroll dentro. */
+  @media (max-width: 720px) { .panes { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
 </style>
