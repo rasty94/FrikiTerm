@@ -164,6 +164,10 @@ Guarda el `.jks` y sus contraseñas fuera del repositorio (gestor de contraseña
 
 Para compilar y firmar en local, crea `apps/desktop/src-tauri/gen/android/keystore.properties` (ignorado por git) con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`; `app/build.gradle.kts` lo lee solo si existe, y sin él los builds de depuración siguen funcionando. Con JDK 17 y el NDK 28.2 (`ANDROID_HOME`, `NDK_HOME`): `npx tauri android build --apk --target aarch64` en `apps/desktop`.
 
+### Idioma
+
+FrikiTerm sale en español o en inglés según el idioma del sistema (español si empieza por `es`; si no, inglés). Para fijarlo: `friki --lang es|en`, `language = "es"|"en"` en `config.toml`, la variable `FRIKI_LANG`, o Ajustes → Idioma en la aplicación de escritorio. Ver [I18N.md](I18N.md).
+
 ## 4. Compilar desde el código fuente
 
 Requisitos:

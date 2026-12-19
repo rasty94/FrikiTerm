@@ -1,5 +1,7 @@
 # FrikiTerm
 
+> **In English:** FrikiTerm is an SSH/terminal client (CLI, TUI and Tauri desktop app) written from scratch in Rust. The interface speaks Spanish and English: it follows the system language by default; use `friki --lang en`, `language = "en"` in `config.toml`, `FRIKI_LANG=en` or Settings → Language in the desktop app. The documentation is in Spanish.
+
 Cliente SSH/terminal propio, escrito desde cero a partir de los RFC y de los requisitos de [TODO.md](TODO.md) (sala limpia: no copia ni traduce código de ningún producto). Arquitectura y contrato entre crates en [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```sh
@@ -29,6 +31,8 @@ cargo run -p friki-cli -- sessions import-ssh-config
 | `sessions import --from putty\|securecrt RUTA [--dry-run]` | Importa sesiones de PuTTY (`.reg`) o SecureCRT (carpeta `Sessions`) sin sobrescribir; `--dry-run` lista sin guardar |
 
 Opciones de conexión comunes: `-p`, `-l`, `-i`, `-J [user@]host[:puerto][,…]`, `--proxy http://host:puerto|socks5://host:puerto` (proxy de salida HTTP CONNECT o SOCKS5 sin autenticación ni credenciales; con `-J` se aplica al primer salto), `-L/-R [bind:]puerto:host:puerto`, `-D [bind:]puerto`, `-A`, `--require-strict-kex`, `--legacy-algorithms`. Las transferencias aceptan `--json` (eventos JSON por línea en stdout) y muestran barra de progreso en stderr si es un TTY.
+
+Idioma: español o inglés. Por defecto, el del sistema (español si empieza por `es`; si no, inglés); se fija con `--lang es|en`, con `language = "es"|"en"` en `config.toml` o con `FRIKI_LANG`. En Desktop, en Ajustes → Idioma. Detalles en [docs/I18N.md](docs/I18N.md).
 
 Códigos de salida: 0 correcto · 250 uso · 251 red · 252 autenticación · 253 clave de host · 254 otros (permisos o ruta inexistente incluidos). `man` y completions: `cargo run -p xtask -- assets`.
 

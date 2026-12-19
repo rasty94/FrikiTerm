@@ -3,6 +3,7 @@
 #   scripts/release-notes.sh vX.Y.Z <fichero de notas>   -> escribe las notas e imprime el título
 # La sección es «## vX.Y.Z (fecha)» con un lema opcional: «## vX.Y.Z (fecha) — lema».
 # Falla si la sección no existe o está vacía: no se publica una release sin notas.
+# Resumen en inglés opcional: un párrafo «**In English:** …» al final de la sección del CHANGELOG.
 set -euo pipefail
 
 tag="${1:?uso: release-notes.sh vX.Y.Z <fichero>}"
@@ -22,6 +23,8 @@ body="$(awk -v h="${header}" '$0 == h {on=1; next} on && /^## / {exit} on' "${ch
 
 repo="${GITHUB_REPOSITORY:-rasty94/FrikiTerm}"
 cat >"${out}" <<EOF
+> **English:** release notes are in Spanish; a summary in English follows them when the version has one («In English»). FrikiTerm itself is available in English: it follows the system language, or use \`friki --lang en\` / Settings → Language.
+
 ## Novedades
 
 ${body}
