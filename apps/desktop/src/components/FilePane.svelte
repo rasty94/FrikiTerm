@@ -30,6 +30,8 @@
     /** Si se da, `path` es relativa a una raíz con este nombre ("" = la raíz). */
     rootName?: string;
     headerExtra?: import("svelte").Snippet;
+    /** Texto secundario bajo la cabecera (visible también en táctil, donde no hay `title`). */
+    note?: string;
     /** Sustituye al título visible (p. ej. el selector de host del panel remoto). */
     heading?: import("svelte").Snippet;
     /** Si se da, ocupa el lugar de la tabla (estado sin conexión). */
@@ -53,6 +55,7 @@
     rootEl = $bindable(),
     rootName,
     headerExtra,
+    note,
     heading,
     placeholder,
     onnavigate,
@@ -121,6 +124,7 @@
     {#if heading}{@render heading()}{:else}<span class="title"><Icon name="monitor" size={15} />{title}</span>{/if}
     <div class="extra">{@render headerExtra?.()}</div>
   </header>
+  {#if note}<p class="note">{note}</p>{/if}
 
   {#if placeholder}
     {@render placeholder()}
@@ -185,6 +189,7 @@
   .title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--fg); }
   .title :global(svg) { color: var(--fg-dim); }
   .extra { display: flex; gap: 2px; margin-left: auto; align-items: center; }
+  .note { margin: 0; padding: 4px 14px 0; font-size: 12px; color: var(--fg-dim); }
   .crumbs { display: flex; align-items: center; gap: 6px; padding: 6px 10px 6px 6px; border-bottom: 1px solid var(--border); }
   .up { width: 26px; height: 26px; }
   .trail {
