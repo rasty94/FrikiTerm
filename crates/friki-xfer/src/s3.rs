@@ -139,13 +139,17 @@ impl S3Fs {
         let endpoint =
             Url::parse(&endpoint).map_err(|e| Error::Protocol(format!("endpoint: {e}")))?;
         // Las credenciales firman peticiones: solo viajan en claro a loopback (o con opt-in).
-        if endpoint.scheme() == "http"
-            && !loopback(&endpoint)
-            && std::env::var("FRIKI_S3_INSECURE").as_deref() != Ok("1")
-        {
-            return Err(Error::Protocol(
-                "endpoint S3 http:// no local; usa https o FRIKI_S3_INSECURE=1".into(),
-            ));
+        if endpoint.scheme() == "http" && !loopback(&endpoint) {
+            if std::env::var("FRIKI_S3_INSECURE").as_deref() != Ok("1") {
+                return Err(Error::Protocol(
+                    "endpoint S3 http:// no local; usa https o FRIKI_S3_INSECURE=1".into(),
+                ));
+            }
+            // Opt-in explícito: las credenciales firman peticiones en claro. Solo el host, sin URL completa.
+            eprintln!(
+                "friki: aviso: endpoint S3 {} sin TLS: credenciales en claro (FRIKI_S3_INSECURE=1)",
+                endpoint.host_str().unwrap_or("?")
+            );
         }
         let style = if o.path_style || o.endpoint.is_some() || o.bucket.contains('.') {
             UrlStyle::Path
