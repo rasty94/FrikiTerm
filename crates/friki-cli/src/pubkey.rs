@@ -17,11 +17,11 @@ fn read_pubkey(path: Option<&Path>) -> anyhow::Result<String> {
                 .iter()
                 .map(|n| ssh.join(n))
                 .find(|p| p.is_file())
-                .ok_or_else(|| UsageError("no hay clave pública; indica una con -i".into()))?
+                .ok_or_else(|| UsageError(m!("no_pubkey")))?
         }
     };
     pubkey::read_pubkey(&path)?
-        .ok_or_else(|| UsageError(format!("{} no es una clave pública", path.display())).into())
+        .ok_or_else(|| UsageError(m!("not_a_pubkey", path = path.display())).into())
 }
 
 pub async fn install(args: PubkeyArgs) -> anyhow::Result<i32> {
@@ -52,9 +52,9 @@ pub async fn install(args: PubkeyArgs) -> anyhow::Result<i32> {
     let res = pubkey::install(&conn, &key).await;
     let _ = conn.disconnect().await;
     if res? {
-        println!("clave instalada en {AUTHORIZED}");
+        println!("{}", m!("key_installed", path = AUTHORIZED));
     } else {
-        println!("la clave ya estaba instalada");
+        println!("{}", m!("key_already_installed"));
     }
     Ok(0)
 }

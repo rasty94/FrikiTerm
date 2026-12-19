@@ -115,7 +115,7 @@ fn quit_code(n: i64) -> i32 {
     match i32::try_from(n) {
         Ok(c @ 0..=249) => c,
         _ => {
-            eprintln!("friki: aviso: crt.Quit({n}) fuera de 0..=249; se usa 254");
+            crate::warn(&m!("quit_out_of_range", n = n));
             crate::EXIT_OTHER
         }
     }
@@ -179,11 +179,11 @@ impl ScriptHost for StreamHost {
     }
 
     async fn connect(&self, _target: &str) -> Result<(), String> {
-        Err("crt.Session.Connect no está disponible en la CLI; usa --target".into())
+        Err(m!("script_connect_unavailable"))
     }
 
     async fn disconnect(&self) -> Result<(), String> {
-        Err("crt.Session.Disconnect no está disponible en la CLI".into())
+        Err(m!("script_disconnect_unavailable"))
     }
 
     fn connected(&self) -> bool {
@@ -198,18 +198,20 @@ impl ScriptHost for StreamHost {
 /// Sin `--target`: el script corre sin pantalla y toda operación de sesión falla.
 struct NoSession;
 
-const NO_SESSION: &str = "sin sesión: usa --target";
+fn no_session() -> String {
+    m!("script_no_session")
+}
 
 #[async_trait::async_trait]
 impl ScriptHost for NoSession {
     async fn send(&self, _: &str) -> Result<(), String> {
-        Err(NO_SESSION.into())
+        Err(no_session())
     }
     async fn wait_for_strings(&self, _: &[String], _: Duration) -> Result<Option<usize>, String> {
-        Err(NO_SESSION.into())
+        Err(no_session())
     }
     async fn read_string(&self, _: &[String], _: Duration) -> Result<Option<String>, String> {
-        Err(NO_SESSION.into())
+        Err(no_session())
     }
     fn screen_text(&self) -> Vec<String> {
         Vec::new()
@@ -218,10 +220,10 @@ impl ScriptHost for NoSession {
         (1, 1)
     }
     async fn connect(&self, _: &str) -> Result<(), String> {
-        Err(NO_SESSION.into())
+        Err(no_session())
     }
     async fn disconnect(&self) -> Result<(), String> {
-        Err(NO_SESSION.into())
+        Err(no_session())
     }
     fn connected(&self) -> bool {
         false
@@ -234,12 +236,16 @@ impl ScriptHost for NoSession {
 pub async fn run(args: ScriptArgs) -> anyhow::Result<i32> {
     let source = std::fs::read_to_string(&args.file)?;
     if !args.allow_read.is_empty() || !args.allow_write.is_empty() || args.allow_connect {
-        eprintln!(
-            "friki: aviso: script con permisos ampliados: lectura {} ruta(s), escritura {} ruta(s), conexión {}",
-            args.allow_read.len(),
-            args.allow_write.len(),
-            if args.allow_connect { "sí" } else { "no" }
-        );
+        crate::warn(&m!(
+            "script_permissions",
+            read = args.allow_read.len(),
+            write = args.allow_write.len(),
+            connect = if args.allow_connect {
+                m!("yes")
+            } else {
+                m!("no")
+            }
+        ));
     }
     let perms = Permissions {
         read: args.allow_read,
