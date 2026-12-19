@@ -1,0 +1,6 @@
+{
+  "title": "Language",
+  "auto": "Automatic (system)",
+  "hint": "↑↓ choose · Enter accept · Esc cancel",
+  "save_error": "could not save the language: {error}"
+}

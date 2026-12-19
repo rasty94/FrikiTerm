@@ -26,6 +26,7 @@
     "kermit-send": "enviar ficheros (Kermit)",
     "kermit-recv": "recibir ficheros (Kermit)",
     "run-script": "ejecutar un script (.rhai)",
+    "language": "cambiar el idioma",
     "help": "esta ayuda",
     "quit": "salir"
   }
