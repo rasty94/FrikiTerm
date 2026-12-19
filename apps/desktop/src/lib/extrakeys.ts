@@ -1,16 +1,18 @@
+import { t } from "./i18n.svelte";
+
 // Teclas extra para el teclado en pantalla (móvil): las que no trae o cuestan de escribir.
 
 export type ExtraKey = "esc" | "tab" | "up" | "down" | "left" | "right" | "home" | "end";
 
 export const EXTRA_KEYS: { key: ExtraKey; label: string; name: string }[] = [
-  { key: "esc", label: "Esc", name: "Escape" },
-  { key: "tab", label: "Tab", name: "Tabulador" },
-  { key: "left", label: "←", name: "Flecha izquierda" },
-  { key: "down", label: "↓", name: "Flecha abajo" },
-  { key: "up", label: "↑", name: "Flecha arriba" },
-  { key: "right", label: "→", name: "Flecha derecha" },
-  { key: "home", label: "Inicio", name: "Inicio" },
-  { key: "end", label: "Fin", name: "Fin" },
+  { key: "esc", label: "Esc", get name() { return t("lib.extrakeys.esc"); } },
+  { key: "tab", label: "Tab", get name() { return t("lib.extrakeys.tab"); } },
+  { key: "left", label: "←", get name() { return t("lib.extrakeys.left"); } },
+  { key: "down", label: "↓", get name() { return t("lib.extrakeys.down"); } },
+  { key: "up", label: "↑", get name() { return t("lib.extrakeys.up"); } },
+  { key: "right", label: "→", get name() { return t("lib.extrakeys.right"); } },
+  { key: "home", get label() { return t("lib.extrakeys.home"); }, get name() { return t("lib.extrakeys.home"); } },
+  { key: "end", get label() { return t("lib.extrakeys.end"); }, get name() { return t("lib.extrakeys.end"); } },
 ];
 
 /** Símbolos que el teclado en pantalla esconde en otra página. */

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { t } from "../lib/i18n.svelte";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import FilePane, { type DragPayload } from "../components/FilePane.svelte";
   import TransferQueue from "../components/TransferQueue.svelte";
@@ -59,9 +60,9 @@
 
   const sshHosts = $derived(app.hosts.filter((h) => h.protocol === "ssh"));
   /** Nombre de la raíz local; su ruta (`local.path`) es relativa a ella ("" = la raíz). */
-  const localName = $derived(local.fs?.kind === "local" ? rootLabel(local.fs.root) : "Local");
+  const localName = $derived(local.fs?.kind === "local" ? rootLabel(local.fs.root) : t("sftp.local"));
   /** En Android no se elige carpeta local: el panel trabaja en el directorio de la app (`local_root`). */
-  const pickHint = $derived(pickLocalHint(isAndroid(), local.fs?.kind === "local" ? local.fs.root : "el directorio de la app"));
+  const pickHint = $derived(pickLocalHint(isAndroid(), local.fs?.kind === "local" ? local.fs.root : t("sftp.appDir")));
   const activeInfo = $derived(sessions.conns.find((c) => c.id === activeConn) ?? null);
   /** Valor del selector del panel remoto: "c:<id>" conexión abierta, "h:<nombre>" host guardado. */
   const remoteValue = $derived(activeConn !== null ? `c:${activeConn}` : "");
@@ -186,7 +187,7 @@
   async function enqueue(jobs: { direction: "upload" | "download"; src: string; dst: string; recursive: boolean; name: string }[]) {
     const sftp = activeInfo?.sftp;
     if (sftp == null || !local.fs || local.fs.kind !== "local") {
-      topError = "Conecta un host y elige una carpeta local primero";
+      topError = t("sftp.needConnAndFolder");
       return;
     }
     topError = null;
@@ -216,7 +217,7 @@
   async function uploadOsPaths(paths: string[]) {
     const sftp = activeInfo?.sftp;
     if (sftp == null) {
-      topError = "Conecta un host antes de soltar ficheros";
+      topError = t("sftp.needConn");
       return;
     }
     topError = null;
@@ -305,29 +306,29 @@
     op === null
       ? ""
       : op.op.kind === "mkdir"
-        ? "Nueva carpeta"
+        ? t("sftp.newFolder")
         : op.op.kind === "rename"
-          ? `Renombrar «${op.op.entry.name}»`
-          : `Eliminar «${op.op.entry.name}»?`,
+          ? t("sftp.renameTitle", { name: op.op.entry.name })
+          : t("sftp.deleteTitle", { name: op.op.entry.name }),
   );
 </script>
 
 {#snippet fileOps(side: Side)}
   {@const p = paneOf(side)}
   {@const sel = selectedEntry(p)}
-  <button class="icon-btn" title="Nueva carpeta" aria-label="Nueva carpeta" onclick={() => openOp(side, { kind: "mkdir" })} disabled={!p.fs}><Icon name="folderPlus" /></button>
-  <button class="icon-btn" title="Renombrar" aria-label="Renombrar" onclick={() => sel && openOp(side, { kind: "rename", entry: sel })} disabled={!sel}><Icon name="pencil" /></button>
-  <button class="icon-btn danger-hover" title="Eliminar" aria-label="Eliminar" onclick={() => sel && openOp(side, { kind: "delete", entry: sel })} disabled={!sel}><Icon name="trash" /></button>
+  <button class="icon-btn" title={t("sftp.newFolder")} aria-label={t("sftp.newFolder")} onclick={() => openOp(side, { kind: "mkdir" })} disabled={!p.fs}><Icon name="folderPlus" /></button>
+  <button class="icon-btn" title={t("sftp.rename")} aria-label={t("sftp.rename")} onclick={() => sel && openOp(side, { kind: "rename", entry: sel })} disabled={!sel}><Icon name="pencil" /></button>
+  <button class="icon-btn danger-hover" title={t("sftp.delete")} aria-label={t("sftp.delete")} onclick={() => sel && openOp(side, { kind: "delete", entry: sel })} disabled={!sel}><Icon name="trash" /></button>
 {/snippet}
 
 {#snippet noConn()}
   <div class="empty-state">
     <span class="ico"><Icon name={busy ? "refresh" : "server"} size={20} /></span>
-    <h3>{busy ? `Conectando a ${hostName}…` : "Sin conexión remota"}</h3>
+    <h3>{busy ? t("sftp.connectingTo", { host: hostName }) : t("sftp.noRemote")}</h3>
     <p>
       {sshHosts.length || sessions.conns.length
-        ? "Elige un host en la cabecera de este panel. Después arrastra archivos entre paneles para transferirlos."
-        : "No hay hosts SSH guardados. Crea uno en Hosts para explorar sus archivos."}
+        ? t("sftp.pickHost")
+        : t("sftp.noHosts")}
     </p>
   </div>
 {/snippet}
@@ -340,7 +341,7 @@
   <div class="panes">
     <FilePane
       side="local"
-      title="Local"
+      title={t("sftp.local")}
       path={local.path}
       rootName={localName}
       note={pickHint ?? undefined}
@@ -355,7 +356,7 @@
       ontransfer={(src) => onRowTransfer("local", src)}
     >
       {#snippet headerExtra()}
-        <button class="icon-btn" title={pickHint ?? "Elegir carpeta local…"} aria-label="Elegir carpeta local" onclick={pickLocalRoot} disabled={pickHint !== null}><Icon name="folder" /></button>
+        <button class="icon-btn" title={pickHint ?? t("sftp.pickFolderTitle")} aria-label={t("sftp.pickFolder")} onclick={pickLocalRoot} disabled={pickHint !== null}><Icon name="folder" /></button>
         <span class="vsep" aria-hidden="true"></span>
         {@render fileOps("local")}
       {/snippet}
@@ -363,7 +364,7 @@
 
     <FilePane
       side="remote"
-      title={activeInfo ? `Remoto · ${activeInfo.host}` : "Remoto"}
+      title={activeInfo ? t("sftp.remoteHost", { host: activeInfo.host }) : t("sftp.remote")}
       path={remote.path}
       entries={remote.entries}
       loading={remote.loading}
@@ -381,14 +382,14 @@
       {#snippet heading()}
         <span class="host-pick">
           <span class="dot {activeInfo ? 'open' : busy ? 'connecting' : 'closed'}" aria-hidden="true"></span>
-          <select aria-label="Host remoto" value={remoteValue} disabled={busy} onchange={(e) => void pickRemote(e.currentTarget)}>
-            <option value="" disabled>{busy ? "Conectando…" : "Elegir host…"}</option>
+          <select aria-label={t("sftp.remoteHostLabel")} value={remoteValue} disabled={busy} onchange={(e) => void pickRemote(e.currentTarget)}>
+            <option value="" disabled>{t(busy ? "sftp.connecting" : "sftp.pickHostOption")}</option>
             {#if sessions.conns.length}
-              <optgroup label="Conexiones abiertas">
+              <optgroup label={t("sftp.openConns")}>
                 {#each sessions.conns as c (c.id)}<option value="c:{c.id}">{c.host}</option>{/each}
               </optgroup>
             {/if}
-            <optgroup label="Hosts guardados">
+            <optgroup label={t("sftp.savedHosts")}>
               {#each sshHosts as h (h.name)}<option value="h:{h.name}">{h.name}</option>{/each}
             </optgroup>
           </select>
@@ -397,7 +398,7 @@
       {#snippet headerExtra()}
         {@render fileOps("remote")}
         <span class="vsep" aria-hidden="true"></span>
-        <button class="icon-btn danger-hover" title="Desconectar" aria-label="Desconectar" onclick={disconnect} disabled={activeConn === null}><Icon name="power" /></button>
+        <button class="icon-btn danger-hover" title={t("sftp.disconnect")} aria-label={t("sftp.disconnect")} onclick={disconnect} disabled={activeConn === null}><Icon name="power" /></button>
       {/snippet}
     </FilePane>
   </div>
@@ -405,20 +406,20 @@
   <TransferQueue />
 
   {#if op}
-    <button class="scrim" aria-label="Cerrar" onclick={() => (op = null)}></button>
+    <button class="scrim" aria-label={t("sftp.close")} onclick={() => (op = null)}></button>
     <div class="dialog" role="dialog" aria-label={opTitle}>
       <form onsubmit={(e) => { e.preventDefault(); void runOp(); }}>
         <h3>{opTitle}</h3>
         {#if op.op.kind !== "delete"}
           <!-- svelte-ignore a11y_autofocus -->
-          <input bind:value={opName} placeholder="Nombre" aria-label="Nombre" autofocus />
+          <input bind:value={opName} placeholder={t("sftp.name")} aria-label={t("sftp.name")} autofocus />
         {:else}
-          <p>Esta acción no se puede deshacer.</p>
+          <p>{t("sftp.irreversible")}</p>
         {/if}
         <div class="actions">
-          <button type="button" onclick={() => (op = null)}>Cancelar</button>
+          <button type="button" onclick={() => (op = null)}>{t("sftp.cancel")}</button>
           <button type="submit" class={op.op.kind === "delete" ? "danger" : "primary"} disabled={busy}>
-            {op.op.kind === "delete" ? "Eliminar" : "Aceptar"}
+            {t(op.op.kind === "delete" ? "sftp.delete" : "sftp.ok")}
           </button>
         </div>
       </form>

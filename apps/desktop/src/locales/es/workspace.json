@@ -1,0 +1,11 @@
+{
+  "restoreRegion": "Restaurar sesiones anteriores",
+  "restoreOne": "Tienes 1 pestaña de la sesión anterior. Se reconectará al restaurar.",
+  "restoreMany": "Tienes {n} pestañas de la sesión anterior. Se reconectará al restaurar.",
+  "restore": "Restaurar sesiones anteriores",
+  "dismiss": "Descartar",
+  "emptyTitle": "Sin sesiones abiertas",
+  "emptyHint": "Abre un host guardado o conecta directamente con <code>usuario@host:puerto</code>.",
+  "goHosts": "Ir a Hosts",
+  "quickConnect": "Conexión rápida"
+}

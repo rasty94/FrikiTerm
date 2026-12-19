@@ -1,0 +1,102 @@
+{
+  "errors": {
+    "unsupported": "Feature not available yet"
+  },
+  "buttonbar": {
+    "tooManyBars": "Too many button bars",
+    "nameRequired": "Each bar needs a name (up to 64 characters, no line breaks)",
+    "duplicate": "Duplicate bar name: {name}",
+    "tooManyButtons": "Too many buttons in “{name}”",
+    "noLabel": "There is a button without a label in “{name}”",
+    "needsContent": "The button “{label}” in “{name}” needs a snippet or a text",
+    "textTooLong": "The text of the button “{label}” is too long",
+    "badEscape": "Invalid escape in the button “{label}” (use \\r \\n \\t \\e \\\\ or \\xHH)",
+    "noSnippet": "There is a button without a snippet in “{name}”"
+  },
+  "forward": {
+    "badBind": "Invalid listen address",
+    "badLocalPort": "Local port must be between 1 and 65535",
+    "badHost": "Invalid destination host",
+    "badHostPort": "Destination port must be between 1 and 65535"
+  },
+  "snippet": {
+    "nameRequired": "All snippets need a name",
+    "duplicate": "Duplicate name: {name}",
+    "empty": "The snippet “{name}” is empty"
+  },
+  "otp": {
+    "label": "The label must be between 1 and 64 characters",
+    "issuer": "The issuer cannot exceed 64 characters",
+    "digits": "Digits must be 6, 7 or 8",
+    "period": "The period must be between 1 and 300 seconds",
+    "secretMissing": "The secret is missing (Base32)",
+    "secretInvalid": "The secret is not valid Base32",
+    "uri": "Paste a URI that starts with otpauth://"
+  },
+  "hostForm": {
+    "baud": "Speed: positive integer (e.g. 115200)",
+    "fwdBindEmpty": "empty listen address",
+    "fwdPort": "listen port between 1 and 65535",
+    "fwdHost": "destination host is missing",
+    "fwdHostPort": "destination port between 1 and 65535",
+    "name": "The name is missing",
+    "device": "Choose or type a device",
+    "dataBits": "Between 5 and 8",
+    "stopBits": "1 or 2",
+    "host": "The host is missing",
+    "port": "Port between 1 and 65535",
+    "crl": "With revocation enabled, give at least one CRL file",
+    "int0off": "Integer of 0 or more (0 disables)",
+    "int1": "Integer of 1 or more",
+    "forward": "Forward {n}: {msg}"
+  },
+  "shortcuts": {
+    "newTab": "New tab (quick connect)",
+    "closeTab": "Close tab",
+    "nextTab": "Next tab",
+    "prevTab": "Previous tab",
+    "splitRight": "Split right",
+    "splitDown": "Split down",
+    "nextPane": "Next pane",
+    "broadcast": "Send to all panes (broadcast)",
+    "find": "Find in terminal",
+    "zoomIn": "Increase font size",
+    "zoomOut": "Decrease font size",
+    "zoomReset": "Default font size",
+    "view_hosts": "Go to Hosts",
+    "view_terminal": "Go to Terminal",
+    "view_sftp": "Go to SFTP",
+    "view_keychain": "Go to Keychain",
+    "view_snippets": "Go to Snippets",
+    "view_forwards": "Go to Forwards",
+    "view_settings": "Go to Settings",
+    "pageDown": "PgDn",
+    "pageUp": "PgUp"
+  },
+  "state": {
+    "barsLoadError": "Could not load the button bars: {error}",
+    "closeTab": "Close “{title}”? The active session will be closed.",
+    "maxSplit": "Only 2 levels of splitting are supported",
+    "closeOthers": "Close the other {n} tabs? Their active sessions will be closed.",
+    "broadcastOn": "Broadcast on: what you type goes to all panes of the tab",
+    "broadcastOff": "Broadcast off",
+    "close": "Close"
+  },
+  "sftp": {
+    "androidHint": "On Android, files are saved in {root}"
+  },
+  "extrakeys": {
+    "esc": "Escape",
+    "tab": "Tab",
+    "left": "Left arrow",
+    "down": "Down arrow",
+    "up": "Up arrow",
+    "right": "Right arrow",
+    "home": "Home",
+    "end": "End"
+  },
+  "rdp": {
+    "negotiatedNote": "Color depth and desktop effects are negotiated on connect: they change on reconnect. Frames per second and batching are adjusted live.",
+    "now": " (now {level})"
+  }
+}

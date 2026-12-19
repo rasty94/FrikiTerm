@@ -1,5 +1,6 @@
 // Lógica pura del explorador SFTP/local: orden, rutas y formato. Sin dependencias de Svelte ni Tauri.
 import type { EntryDto } from "./types";
+import { t } from "./i18n.svelte";
 
 export type SortKey = "name" | "size" | "mtime";
 export interface SortState {
@@ -101,5 +102,5 @@ export function formatMtime(secs: number | null): string {
 
 /** Aviso del botón «Elegir carpeta local»: en Android no se elige carpeta, los ficheros van al directorio de la app. */
 export function pickLocalHint(android: boolean, root: string): string | null {
-  return android ? `En Android los ficheros se guardan en ${root}` : null;
+  return android ? t("lib.sftp.androidHint", { root }) : null;
 }

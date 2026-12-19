@@ -5,6 +5,7 @@
   import { sessions } from "../lib/sessions.svelte";
   import type { ConnId, Forward, ForwardStatus } from "../lib/types";
   import Icon from "../components/Icon.svelte";
+  import { t } from "../lib/i18n.svelte";
   import { app } from "../lib/state.svelte";
 
   let conn = $state<ConnId | null>(null);
@@ -32,7 +33,7 @@
   });
 
   function describe(spec: Forward): string {
-    if (spec.kind === "dynamic") return `SOCKS en ${spec.bind}:${spec.port}`;
+    if (spec.kind === "dynamic") return t("forwards.socksOn", { addr: `${spec.bind}:${spec.port}` });
     const arrow = spec.kind === "local" ? "→" : "←";
     return `${spec.bind}:${spec.port} ${arrow} ${spec.host}:${spec.host_port}`;
   }
@@ -90,14 +91,14 @@
 <section class="view">
   <header class="view-head">
     <div class="titles">
-      <h1>Redirecciones</h1>
-      <span class="sub">Túneles de puertos (-L, -R, -D) sobre una conexión SSH abierta.</span>
+      <h1>{t("forwards.title")}</h1>
+      <span class="sub">{t("forwards.subtitle")}</span>
     </div>
     <div class="actions">
       <span class="conn">
         <span class="dot {conn === null ? 'closed' : 'open'}" aria-hidden="true"></span>
-        <select bind:value={conn} aria-label="Conexión">
-          <option value={null} disabled>{sessions.conns.length ? "Conexión abierta…" : "Sin conexiones"}</option>
+        <select bind:value={conn} aria-label={t("forwards.connection")}>
+          <option value={null} disabled>{sessions.conns.length ? t("forwards.openConn") : t("forwards.noConns")}</option>
           {#each sessions.conns as c (c.id)}
             <option value={c.id}>{c.host}</option>
           {/each}
@@ -111,61 +112,61 @@
   {#if conn === null}
     <div class="empty-state">
       <span class="ico"><Icon name="arrows" size={20} /></span>
-      <h3>Sin conexión SSH abierta</h3>
-      <p>Abre un host desde Hosts o SFTP; después podrás crear y activar sus redirecciones aquí.</p>
-      <div class="cta"><button class="primary" onclick={() => (app.view = "hosts")}><Icon name="server" />Ir a Hosts</button></div>
+      <h3>{t("forwards.emptyTitle")}</h3>
+      <p>{t("forwards.emptyHint")}</p>
+      <div class="cta"><button class="primary" onclick={() => (app.view = "hosts")}><Icon name="server" />{t("forwards.goHosts")}</button></div>
     </div>
   {:else}
     <div class="panel table-wrap">
       <table class="table">
-        <thead><tr><th>Tipo</th><th>Redirección</th><th>Escucha</th><th>Estado</th><th class="right">Activa</th></tr></thead>
+        <thead><tr><th>{t("forwards.colType")}</th><th>{t("forwards.colForward")}</th><th>{t("forwards.colListen")}</th><th>{t("forwards.colState")}</th><th class="right">{t("forwards.colActive")}</th></tr></thead>
         <tbody>
           {#each list as f (f.id)}
             <tr>
               <td><span class="badge kind">{kindLabel(f.spec.kind)}</span></td>
               <td class="mono">
                 {describe(f.spec)}
-                {#if !isLoopbackBind(f.spec.bind)}<span class="badge warn" title="Accesible desde otras máquinas">no loopback</span>{/if}
+                {#if !isLoopbackBind(f.spec.bind)}<span class="badge warn" title={t("forwards.reachable")}>no loopback</span>{/if}
               </td>
               <td class="mono dim">{f.listen}</td>
               <td>
                 {#if f.error}<span class="state err"><span class="dot failed"></span>{f.error}</span>
-                {:else}<span class="state"><span class="dot {f.active ? 'open' : 'closed'}"></span>{f.active ? "Activa" : "Parada"}</span>{/if}
+                {:else}<span class="state"><span class="dot {f.active ? 'open' : 'closed'}"></span>{f.active ? t("forwards.active") : t("forwards.stopped")}</span>{/if}
               </td>
               <td class="right">
-                <label class="switch" title={f.active ? "Parar" : "Arrancar"}>
-                  <input type="checkbox" role="switch" checked={f.active} onchange={() => toggle(f)} disabled={busy} aria-label="{f.active ? 'Parar' : 'Arrancar'} {describe(f.spec)}" />
+                <label class="switch" title={f.active ? t("forwards.stop") : t("forwards.start")}>
+                  <input type="checkbox" role="switch" checked={f.active} onchange={() => toggle(f)} disabled={busy} aria-label="{f.active ? t('forwards.stop') : t('forwards.start')} {describe(f.spec)}" />
                   <span></span>
                 </label>
               </td>
             </tr>
           {:else}
-            <tr class="none"><td colspan="5" class="center">Esta conexión aún no tiene redirecciones. Añade una abajo.</td></tr>
+            <tr class="none"><td colspan="5" class="center">{t("forwards.none")}</td></tr>
           {/each}
         </tbody>
       </table>
     </div>
 
     <form class="panel card" onsubmit={(e) => { e.preventDefault(); void add(); }}>
-      <h2>Nueva redirección</h2>
+      <h2>{t("forwards.new")}</h2>
       <div class="fields">
-        <label class="field">Tipo
+        <label class="field">{t("forwards.colType")}
           <select bind:value={draft.kind}>
-            <option value="local">-L local</option>
-            <option value="remote">-R remota</option>
-            <option value="dynamic">-D SOCKS</option>
+            <option value="local">{t("forwards.kindLocal")}</option>
+            <option value="remote">{t("forwards.kindRemote")}</option>
+            <option value="dynamic">{t("forwards.kindDynamic")}</option>
           </select>
         </label>
-        <label class="field">Escucha <input bind:value={draft.bind} placeholder="127.0.0.1" /></label>
-        <label class="field">Puerto <input bind:value={draft.port} inputmode="numeric" placeholder="8080" /></label>
+        <label class="field">{t("forwards.colListen")} <input bind:value={draft.bind} placeholder="127.0.0.1" /></label>
+        <label class="field">{t("forwards.port")} <input bind:value={draft.port} inputmode="numeric" placeholder="8080" /></label>
         {#if draft.kind !== "dynamic"}
-          <label class="field">Host destino <input bind:value={draft.host} placeholder="db.internal" /></label>
-          <label class="field">Puerto destino <input bind:value={draft.hostPort} inputmode="numeric" placeholder="5432" /></label>
+          <label class="field">{t("forwards.destHost")} <input bind:value={draft.host} placeholder="db.internal" /></label>
+          <label class="field">{t("forwards.destPort")} <input bind:value={draft.hostPort} inputmode="numeric" placeholder="5432" /></label>
         {/if}
       </div>
       {#if !check.ok && (draft.port || draft.host || draft.hostPort)}<p class="alert">{check.error}</p>{/if}
-      {#if check.ok && check.warning}<p class="alert warn">Escucha en una interfaz no loopback: otras máquinas podrán conectar.</p>{/if}
-      <div class="foot"><button type="submit" class="primary" disabled={!check.ok || busy}><Icon name="plus" />Añadir</button></div>
+      {#if check.ok && check.warning}<p class="alert warn">{t("forwards.nonLoopback")}</p>{/if}
+      <div class="foot"><button type="submit" class="primary" disabled={!check.ok || busy}><Icon name="plus" />{t("forwards.add")}</button></div>
     </form>
   {/if}
 </section>

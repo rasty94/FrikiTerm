@@ -1,0 +1,11 @@
+{
+  "restoreRegion": "Restore previous sessions",
+  "restoreOne": "You have 1 tab from the previous session. It will reconnect on restore.",
+  "restoreMany": "You have {n} tabs from the previous session. They will reconnect on restore.",
+  "restore": "Restore previous sessions",
+  "dismiss": "Dismiss",
+  "emptyTitle": "No open sessions",
+  "emptyHint": "Open a saved host or connect directly with <code>user@host:port</code>.",
+  "goHosts": "Go to Hosts",
+  "quickConnect": "Quick connect"
+}
