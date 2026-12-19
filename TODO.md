@@ -80,3 +80,8 @@ Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Deskto
 - [ ] Prueba a mano contra Windows 11 y Windows Server en una máquina virtual. Aplazada (2026-12-19): sin máquina virtual con Windows por ahora.
 - [ ] Después del MVP: audio, unidades compartidas, Kerberos, RD Gateway, importar `.rdp` y Android (ratón táctil y teclado).
 
+## 20. Versión 0.1.6 (añadido 2026-12-19)
+
+- [ ] **Multi-idioma** (español e inglés) en todo el programa: Desktop, TUI, CLI (también la ayuda de clap) y mensajes de error de los crates. Idioma del sistema por defecto y configurable (Ajustes en Desktop, `language` en `config.toml`, `FRIKI_LANG`). Fase 1: infraestructura (en curso); fase 2: traducción por áreas con agentes en paralelo.
+- [ ] **Importar desde Termius** leyendo su base de datos local (decidido el 2026-12-19, sabiendo que el formato no es oficial y puede romperse o estar cifrado). En curso. macOS protege el contenedor de Termius: para probarlo con datos reales hará falta dar permiso o copiar la carpeta.
+
