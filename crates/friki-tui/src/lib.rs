@@ -48,6 +48,7 @@ use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
 
 use dialog::clean;
+use i18n::{CATALOG, t};
 
 type Tui = Terminal<CrosstermBackend<Stdout>>;
 
@@ -219,10 +220,10 @@ impl Log {
             Ok(l) => {
                 log.logger = Some(l);
                 for w in warnings {
-                    log.output(format!("[friki] aviso: {}\r\n", clean(w)).as_bytes());
+                    log.output(t!(CATALOG, "log.warning", text = clean(w)).as_bytes());
                 }
             }
-            Err(e) => log.warn = Some(format!("SIN REGISTRO: {}", clean(&e.to_string()))),
+            Err(e) => log.warn = Some(t!(CATALOG, "log.no_log", error = clean(&e.to_string()))),
         }
         log
     }
@@ -232,7 +233,7 @@ impl Log {
             && let Err(e) = l.log_output(bytes)
         {
             self.logger = None;
-            self.warn = Some(format!("REGISTRO DETENIDO: {}", clean(&e.to_string())));
+            self.warn = Some(t!(CATALOG, "log.stopped", error = clean(&e.to_string())));
         }
     }
 
@@ -244,7 +245,7 @@ impl Log {
             && let Err(e) = l.log_input(bytes)
         {
             self.logger = None;
-            self.warn = Some(format!("REGISTRO DETENIDO: {}", clean(&e.to_string())));
+            self.warn = Some(t!(CATALOG, "log.stopped", error = clean(&e.to_string())));
         }
     }
 }
@@ -297,7 +298,7 @@ fn finish(exit: Option<i32>, last: Option<StreamEvent>) -> anyhow::Result<i32> {
     match last {
         Some(StreamEvent::Lost(msg)) => Err(Error::Network(msg).into()),
         Some(StreamEvent::Closed) => Ok(exit.unwrap_or(0)),
-        _ => exit.ok_or_else(|| Error::Network("canal cerrado sin estado de salida".into()).into()),
+        _ => exit.ok_or_else(|| Error::Network(t!(CATALOG, "log.channel_closed")).into()),
     }
 }
 

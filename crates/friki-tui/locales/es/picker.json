@@ -1,4 +1,5 @@
 {
   "invalid_target": "destino no válido: use [usuario@]host[:puerto]",
-  "no_matches": "  (sin coincidencias: Enter abre el texto como destino)"
+  "no_matches": "  (sin coincidencias: Enter abre el texto como destino)",
+  "footer": "Enter abre  Esc cancela  flechas eligen  izq/der pliegan"
 }

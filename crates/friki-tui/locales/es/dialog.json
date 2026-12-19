@@ -1,0 +1,33 @@
+{
+  "confirm_yes_hint": "Escriba yes y Enter; Esc cancela.",
+  "unknown_host": {
+    "title": "Clave de host desconocida",
+    "host": "Host:      {host}:{port}",
+    "algorithm": "Algoritmo: {algorithm}",
+    "fingerprint": "Huella:    {fingerprint}",
+    "hint1": "Escriba yes y Enter para guardar y continuar,",
+    "hint2": "once y Enter para aceptar solo esta vez. Esc cancela."
+  },
+  "changed_host": {
+    "title": "AVISO: LA CLAVE DEL HOST HA CAMBIADO",
+    "mitm": "Podría tratarse de un ataque de intermediario (MITM).",
+    "new_fingerprint": "Huella nueva:    {fingerprint}",
+    "old_fingerprint": "Huella anterior: {fingerprint}",
+    "hint1": "Esc cancela. Para aceptar solo esta vez escriba yes y pulse Enter.",
+    "hint2": "La clave nueva no se guarda."
+  },
+  "password": { "title": "Contraseña de {user}@{host}", "label": "Contraseña: " },
+  "passphrase": { "title": "Passphrase de {path}", "label": "Passphrase: " },
+  "kbd": {
+    "untrusted": "Texto enviado por el servidor (no es de confianza):",
+    "name": "  servidor> nombre: {name}",
+    "line": "  servidor> {line}",
+    "prompt": "[servidor] {text}",
+    "title": "El servidor {host} pregunta"
+  },
+  "paste": {
+    "title": "Pegar",
+    "question": "Pegar {lines} líneas sin bracketed paste? s/n (Esc cancela)"
+  },
+  "notice_close": "Enter para cerrar."
+}

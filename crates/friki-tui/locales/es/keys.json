@@ -1,0 +1,32 @@
+{
+  "invalid_prefix": "prefijo `{prefix}` no válido: se usa `{default}`",
+  "invalid_binding": "atajo `{name}` = `{text}` no válido: se ignora",
+  "binding_is_prefix": "atajo `{name}` = `{text}` coincide con el prefijo: se ignora",
+  "binding_duplicate": "atajo `{name}` = `{text}` repite el de `{other}`: se ignora",
+  "hint": " {p} {q} salir  {h} ayuda ",
+  "help_title": "Atajos (prefijo {p}, como tmux):",
+  "help_send_prefix": "  {p} {p}   enviar el prefijo al remoto",
+  "help_close": "(cualquier tecla cierra la ayuda)",
+  "actions": {
+    "new-tab": "pestaña nueva",
+    "close-pane": "cerrar el panel",
+    "next-tab": "pestaña siguiente",
+    "prev-tab": "pestaña anterior",
+    "split-horizontal": "dividir arriba/abajo",
+    "split-vertical": "dividir izquierda/derecha",
+    "focus-next": "panel siguiente",
+    "focus-prev": "panel anterior",
+    "scroll-up": "scrollback arriba",
+    "scroll-down": "scrollback abajo",
+    "sessions": "abrir sesión (pestaña nueva)",
+    "rename-tab": "renombrar la pestaña",
+    "search": "buscar en el scrollback",
+    "copy-mode": "modo copia",
+    "zmodem-send": "enviar ficheros (Zmodem)",
+    "kermit-send": "enviar ficheros (Kermit)",
+    "kermit-recv": "recibir ficheros (Kermit)",
+    "run-script": "ejecutar un script (.rhai)",
+    "help": "esta ayuda",
+    "quit": "salir"
+  }
+}

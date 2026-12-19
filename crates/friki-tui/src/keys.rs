@@ -5,6 +5,7 @@ use crossterm::event::{KeyEvent, KeyEventKind};
 use friki_core::config::AppConfig;
 use friki_term::{Key, Modifiers, parse_chord};
 
+use crate::i18n::{CATALOG, t};
 use crate::input::{pressed, translate_key};
 
 type Chord = (Key, Modifiers);
@@ -33,59 +34,35 @@ pub enum Action {
     Quit,
 }
 
-/// (nombre en `AppConfig.bindings`, acción, descripción para la ayuda).
-const ACTIONS: [(&str, Action, &str); 20] = [
-    ("new-tab", Action::NewTab, "pestaña nueva"),
-    ("close-pane", Action::ClosePane, "cerrar el panel"),
-    ("next-tab", Action::NextTab, "pestaña siguiente"),
-    ("prev-tab", Action::PrevTab, "pestaña anterior"),
-    (
-        "split-horizontal",
-        Action::SplitHorizontal,
-        "dividir arriba/abajo",
-    ),
-    (
-        "split-vertical",
-        Action::SplitVertical,
-        "dividir izquierda/derecha",
-    ),
-    ("focus-next", Action::FocusNext, "panel siguiente"),
-    ("focus-prev", Action::FocusPrev, "panel anterior"),
-    ("scroll-up", Action::ScrollUp, "scrollback arriba"),
-    ("scroll-down", Action::ScrollDown, "scrollback abajo"),
-    ("sessions", Action::Sessions, "abrir sesión (pestaña nueva)"),
-    ("rename-tab", Action::RenameTab, "renombrar la pestaña"),
-    ("search", Action::Search, "buscar en el scrollback"),
-    ("copy-mode", Action::CopyMode, "modo copia"),
-    (
-        "zmodem-send",
-        Action::ZmodemSend,
-        "enviar ficheros (Zmodem)",
-    ),
-    (
-        "kermit-send",
-        Action::KermitSend,
-        "enviar ficheros (Kermit)",
-    ),
-    (
-        "kermit-recv",
-        Action::KermitRecv,
-        "recibir ficheros (Kermit)",
-    ),
-    (
-        "run-script",
-        Action::RunScript,
-        "ejecutar un script (.rhai)",
-    ),
-    ("help", Action::Help, "esta ayuda"),
-    ("quit", Action::Quit, "salir"),
+/// (nombre en `AppConfig.bindings`, acción); la descripción está en `keys.actions.<nombre>`.
+const ACTIONS: [(&str, Action); 20] = [
+    ("new-tab", Action::NewTab),
+    ("close-pane", Action::ClosePane),
+    ("next-tab", Action::NextTab),
+    ("prev-tab", Action::PrevTab),
+    ("split-horizontal", Action::SplitHorizontal),
+    ("split-vertical", Action::SplitVertical),
+    ("focus-next", Action::FocusNext),
+    ("focus-prev", Action::FocusPrev),
+    ("scroll-up", Action::ScrollUp),
+    ("scroll-down", Action::ScrollDown),
+    ("sessions", Action::Sessions),
+    ("rename-tab", Action::RenameTab),
+    ("search", Action::Search),
+    ("copy-mode", Action::CopyMode),
+    ("zmodem-send", Action::ZmodemSend),
+    ("kermit-send", Action::KermitSend),
+    ("kermit-recv", Action::KermitRecv),
+    ("run-script", Action::RunScript),
+    ("help", Action::Help),
+    ("quit", Action::Quit),
 ];
 
 fn name_of(a: Action) -> &'static str {
     ACTIONS
         .iter()
-        .find(|(_, x, _)| *x == a)
-        .map_or("?", |(n, ..)| *n)
+        .find(|(_, x)| *x == a)
+        .map_or("?", |(n, _)| *n)
 }
 
 fn ctrl() -> Modifiers {
@@ -149,9 +126,11 @@ impl Keymap {
         let (raw, prefix_text) = match parse_chord(&cfg.prefix) {
             Some(c) => (c, cfg.prefix.clone()),
             None => {
-                warnings.push(format!(
-                    "prefijo `{}` no válido: se usa `{}`",
-                    cfg.prefix, default.prefix
+                warnings.push(t!(
+                    CATALOG,
+                    "keys.invalid_prefix",
+                    prefix = cfg.prefix,
+                    default = default.prefix
                 ));
                 (
                     parse_chord(&default.prefix).unwrap_or((Key::Char(']'), ctrl())),
@@ -161,22 +140,33 @@ impl Keymap {
         };
         let prefix = canon(raw);
         let mut binds: Vec<(Chord, Action, String)> = Vec::new();
-        for (name, action, _) in ACTIONS {
+        for (name, action) in ACTIONS {
             let Some(text) = cfg.bindings.get(name) else {
                 continue;
             };
             let Some(chord) = parse_chord(text).map(canon) else {
-                warnings.push(format!("atajo `{name}` = `{text}` no válido: se ignora"));
+                warnings.push(t!(
+                    CATALOG,
+                    "keys.invalid_binding",
+                    name = name,
+                    text = text
+                ));
                 continue;
             };
             if chord == prefix {
-                warnings.push(format!(
-                    "atajo `{name}` = `{text}` coincide con el prefijo: se ignora"
+                warnings.push(t!(
+                    CATALOG,
+                    "keys.binding_is_prefix",
+                    name = name,
+                    text = text
                 ));
             } else if let Some((_, other, _)) = binds.iter().find(|(b, ..)| *b == chord) {
-                warnings.push(format!(
-                    "atajo `{name}` = `{text}` repite el de `{}`: se ignora",
-                    name_of(*other)
+                warnings.push(t!(
+                    CATALOG,
+                    "keys.binding_duplicate",
+                    name = name,
+                    text = text,
+                    other = name_of(*other)
                 ));
             } else {
                 binds.push((chord, action, text.clone()));
@@ -245,8 +235,9 @@ impl Keymap {
 
     /// Resumen para la barra de estado.
     pub fn hint(&self) -> String {
-        format!(
-            " {p} {q} salir  {h} ayuda ",
+        t!(
+            CATALOG,
+            "keys.hint",
             p = self.prefix_text,
             q = self.key_for(Action::Quit),
             h = self.key_for(Action::Help)
@@ -255,15 +246,16 @@ impl Keymap {
 
     pub fn help_lines(&self) -> Vec<String> {
         let p = &self.prefix_text;
-        let mut v = vec![format!("Atajos (prefijo {p}, como tmux):")];
-        for (_, action, desc) in ACTIONS {
+        let mut v = vec![t!(CATALOG, "keys.help_title", p = p)];
+        for (name, action) in ACTIONS {
             let k = self.key_for(action);
             if !k.is_empty() {
+                let desc = t!(CATALOG, &format!("keys.actions.{name}"));
                 v.push(format!("  {p} {k:<10} {desc}"));
             }
         }
-        v.push(format!("  {p} {p}   enviar el prefijo al remoto"));
-        v.push("(cualquier tecla cierra la ayuda)".into());
+        v.push(t!(CATALOG, "keys.help_send_prefix", p = p));
+        v.push(t!(CATALOG, "keys.help_close"));
         v
     }
 }
