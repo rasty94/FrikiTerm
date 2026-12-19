@@ -1596,12 +1596,20 @@ impl<'a> App<'a> {
         }
         let req_tx = ui.clone();
         let sessions = load_sessions(&self.paths.sessions_dir).unwrap_or_default();
+        // La pestaña del panel: la misma etiqueta que pinta la barra de pestañas.
+        let caption = self
+            .tabs
+            .iter()
+            .find(|t| t.root.leaves().contains(&id))
+            .map(|t| t.name.clone())
+            .unwrap_or_default();
         let host = Arc::new(
             PaneHost::new(
                 shared.clone(),
                 Arc::new(move |r| req_tx.send(Msg::Script(id, r)).is_ok()),
             )
-            .with_sessions(&sessions),
+            .with_sessions(&sessions)
+            .with_caption(&caption),
         );
         let cancel = CancelToken::new();
         let token = cancel.clone();
