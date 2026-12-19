@@ -230,7 +230,8 @@ fn traducir(nombre: &str, texto_rdp: &str, avisos: &mut Vec<String>) -> Option<S
         ]
         .iter()
         .any(|k| entero(&p, k) == Some(1))
-        || matches!(entero(&p, "audiomode"), Some(0 | 1))
+        // audiomode 0 = sonido en el equipo local (redirección); 1 = en la sesión remota; 2 = sin sonido.
+        || entero(&p, "audiomode") == Some(0)
         || entero(&p, "audiocapturemode") == Some(1);
     if redirige {
         aviso("import.rdp.redirections");
@@ -398,7 +399,7 @@ mod tests {
     fn audio_y_unidades_avisan_una_vez() {
         let (_, a) = una("full address:s:h\naudiomode:i:0\ndrivestoredirect:s:C:\\\n");
         assert_eq!(a.len(), 1, "{a:?}");
-        let (_, a) = una("full address:s:h\naudiomode:i:2\nredirectdrives:i:0\n");
+        let (_, a) = una("full address:s:h\naudiomode:i:1\nredirectdrives:i:0\n");
         assert!(a.is_empty(), "{a:?}");
     }
 
