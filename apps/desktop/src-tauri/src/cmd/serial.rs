@@ -4,18 +4,19 @@ use tauri::AppHandle;
 
 use crate::dto::SerialPortInfo;
 use crate::error::{CmdError, ErrorKind};
+use crate::i18n::t;
 
 /// Descripción orientativa a partir del nombre del dispositivo (sin tocar el hardware).
-fn describe(name: &str) -> &'static str {
+fn describe(name: &str) -> String {
     let n = name.to_ascii_lowercase();
     if n.contains("bluetooth") {
-        "Bluetooth"
+        "Bluetooth".into()
     } else if n.contains("usb") || n.contains("acm") {
-        "USB"
+        "USB".into()
     } else if n.starts_with("com") {
-        "Puerto COM"
+        t!("app.serial.com_port")
     } else {
-        ""
+        String::new()
     }
 }
 
@@ -24,7 +25,7 @@ pub fn to_port_infos(names: Vec<String>) -> Vec<SerialPortInfo> {
     names
         .into_iter()
         .map(|name| SerialPortInfo {
-            description: describe(&name).to_owned(),
+            description: describe(&name),
             name,
         })
         .collect()
@@ -35,7 +36,7 @@ pub fn to_port_infos(names: Vec<String>) -> Vec<SerialPortInfo> {
 pub async fn serial_ports() -> Result<Vec<SerialPortInfo>, CmdError> {
     // La enumeración es bloqueante (sysfs / IOKit): fuera del runtime async.
     if cfg!(target_os = "android") {
-        return crate::error::not_on_android("Puertos serie");
+        return crate::error::not_on_android(&t!("app.serial.title"));
     }
     tokio::task::spawn_blocking(|| friki_serial::list_ports().map(to_port_infos))
         .await

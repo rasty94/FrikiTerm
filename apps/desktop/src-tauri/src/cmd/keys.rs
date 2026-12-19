@@ -12,6 +12,7 @@ use zeroize::Zeroizing;
 use crate::cmd::sftp::home;
 use crate::dto::{ButtonBar, ButtonRef, ConnId, KeyInfo, Snippet};
 use crate::error::{CmdError, ErrorKind};
+use crate::i18n::t;
 use crate::state::AppState;
 
 /// Tope para ficheros de clave y de snippets (no confiar en el tamaño).
@@ -32,7 +33,7 @@ fn check_key_name(name: &str) -> Result<(), CmdError> {
     if ok {
         Ok(())
     } else {
-        Err(CmdError::invalid("nombre de clave no válido"))
+        Err(CmdError::invalid(t!("keys.bad_key_name")))
     }
 }
 
@@ -104,7 +105,7 @@ pub fn keys_list_op() -> Result<Vec<KeyInfo>, CmdError> {
 fn find_key<'a>(list: &'a [KeyInfo], path: &str) -> Result<&'a KeyInfo, CmdError> {
     list.iter()
         .find(|k| k.path == path)
-        .ok_or_else(|| CmdError::invalid("clave no listada en keys_list"))
+        .ok_or_else(|| CmdError::invalid(t!("keys.not_listed")))
 }
 
 pub fn key_generate_in(
@@ -115,17 +116,17 @@ pub fn key_generate_in(
 ) -> Result<KeyInfo, CmdError> {
     check_key_name(name)?;
     if comment.len() > 256 || comment.chars().any(char::is_control) {
-        return Err(CmdError::invalid("comentario no válido"));
+        return Err(CmdError::invalid(t!("keys.bad_comment")));
     }
     let path = dir.join(name);
     if path.exists() {
-        return Err(CmdError::invalid("ya existe una clave con ese nombre"));
+        return Err(CmdError::invalid(t!("keys.key_exists")));
     }
     let mut pub_path = path.clone().into_os_string();
     pub_path.push(".pub");
     friki_ssh::keys::generate_ed25519(&path, comment, passphrase)?;
     key_info(Path::new(&pub_path))
-        .ok_or_else(|| CmdError::new(ErrorKind::Other, "clave generada ilegible"))
+        .ok_or_else(|| CmdError::new(ErrorKind::Other, t!("keys.generated_unreadable")))
 }
 
 #[tauri::command]
@@ -153,11 +154,11 @@ pub fn key_import_in(dir: &Path, src: &Path) -> Result<KeyInfo, CmdError> {
     let name = src
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or_else(|| CmdError::invalid("nombre no válido"))?;
+        .ok_or_else(|| CmdError::invalid(t!("keys.bad_name")))?;
     check_key_name(name)?;
     let md = fs::metadata(src)?;
     if !md.is_file() || md.len() > MAX_KEY_FILE {
-        return Err(CmdError::invalid("no es un fichero de clave"));
+        return Err(CmdError::invalid(t!("keys.not_key_file")));
     }
     key_import_text(dir, name, &Zeroizing::new(fs::read_to_string(src)?))
 }
@@ -165,24 +166,25 @@ pub fn key_import_in(dir: &Path, src: &Path) -> Result<KeyInfo, CmdError> {
 /// Como `key_import_in`, con el contenido ya leído (Android lo lee de un `content://`).
 pub fn key_import_text(dir: &Path, name: &str, text: &str) -> Result<KeyInfo, CmdError> {
     check_key_name(name)?;
-    let key = PrivateKey::from_openssh(text)
-        .map_err(|_| CmdError::invalid("no es una clave privada OpenSSH"))?;
+    let key =
+        PrivateKey::from_openssh(text).map_err(|_| CmdError::invalid(t!("keys.not_openssh")))?;
     let public = key
         .public_key()
         .to_openssh()
-        .map_err(|_| CmdError::invalid("clave pública no derivable"))?;
+        .map_err(|_| CmdError::invalid(t!("keys.pub_not_derivable")))?;
 
     fs::create_dir_all(dir)?;
     let dst = dir.join(name);
     if dst.exists() {
-        return Err(CmdError::invalid("ya existe una clave con ese nombre"));
+        return Err(CmdError::invalid(t!("keys.key_exists")));
     }
     let mut pub_path = dst.clone().into_os_string();
     pub_path.push(".pub");
     let pub_path = PathBuf::from(pub_path);
     write_new(&dst, text.as_bytes())?;
     write_new(&pub_path, format!("{public}\n").as_bytes())?;
-    key_info(&pub_path).ok_or_else(|| CmdError::new(ErrorKind::Other, "clave importada ilegible"))
+    key_info(&pub_path)
+        .ok_or_else(|| CmdError::new(ErrorKind::Other, t!("keys.imported_unreadable")))
 }
 
 #[tauri::command]
@@ -306,7 +308,7 @@ pub mod android {
         if let Err(e) =
             h.0.run_mobile_plugin::<serde_json::Value>("keepAlive", KeepAliveArgs { count })
         {
-            eprintln!("servicio en primer plano ({count} sesiones): {e}");
+            eprintln!("{}", t!("keys.foreground_service", count = count, e = e));
         }
     }
 
@@ -349,10 +351,10 @@ pub mod android {
         };
         let bytes = Zeroizing::new(app.fs().read(fp)?);
         if bytes.len() as u64 > MAX_KEY_FILE {
-            return Err(CmdError::invalid("no es un fichero de clave"));
+            return Err(CmdError::invalid(t!("keys.not_key_file")));
         }
-        let text = std::str::from_utf8(&bytes)
-            .map_err(|_| CmdError::invalid("no es una clave privada OpenSSH"))?;
+        let text =
+            std::str::from_utf8(&bytes).map_err(|_| CmdError::invalid(t!("keys.not_openssh")))?;
         let info = key_import_text(&dir, &name, text)?;
         Ok(Some((info, dir.join(&name))))
     }
@@ -378,7 +380,7 @@ pub async fn key_install_op(
     let key = find_key(&list, key_path)?;
     let line = friki_session::pubkey::read_pubkey(Path::new(&key.path))
         .map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))?
-        .ok_or_else(|| CmdError::invalid("no es una clave pública"))?;
+        .ok_or_else(|| CmdError::invalid(t!("keys.not_public_key")))?;
     friki_session::pubkey::install(&c, &line)
         .await
         .map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))
@@ -395,22 +397,22 @@ struct SnippetsFile {
 
 fn check_snippets(list: &[Snippet]) -> Result<(), CmdError> {
     if list.len() > MAX_SNIPPETS {
-        return Err(CmdError::invalid("demasiados snippets"));
+        return Err(CmdError::invalid(t!("keys.too_many_snippets")));
     }
     let mut names = std::collections::HashSet::new();
     for s in list {
         let name = s.name.trim();
         if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
-            return Err(CmdError::invalid("nombre de snippet no válido"));
+            return Err(CmdError::invalid(t!("keys.bad_snippet_name")));
         }
         if !names.insert(name) {
-            return Err(CmdError::invalid(format!("nombre duplicado: {name}")));
+            return Err(CmdError::invalid(t!("keys.dup_name", name = name)));
         }
         if s.command.trim().is_empty()
             || s.command.len() > MAX_SNIPPET_CMD
             || s.command.contains('\0')
         {
-            return Err(CmdError::invalid("comando de snippet no válido"));
+            return Err(CmdError::invalid(t!("keys.bad_snippet_cmd")));
         }
     }
     Ok(())
@@ -421,11 +423,11 @@ pub fn snippets_load(path: &Path) -> Result<Vec<Snippet>, CmdError> {
         return Ok(Vec::new());
     }
     if fs::metadata(path)?.len() > MAX_SNIPPETS_FILE {
-        return Err(CmdError::invalid("snippets.toml demasiado grande"));
+        return Err(CmdError::invalid(t!("keys.snippets_too_big")));
     }
     let text = fs::read_to_string(path)?;
     let file: SnippetsFile =
-        toml::from_str(&text).map_err(|e| CmdError::invalid(format!("snippets.toml: {e}")))?;
+        toml::from_str(&text).map_err(|e| CmdError::invalid(t!("keys.snippets_parse", e = e)))?;
     check_snippets(&file.snippets)?;
     Ok(file.snippets)
 }
@@ -484,28 +486,28 @@ fn example_bars() -> Vec<ButtonBar> {
             "Linux",
             vec![
                 b("Uptime", "uptime", true),
-                b("Disco", "df -h", true),
-                b("Memoria", "free -h", true),
-                b("Procesos", "top", true),
+                b(&t!("keys.bar_disk"), "df -h", true),
+                b(&t!("keys.bar_memory"), "free -h", true),
+                b(&t!("keys.bar_processes"), "top", true),
                 b("Ctrl+C", "\\x03", false),
-                b("Limpiar", "clear", true),
+                b(&t!("keys.bar_clear"), "clear", true),
             ],
         ),
         bar(
-            "Red",
+            &t!("keys.bar_network"),
             vec![
                 b("IPs", "ip -br addr", true),
-                b("Rutas", "ip route", true),
-                b("Puertos", "ss -tulpn", true),
+                b(&t!("keys.bar_routes"), "ip route", true),
+                b(&t!("keys.bar_ports"), "ss -tulpn", true),
                 b("DNS", "cat /etc/resolv.conf", true),
             ],
         ),
         bar(
             "Docker",
             vec![
-                b("Contenedores", "docker ps", true),
-                b("Imágenes", "docker images", true),
-                b("Espacio", "docker system df", true),
+                b(&t!("keys.bar_containers"), "docker ps", true),
+                b(&t!("keys.bar_images"), "docker images", true),
+                b(&t!("keys.bar_space"), "docker system df", true),
             ],
         ),
     ]
@@ -526,27 +528,23 @@ fn check_text(s: &str) -> bool {
 
 fn check_button_bars(list: &[ButtonBar]) -> Result<(), CmdError> {
     if list.len() > MAX_BARS {
-        return Err(CmdError::invalid("demasiadas barras de botones"));
+        return Err(CmdError::invalid(t!("keys.too_many_bars")));
     }
     let mut names = std::collections::HashSet::new();
     for bar in list {
         let name = bar.name.trim();
         if !check_text(name) {
-            return Err(CmdError::invalid("nombre de barra no válido"));
+            return Err(CmdError::invalid(t!("keys.bad_bar_name")));
         }
         if !names.insert(name) {
-            return Err(CmdError::invalid(format!(
-                "nombre de barra duplicado: {name}"
-            )));
+            return Err(CmdError::invalid(t!("keys.dup_bar", name = name)));
         }
         if bar.buttons.len() > MAX_BUTTONS {
-            return Err(CmdError::invalid(format!("demasiados botones en «{name}»")));
+            return Err(CmdError::invalid(t!("keys.too_many_buttons", name = name)));
         }
         for b in &bar.buttons {
             if !check_text(&b.label) {
-                return Err(CmdError::invalid(format!(
-                    "etiqueta de botón no válida en «{name}»"
-                )));
+                return Err(CmdError::invalid(t!("keys.bad_button_label", name = name)));
             }
             // Un botón envía un snippet o un texto propio: uno de los dos tiene que estar.
             let ok = if b.snippet.is_empty() {
@@ -555,9 +553,10 @@ fn check_button_bars(list: &[ButtonBar]) -> Result<(), CmdError> {
                 check_text(&b.snippet)
             };
             if !ok {
-                return Err(CmdError::invalid(format!(
-                    "el botón «{}» de «{name}» necesita un snippet o un texto",
-                    b.label.trim()
+                return Err(CmdError::invalid(t!(
+                    "keys.button_needs",
+                    label = b.label.trim(),
+                    name = name
                 )));
             }
         }
@@ -570,11 +569,11 @@ pub fn button_bars_load(path: &Path) -> Result<Vec<ButtonBar>, CmdError> {
         return Ok(example_bars());
     }
     if fs::metadata(path)?.len() > MAX_SNIPPETS_FILE {
-        return Err(CmdError::invalid("buttonbars.toml demasiado grande"));
+        return Err(CmdError::invalid(t!("keys.bars_too_big")));
     }
     let text = fs::read_to_string(path)?;
     let file: ButtonBarsFile =
-        toml::from_str(&text).map_err(|e| CmdError::invalid(format!("buttonbars.toml: {e}")))?;
+        toml::from_str(&text).map_err(|e| CmdError::invalid(t!("keys.bars_parse", e = e)))?;
     check_button_bars(&file.bars)?;
     Ok(file.bars)
 }

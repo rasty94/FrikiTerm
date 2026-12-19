@@ -1,0 +1,12 @@
+{
+  "not_built": "RDP (esta compilación no incluye la función rdp)",
+  "session_unknown": "sesión RDP desconocida o cerrada",
+  "not_rdp": "el host no es de tipo RDP",
+  "missing_host": "falta el host",
+  "bad_host": "host RDP no válido",
+  "bad_port": "puerto RDP no válido",
+  "tls_cert": "RDP TLS (certificado X.509)",
+  "no_password": "contraseña no facilitada",
+  "bastion_timeout": "tiempo de espera agotado en el bastión",
+  "bastion_not_ssh": "el bastión de RDP debe ser una sesión SSH"
+}

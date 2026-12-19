@@ -1,0 +1,15 @@
+{
+  "import_ssh_what": "Importar ~/.ssh/config",
+  "import_other_what": "Importar de otra aplicación",
+  "no_home": "no hay directorio personal",
+  "bad_source": "origen no soportado: '{otro}'",
+  "not_found": "host '{name}' no encontrado",
+  "tn3270": "TN3270 no está disponible en el escritorio",
+  "bad_port": "puerto no válido",
+  "missing_host": "falta el host",
+  "bad_charset": "juego de caracteres no soportado: '{encoding}'",
+  "bad_name": "nombre no válido: '{name}'",
+  "bad_folder": "carpeta no válida: '{folder}'",
+  "exists": "la sesión '{name}' ya existe",
+  "skipped": "{count} omitidas por existir"
+}

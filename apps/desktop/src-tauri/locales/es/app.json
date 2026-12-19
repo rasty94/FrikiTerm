@@ -1,0 +1,39 @@
+{
+  "error": {
+    "not_implemented": "{what}: no implementado",
+    "not_on_android": "{what}: no disponible en Android"
+  },
+  "state": {
+    "prompt_unknown": "prompt desconocido o ya contestado",
+    "prompt_mismatch": "la respuesta no corresponde al prompt",
+    "prompt_gone": "el prompt ya no espera respuesta",
+    "conn_unknown": "conexión desconocida"
+  },
+  "fwd": {
+    "bad_host": "host de destino no válido",
+    "bad_port": "puerto de destino no válido",
+    "bad_bind": "dirección de escucha no válida",
+    "bind_warning": "aviso: escucha en {ip}; otras máquinas de la red podrán usar la redirección",
+    "unknown": "redirección desconocida"
+  },
+  "otp": {
+    "label_len": "la etiqueta debe tener entre 1 y 64 caracteres",
+    "issuer_len": "el emisor no puede pasar de 64 caracteres",
+    "digits": "los dígitos deben ser 6, 7 u 8",
+    "period": "el periodo debe estar entre 1 y 300 segundos",
+    "bad_id": "id de entrada no válido",
+    "not_found": "entrada no encontrada"
+  },
+  "settings": {
+    "font_size": "tamaño de fuente fuera de rango (8-32)",
+    "scrollback": "scrollback fuera de rango (0-100000)",
+    "font_family": "familia de fuente no válida",
+    "language": "idioma no válido (auto, es o en)",
+    "only_http": "solo se abren enlaces http(s)",
+    "open_browser": "no se pudo abrir el navegador: {e}"
+  },
+  "serial": {
+    "com_port": "Puerto COM",
+    "title": "Puertos serie"
+  }
+}

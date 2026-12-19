@@ -18,6 +18,7 @@ use crate::dto::{
     AppEvent, ConnId, Direction, EntryDto, EntryKind, FsRef, JobId, SftpId, TransferEvent, XferJob,
 };
 use crate::error::{CmdError, ErrorKind};
+use crate::i18n::t;
 use crate::state::{AppState, QueueHandle, SftpHandle};
 
 /// Tope de trabajos por llamada y de longitud de ruta (IPC no confiable).
@@ -32,7 +33,7 @@ fn queues(state: &AppState) -> MutexGuard<'_, HashMap<(SftpId, String), QueueHan
 pub(crate) fn home() -> Result<PathBuf, CmdError> {
     directories::BaseDirs::new()
         .map(|d| d.home_dir().to_path_buf())
-        .ok_or_else(|| CmdError::new(ErrorKind::Other, "sin directorio personal"))
+        .ok_or_else(|| CmdError::new(ErrorKind::Other, t!("sftp.no_home")))
 }
 
 /// Diálogo nativo (lo abre Rust: el webview no tiene `dialog`). `None` = cancelado.
@@ -60,7 +61,7 @@ pub(crate) async fn pick(app: &AppHandle, folder: bool) -> Option<PathBuf> {
 
 fn check_path(p: &str) -> Result<(), CmdError> {
     if p.is_empty() || p.len() > MAX_PATH || p.contains('\0') {
-        return Err(CmdError::invalid("ruta no válida"));
+        return Err(CmdError::invalid(t!("sftp.bad_path")));
     }
     Ok(())
 }
@@ -72,7 +73,7 @@ fn check_rel(p: &str) -> Result<(), CmdError> {
         .components()
         .any(|c| !matches!(c, Component::Normal(_)))
     {
-        return Err(CmdError::invalid("ruta local fuera de la raíz"));
+        return Err(CmdError::invalid(t!("sftp.outside_root")));
     }
     Ok(())
 }
@@ -81,7 +82,7 @@ fn check_rel(p: &str) -> Result<(), CmdError> {
 fn local_fs(root: &str) -> Result<LocalFs, CmdError> {
     let p = Path::new(root);
     if root.is_empty() || !p.is_absolute() || !p.is_dir() {
-        return Err(CmdError::invalid("raíz local no válida"));
+        return Err(CmdError::invalid(t!("sftp.bad_root")));
     }
     Ok(LocalFs::new(p))
 }
@@ -94,12 +95,10 @@ fn check_fs_path(fs: &FsRef, path: &str, modifies: bool) -> Result<(), CmdError>
     }
     let p = Path::new(path);
     if p.has_root() {
-        return Err(CmdError::invalid(
-            "ruta absoluta: en local las rutas son relativas a la raíz",
-        ));
+        return Err(CmdError::invalid(t!("sftp.absolute")));
     }
     if modifies && p.components().all(|c| c == Component::CurDir) {
-        return Err(CmdError::invalid("la raíz local no se puede modificar"));
+        return Err(CmdError::invalid(t!("sftp.root_readonly")));
     }
     Ok(())
 }
@@ -108,7 +107,7 @@ fn remote_fs(state: &AppState, sftp: SftpId) -> Result<Arc<dyn RemoteFs>, CmdErr
     state
         .sftps
         .with(sftp, |h| h.fs.clone())
-        .ok_or_else(|| CmdError::new(ErrorKind::Notfound, "sesión SFTP desconocida"))
+        .ok_or_else(|| CmdError::new(ErrorKind::Notfound, t!("sftp.session_unknown")))
 }
 
 fn fs_for(state: &AppState, fs: &FsRef) -> Result<Arc<dyn RemoteFs>, CmdError> {
@@ -173,7 +172,7 @@ pub async fn local_root(app: AppHandle, _state: State<'_, AppState>) -> Result<S
 #[tauri::command]
 pub async fn local_pick_root(app: AppHandle) -> Result<Option<String>, CmdError> {
     if cfg!(target_os = "android") {
-        return crate::error::not_on_android("Elegir carpeta local");
+        return crate::error::not_on_android(&t!("sftp.pick_folder"));
     }
     Ok(pick(&app, true)
         .await
@@ -227,7 +226,7 @@ pub async fn fs_remove_op(
     let st = r
         .stat(path)
         .await?
-        .ok_or_else(|| CmdError::new(ErrorKind::Notfound, "no existe"))?;
+        .ok_or_else(|| CmdError::new(ErrorKind::Notfound, t!("sftp.not_exists")))?;
     match (st.kind, recursive) {
         (Kind::Dir, true) => remove_tree(r.as_ref(), path).await?,
         (Kind::Dir, false) => r.remove_dir(path).await?,
@@ -374,7 +373,7 @@ fn ensure_queue(state: &AppState, sftp: SftpId, root: &str) -> Result<(), CmdErr
     let handle = state
         .sftps
         .with(sftp, |h| (h.fs.clone(), h.paused.load(Relaxed), h.conn))
-        .ok_or_else(|| CmdError::new(ErrorKind::Notfound, "sesión SFTP desconocida"))?;
+        .ok_or_else(|| CmdError::new(ErrorKind::Notfound, t!("sftp.session_unknown")))?;
     let local: Arc<dyn RemoteFs> = Arc::new(local_fs(root)?);
     let seq = state.queue_seq.fetch_add(1, Relaxed) + 1;
     let (tx, rx) = mpsc::unbounded_channel();
@@ -430,7 +429,7 @@ fn push_jobs(
     let mut qs = queues(state);
     let h = qs
         .get_mut(&(sftp, root.to_string()))
-        .ok_or_else(|| CmdError::new(ErrorKind::Other, "cola perdida"))?;
+        .ok_or_else(|| CmdError::new(ErrorKind::Other, t!("sftp.queue_lost")))?;
     h.pending += jobs.len();
     let (seq, queue) = (h.seq, &h.queue);
     Ok(jobs.into_iter().map(|j| gid(seq, queue.push(j))).collect())
@@ -444,7 +443,7 @@ pub fn xfer_enqueue_op(
 ) -> Result<Vec<JobId>, CmdError> {
     local_fs(local_root)?;
     if jobs.is_empty() || jobs.len() > MAX_BATCH {
-        return Err(CmdError::invalid("número de trabajos no válido"));
+        return Err(CmdError::invalid(t!("sftp.bad_jobs")));
     }
     for j in &jobs {
         let (local, remote) = match j.direction {
@@ -466,25 +465,25 @@ pub fn xfer_upload_paths_op(
     remote_dir: &str,
 ) -> Result<Vec<JobId>, CmdError> {
     if paths.is_empty() || paths.len() > MAX_BATCH {
-        return Err(CmdError::invalid("número de rutas no válido"));
+        return Err(CmdError::invalid(t!("sftp.bad_paths")));
     }
     check_path(remote_dir)?;
     let mut out = Vec::new();
     for p in paths {
         let abs = Path::new(p);
         let (Some(parent), Some(name)) = (abs.parent(), abs.file_name()) else {
-            return Err(CmdError::invalid("ruta no válida"));
+            return Err(CmdError::invalid(t!("sftp.bad_path")));
         };
         let name = name
             .to_str()
             .filter(|n| safe_name(n))
-            .ok_or_else(|| CmdError::invalid("nombre no válido"))?;
+            .ok_or_else(|| CmdError::invalid(t!("sftp.bad_name")))?;
         if !abs.is_absolute() || !abs.exists() {
-            return Err(CmdError::invalid("la ruta no existe o no es absoluta"));
+            return Err(CmdError::invalid(t!("sftp.not_absolute")));
         }
         let root = parent
             .to_str()
-            .ok_or_else(|| CmdError::invalid("ruta no UTF-8"))?;
+            .ok_or_else(|| CmdError::invalid(t!("sftp.not_utf8")))?;
         let job = Job {
             direction: QDir::Upload,
             src: name.to_string(),
