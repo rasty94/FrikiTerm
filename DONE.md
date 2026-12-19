@@ -204,3 +204,4 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - [x] Campo `tls_revocation` en el formulario de host de Desktop (Telnet/TLS), con validación «revocación sin CRL».
 - [x] SFTP en Android con el directorio de la app (`download_dir()/FrikiTerm`). Clippy para Android limpio; sin probar en un dispositivo.
 - [x] RDP por un bastión SSH (`rdp_via`): canal `direct-tcpip` del bastión, verificado como cualquier sesión SSH; huella RDP con el host real. Prueba `nla_por_bastion_ssh` contra el servidor RDP falso a través del sshd de pruebas.
+- [x] Compresión `zlib@openssh.com`: **descartada** (decidido el 2026-12-19). La política de algoritmos la rechaza a propósito (`crates/friki-ssh/src/policy.rs`): añade superficie de ataque y la ganancia hoy es mínima.

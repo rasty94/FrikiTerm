@@ -24,10 +24,6 @@ Detalle de cada fase en `DONE.md`.
 
 - [ ] **Alcance de compatibilidad:** ¿importar sesiones de SecureCRT/OpenSSH? ¿qué se considera "compatible"?
 
-## 2. Núcleo SSH-2
-
-- [ ] Compresión `zlib@openssh.com` opcional, desactivada por defecto.
-
 ## 3. Terminal
 
 - [ ] CP437 (no está en `encoding_rs`) y probar los juegos de caracteres contra un equipo real (Latin-1, Shift_JIS, consola serie).
@@ -38,7 +34,7 @@ Detalle de cada fase en `DONE.md`.
 
 ## 9. TLS
 
-- [ ] Revocación por OCSP (la de CRL está hecha, 2026-12-16): rustls/webpki no valida la respuesta grapada y consultarla en línea exige un cliente HTTP y un parser OCSP.
+- [ ] Revocación por OCSP: **aplazada** (decidido el 2026-12-19) mientras la CRL baste. rustls/webpki no valida la respuesta grapada y consultarla en línea exige un cliente HTTP y un parser OCSP propios. Reabrir si un usuario la necesita.
 
 ## 12. Dependencias candidatas (a validar con `cargo deny`)
 
