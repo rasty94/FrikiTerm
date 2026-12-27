@@ -110,6 +110,44 @@ jobs:
         working-directory: apps/desktop/src-tauri
         run: cargo deny check
 
+  windows:
+    # Solo compila: hay dependencias exclusivas de Windows (el sonido de RDP) que antes no se veían hasta la release.
+    name: windows (cargo check)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Caché de Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "apps/desktop/src-tauri -> target"
+          shared-key: desktop-windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Instalar dependencias de la UI
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Compilar la UI
+        # Antes que cargo: generate_context! necesita frontendDist (apps/desktop/dist).
+        working-directory: apps/desktop
+        run: npm run build
+
+      - name: Compilar (Rust)
+        working-directory: apps/desktop/src-tauri
+        run: cargo check --locked
+
   android:
     # Solo comprueba que el backend compila para Android (cfg(mobile), target_os = "android"); el APK firmado irá en release.yml.
     name: android (clippy aarch64)
