@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## v0.1.7 (2026-12-27) — SFTP completo, contraseñas de host, botones desde la terminal y RDP con sonido y carpeta
 
 - **SFTP en Desktop: subir y descargar** con botones, con el clic derecho y arrastrando filas de un panel a otro. «Subir ficheros…» abre el selector del sistema (no en Android). Al terminar, los paneles se actualizan solos.
 - **Corregido**: soltar ficheros del sistema sobre el panel remoto no funcionaba en pantallas Retina, y arrastrar filas entre paneles no funcionaba en la app.
@@ -11,9 +11,11 @@
 - **Corregido**: las acciones del clic derecho sobre un host no hacían nada.
 - **Contraseña en el formulario del host** (SSH y RDP): se guarda en el llavero del sistema y se puede olvidar desde ahí.
 - **Corregido: «Recordar» no aparecía** en los servidores que piden la contraseña por `keyboard-interactive`, y al reconectar se volvía a pedir una contraseña ya guardada. Si el llavero falla al guardar, ahora se avisa.
-- **RDP: sonido del equipo remoto** (`rdp_audio`, desactivado por defecto; casilla en el formulario del host).
+- **RDP: sonido del equipo remoto** (`rdp_audio`, desactivado por defecto; casilla en el formulario del host). Sin probar contra Windows.
 - **RDP: carpeta compartida** (`rdp_drive`, ninguna por defecto): el equipo remoto la ve como una unidad. De solo lectura salvo que se marque `rdp_drive_write`; no puede salir de ella. Sin probar contra Windows.
 - En Linux, la app de escritorio necesita ALSA (`libasound2-dev` para compilar).
+
+**In English:** SFTP in the desktop app can now upload and download with buttons, right-click or drag and drop, shows transfer speed, follows symbolic links and can reload a folder. SSH and RDP passwords can be set in the host form and are kept in the system keychain, and "Remember" now also works on servers that ask through keyboard-interactive. Quick buttons can be edited from the terminal, and the hosts' right-click menu works again. RDP gains remote sound and a shared folder (read-only unless you allow writing); both are off by default and have not been tested against Windows yet.
 
 ## v0.1.6 (2026-12-19) — Multi-idioma (español e inglés) e importar de .rdp, mRemoteNG y Remmina
 
