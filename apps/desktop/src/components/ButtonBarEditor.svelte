@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount, tick, untrack } from "svelte";
   import { app, saveButtonBars } from "../lib/state.svelte";
   import { errorMessage } from "../lib/errors";
   import { reorder } from "../lib/layout";
@@ -6,9 +7,20 @@
   import Icon from "./Icon.svelte";
   import { t } from "../lib/i18n.svelte";
 
+  interface Props {
+    /** Barra y botón con los que se abre. */
+    bar?: string;
+    button?: number;
+    /** Empieza añadiendo un botón (y una barra, si no hay ninguna). */
+    add?: boolean;
+    /** En una ventana: cancelar no pasa nada; al guardar, el nombre de la barra editada. */
+    onclose?: (saved?: string) => void;
+  }
+  let { bar, button, add = false, onclose }: Props = $props();
+
   // Copia de trabajo: nada llega a app.buttonBars hasta «Aplicar cambios».
   let draft = $state<ButtonBar[]>(structuredClone($state.snapshot(app.buttonBars)) as ButtonBar[]);
-  let sel = $state<number | null>(draft.length > 0 ? 0 : null);
+  let sel = $state<number | null>(untrack(() => (draft.length > 0 ? Math.max(0, draft.findIndex((b) => b.name === bar)) : null)));
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
@@ -45,12 +57,25 @@
     notice = null;
   }
 
+  let list = $state<HTMLUListElement>();
+  onMount(() => {
+    if (!onclose) return;
+    if (add) {
+      if (sel === null) addBar();
+      addButton();
+    }
+    const i = add && sel !== null ? draft[sel].buttons.length - 1 : (button ?? 0);
+    // El foco además lleva la fila a la vista.
+    void tick().then(() => list?.querySelectorAll<HTMLInputElement>(".row > .field:first-child input")[i]?.select());
+  });
+
   async function save() {
     error = null;
     notice = null;
     try {
       await saveButtonBars($state.snapshot(draft) as ButtonBar[]);
       notice = t("cmpButtonBarEditor.saved");
+      onclose?.(current?.name ?? "");
     } catch (e) {
       error = errorMessage(e);
     }
@@ -65,6 +90,7 @@
     </div>
     <div class="actions">
       <button onclick={addBar}><Icon name="plus" />{t("cmpButtonBarEditor.newBar")}</button>
+      {#if onclose}<button onclick={() => onclose()}>{t("common.cancel")}</button>{/if}
       <button class="primary" onclick={save}><Icon name="save" />{t("cmpButtonBarEditor.apply")}</button>
     </div>
   </header>
@@ -83,7 +109,7 @@
       <button class="icon-btn danger-hover" onclick={removeBar} title={t("cmpButtonBarEditor.deleteBar")} aria-label={t("cmpButtonBarEditor.deleteBar")}><Icon name="trash" /></button>
     </div>
 
-    <ul class="buttons">
+    <ul class="buttons" bind:this={list}>
       {#each draft[sel].buttons as b, i (i)}
         <li class="row">
           <label class="field">{t("cmpButtonBarEditor.label")} <input bind:value={b.label} /></label>

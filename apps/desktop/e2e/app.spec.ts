@@ -182,6 +182,12 @@ test("sftp: recargar muestra lo que ha cambiado sin salir de la carpeta", async 
   expect((await calls(page, "fs_list")).at(-1)!.args.path).toBe("/var");
 });
 
+test("hosts: las acciones del clic derecho actúan sobre ese host", async ({ page }) => {
+  await page.getByTitle("Conectar a web-02").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Editar" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Nombre", { exact: true })).toHaveValue("web-02");
+});
+
 test("host: la contraseña va al llavero y no al fichero del host", async ({ page }, info) => {
   await page.getByRole("button", { name: "Nuevo host" }).click();
   const dlg = page.getByRole("dialog");

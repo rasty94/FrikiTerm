@@ -96,6 +96,8 @@ export const app = $state({
   quick: 0,
   /** Ctrl fijado desde las teclas extra (móvil): se aplica al siguiente carácter tecleado. */
   ctrlLatch: false,
+  /** Editor de botones abierto desde la terminal: en qué barra y botón empieza, o si añade uno. */
+  barEditor: null as { bar?: string; button?: number; add?: boolean } | null,
   /** Confirmación modal pendiente (ConfirmModal). */
   confirm: null as { text: string; ok: string; resolve: (v: boolean) => void } | null,
   /** Host a conectar por SFTP al entrar en la vista (lo consume SftpView). */

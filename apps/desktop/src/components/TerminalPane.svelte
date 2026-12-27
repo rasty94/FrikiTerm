@@ -356,6 +356,7 @@
         { label: t("cmpContextMenu.paste"), run: () => void pasteFromClipboard() },
         { label: t("cmpContextMenu.find"), run: () => { finding = true; findKey++; } },
         { label: t("cmpContextMenu.clearTerminal"), run: () => term?.clear() },
+        { label: t("cmpButtonBar.edit"), icon: "pencil" as const, run: () => (app.barEditor = { add: app.buttonBars.length === 0 }) },
         ...(leaf.status.state === "open" ? [{ label: leaf.log ? t("cmpTerminalPane.stopRec") : t("cmpTerminalPane.startRec"), run: () => void toggleLog() }] : []),
       ]}
     />

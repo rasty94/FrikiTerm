@@ -4,9 +4,11 @@
 
 - **SFTP en Desktop: subir y descargar** con botones, con el clic derecho y arrastrando filas de un panel a otro. «Subir ficheros…» abre el selector del sistema (no en Android). Al terminar, los paneles se actualizan solos.
 - **Corregido**: soltar ficheros del sistema sobre el panel remoto no funcionaba en pantallas Retina, y arrastrar filas entre paneles no funcionaba en la app.
+- **Botones de acceso rápido editables desde la terminal**: añadir y editar en la propia barra; con el clic derecho sobre un botón, editarlo o quitarlo. También en el menú de la terminal, por si no queda ninguna barra.
 - **Recargar la carpeta** en SFTP, local o remota, con un botón o el clic derecho.
 - **Velocidad de cada transferencia** en la cola de Desktop: la reciente mientras copia y la media al terminar.
 - **Enlaces simbólicos**: en Desktop se abren como carpetas y se transfieren con el contenido de su destino; los rotos se avisan. En toda la herramienta, transferir un enlace pedido expresamente copia su destino (antes acababa «bien» sin copiar nada). Los que hay dentro de una carpeta copiada entera se siguen saltando, y en local no se sale de la carpeta elegida.
+- **Corregido**: las acciones del clic derecho sobre un host no hacían nada.
 - **Contraseña en el formulario del host** (SSH y RDP): se guarda en el llavero del sistema y se puede olvidar desde ahí.
 - **Corregido: «Recordar» no aparecía** en los servidores que piden la contraseña por `keyboard-interactive`, y al reconectar se volvía a pedir una contraseña ya guardada. Si el llavero falla al guardar, ahora se avisa.
 
