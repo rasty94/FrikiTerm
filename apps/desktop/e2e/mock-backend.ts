@@ -148,6 +148,7 @@ export function installBackend(): void {
       { name: "/dev/ttyS0", description: "" },
     ],
     pick_identity_file: () => "/home/e2e/.ssh/id_ed25519",
+    pick_rdp_folder: () => "/home/e2e/compartida",
     term_log_start: ({ id }) => `/home/e2e/.config/friki/logs/sesion-${id}-2026-01-01.log`,
     term_log_stop: () => null,
     reveal_path: () => null,

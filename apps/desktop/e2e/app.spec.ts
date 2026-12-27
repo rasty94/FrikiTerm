@@ -41,6 +41,28 @@ test("importar de Escritorio remoto (.rdp): llega el origen rdp al backend", asy
   expect((await calls(page, "hosts_import"))[0].args).toMatchObject({ source: "rdp" });
 });
 
+test("host RDP: sonido y carpeta apagados, y la escritura se quita al vaciar la carpeta", async ({ page }) => {
+  await page.getByRole("button", { name: "Nuevo host" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByLabel("Protocolo").selectOption("rdp");
+  await expect(dlg.getByLabel("Reproducir aquí el sonido del equipo remoto")).not.toBeChecked();
+  await expect(dlg.getByLabel("Carpeta compartida")).toHaveValue("");
+  const write = dlg.getByLabel("Permitir al equipo remoto crear, cambiar y borrar en ella");
+  await expect(write).toBeHidden();
+  await dlg.getByRole("button", { name: "Elegir carpeta…" }).click();
+  await expect(dlg.getByLabel("Carpeta compartida")).toHaveValue("/home/e2e/compartida");
+  await write.check();
+  await dlg.getByLabel("Carpeta compartida").fill("");
+  await dlg.getByRole("button", { name: "Elegir carpeta…" }).click();
+  await expect(write).not.toBeChecked();
+  await dlg.getByLabel("Nombre").fill("win");
+  await dlg.getByLabel("Host", { exact: true }).fill("win.example");
+  await dlg.getByLabel("Usuario").fill("friki");
+  await dlg.getByRole("button", { name: "Guardar" }).click();
+  const [c] = await calls(page, "host_save");
+  expect(c.args.host).toMatchObject({ rdp_drive: "/home/e2e/compartida", rdp_drive_write: false });
+});
+
 test("formulario de host: guardar envía un SessionConfig válido", async ({ page }) => {
   await page.getByRole("button", { name: "Nuevo host" }).click();
   const dlg = page.getByRole("dialog");

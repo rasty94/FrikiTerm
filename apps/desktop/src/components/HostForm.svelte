@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { hostSave, otpList, pickIdentityFile, serialPorts } from "../lib/api";
+  import { hostSave, otpList, pickIdentityFile, pickRdpFolder, serialPorts } from "../lib/api";
   import type {
     BackspaceMode, Emulation, FlowControl, Forward, Parity, Protocol, RdpQuality, RevocationMode, SerialPortInfo,
     SessionConfig,
@@ -215,6 +215,21 @@
     }
   }
 
+  async function pickShared() {
+    try {
+      const p = await pickRdpFolder();
+      if (p) draft.rdp_drive = p;
+    } catch (e) {
+      toast(errMsg(e));
+    }
+  }
+
+  // Sin carpeta no queda el permiso de escritura para la siguiente que se elija.
+  function setShared(path: string) {
+    draft.rdp_drive = path || null;
+    if (!path) draft.rdp_drive_write = false;
+  }
+
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (!valid || saving) return;
@@ -299,6 +314,15 @@
             </select>
           </label>
           <label class="check"><input type="checkbox" bind:checked={draft.rdp_clipboard} /> {t("cmpHostForm.shareClipboard")}</label>
+          <label class="check"><input type="checkbox" bind:checked={() => draft.rdp_audio ?? false, (v) => (draft.rdp_audio = v)} /> {t("cmpHostForm.playAudio")}</label>
+          <label>{t("cmpHostForm.sharedFolder")}
+            <input bind:value={() => draft.rdp_drive ?? "", setShared} placeholder={t("cmpHostForm.sharedFolderPh")} autocomplete="off" />
+          </label>
+          <button type="button" class="add" onclick={pickShared}><Icon name="folder" />{t("cmpHostForm.pickSharedFolder")}</button>
+          {#if draft.rdp_drive}
+            <label class="check"><input type="checkbox" bind:checked={() => draft.rdp_drive_write ?? false, (v) => (draft.rdp_drive_write = v)} /> {t("cmpHostForm.sharedWrite")}</label>
+            <p class="hint">{t("cmpHostForm.sharedHint")}</p>
+          {/if}
           <label>{t("cmpHostForm.via")}
             <select bind:value={draft.rdp_via}>
               <option value={null}>{t("cmpHostForm.direct")}</option>

@@ -173,7 +173,7 @@ FrikiTerm sale en español o en inglés según el idioma del sistema (español s
 Requisitos:
 
 - Rust: la versión queda fijada en `rust-toolchain.toml`. `rustup` la instala sola al entrar en el repositorio.
-- Linux: `libdbus-1-dev` y `pkg-config` (keyring del sistema).
+- Linux: `libdbus-1-dev` y `pkg-config` (keyring del sistema); `libasound2-dev` para compilar la app de escritorio o todo el workspace (sonido por RDP).
 - macOS y Windows: ninguna dependencia de sistema adicional.
 
 ```sh

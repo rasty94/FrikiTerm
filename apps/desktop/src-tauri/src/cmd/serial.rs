@@ -73,6 +73,29 @@ async fn pick_identity_desktop(app: AppHandle) -> Result<Option<String>, CmdErro
     Ok(picked.map(|p| p.to_string_lossy().into_owned()))
 }
 
+/// Carpeta que el usuario quiere compartir con un equipo RDP (diálogo nativo).
+#[tauri::command]
+pub async fn pick_rdp_folder(app: AppHandle) -> Result<Option<String>, CmdError> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        Ok(None) // Sin RDP en Android.
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        app.dialog()
+            .file()
+            .set_directory(crate::cmd::sftp::home()?)
+            .pick_folder(move |p| {
+                let _ = tx.send(p.and_then(|p| p.into_path().ok()));
+            });
+        let picked = rx.await.ok().flatten();
+        Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

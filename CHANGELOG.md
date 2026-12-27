@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- **RDP: sonido del equipo remoto** (`rdp_audio`, desactivado por defecto; casilla en el formulario del host).
+- **RDP: carpeta compartida** (`rdp_drive`, ninguna por defecto): el equipo remoto la ve como una unidad. De solo lectura salvo que se marque `rdp_drive_write`; no puede salir de ella. Sin probar contra Windows.
+- En Linux, la app de escritorio necesita ALSA (`libasound2-dev` para compilar).
+
 ## v0.1.6 (2026-12-19) — Multi-idioma (español e inglés) e importar de .rdp, mRemoteNG y Remmina
 
 - **Multi-idioma (español e inglés)** en todo el programa: Desktop (interfaz y mensajes del backend), TUI, CLI (también toda la ayuda de `--help`) y los mensajes de error y avisos de todos los crates. Por defecto, el idioma del sistema (español si empieza por `es`, si no inglés); se cambia en Ajustes de Desktop, con `language = "es"|"en"` en `config.toml`, con `FRIKI_LANG` o con `friki --lang es|en`. En inglés, las confirmaciones aceptan `y` además de `s`. Los textos propios de clap (`Usage:`, `Print help`) siguen en inglés. Detalles en `docs/I18N.md`.

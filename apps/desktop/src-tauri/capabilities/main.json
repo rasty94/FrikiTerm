@@ -52,6 +52,7 @@
     "allow-open-url",
     "allow-serial-ports",
     "allow-pick-identity-file",
+    "allow-pick-rdp-folder",
     "allow-term-log-start",
     "allow-term-log-stop",
     "allow-reveal-path",

@@ -338,6 +338,8 @@ fn params(
         known_hosts: known.to_path_buf(),
         connect_timeout: Duration::from_secs(5),
         clipboard: true,
+        audio: false,
+        drive: None,
     }
 }
 

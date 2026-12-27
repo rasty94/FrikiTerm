@@ -26,8 +26,12 @@ use ironrdp::pdu::rdp::capability_sets::{
     CodecProperty, MajorPlatformType, client_codecs_capabilities,
 };
 use ironrdp::pdu::rdp::client_info::{CompressionType, PerformanceFlags, TimezoneInfo};
+use ironrdp::rdpdr::Rdpdr;
+use ironrdp::rdpsnd::client::{NoopRdpsndBackend, Rdpsnd};
 use ironrdp::session::image::DecodedImage;
 use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
+use ironrdp::svc::SvcProcessorMessages;
+use ironrdp_rdpsnd_native::cpal::RdpsndBackend;
 use ironrdp_tokio::{FramedWrite as _, NetworkClient, TokioFramed};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
@@ -36,6 +40,7 @@ use zeroize::Zeroizing;
 
 use crate::clip::{self, FromBackend, LocalText};
 use crate::display;
+use crate::drive::{self, Drive};
 use crate::i18n::{CATALOG, t};
 use crate::keymap;
 use crate::quality::{Governor, Measures, Profile, Tuning, initial_profile};
@@ -90,6 +95,10 @@ pub struct Params {
     pub connect_timeout: Duration,
     /// Portapapeles de texto compartido con el servidor. Desactivado, el canal ni se anuncia.
     pub clipboard: bool,
+    /// Reproducir aquí el sonido del servidor.
+    pub audio: bool,
+    /// Carpeta compartida como unidad; sin ella el canal no se anuncia.
+    pub drive: Option<Drive>,
 }
 
 /// Entrada del usuario y avisos de la interfaz.
@@ -326,7 +335,7 @@ fn connector_config(p: &Params, profile: Profile) -> Result<connector::Config, E
         enable_server_pointer: true,
         request_data: None,
         autologon: false,
-        enable_audio_playback: false,
+        enable_audio_playback: p.audio,
         enable_audio_capture: false,
         audio_playback_mode: None,
         compression_type: Some(CompressionType::Rdp61),
@@ -442,6 +451,16 @@ async fn connect<A: CertAsker, S: Transport>(
         ))));
         (rx, local)
     });
+    // Windows solo abre `rdpdr` si el cliente anuncia también `rdpsnd`: con unidad y sin sonido
+    // va un `rdpsnd` que no reproduce nada.
+    if p.audio {
+        connector.attach_static_channel(Rdpsnd::new(Box::new(RdpsndBackend::new())));
+    } else if p.drive.is_some() {
+        connector.attach_static_channel(Rdpsnd::new(Box::new(NoopRdpsndBackend)));
+    }
+    if let Some(d) = &p.drive {
+        connector.attach_static_channel(drive::channel(d)?);
+    }
     let should_upgrade = tokio::time::timeout(
         p.connect_timeout,
         ironrdp_tokio::connect_begin(&mut framed, &mut connector),
@@ -572,6 +591,21 @@ async fn recv_clip(rx: &mut Option<mpsc::UnboundedReceiver<FromBackend>>) -> Opt
     }
 }
 
+/// Respuestas de la unidad compartida que han quedado pendientes.
+fn drive_frame(stage: &mut ActiveStage) -> Result<Option<Vec<u8>>, Error> {
+    let Some(c) = stage.get_svc_processor_mut::<Rdpdr>() else {
+        return Ok(None);
+    };
+    let messages = c.poll_deferred_messages().map_err(proto)?;
+    if messages.is_empty() {
+        return Ok(None);
+    }
+    stage
+        .process_svc_processor_messages(SvcProcessorMessages::<Rdpdr>::new(messages))
+        .map(Some)
+        .map_err(proto)
+}
+
 /// Codifica un mensaje del portapapeles. `Ok(None)` si no hay canal o aún no está listo para eso
 /// (solo la primera lista de formatos puede ir antes; `only_ready` la exige también): un mensaje
 /// suelto de una sesión anterior se descarta en vez de cortar la sesión.
@@ -696,6 +730,10 @@ pub async fn run_over<A: CertAsker, S: Transport>(
         None => (None, None),
     };
     let mut dynamic = false;
+    // El backend de unidades de Windows completa algunas peticiones más tarde: se recogen.
+    let deferred_drive = cfg!(windows) && p.drive.is_some();
+    let mut drive_poll = tokio::time::interval(Duration::from_millis(50));
+    drive_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let auto = p.quality == RdpQuality::Auto;
     // En `auto` sin historial, la latencia medida corrige el nivel en caliente de partida.
     let start_level = if auto && p.last_profile.is_none() {
@@ -893,6 +931,11 @@ pub async fn run_over<A: CertAsker, S: Transport>(
                     break 'main End::Closed;
                 }
             }
+            _ = drive_poll.tick(), if deferred_drive => {
+                if let Some(f) = drive_frame(&mut stage)? {
+                    framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                }
+            }
             _ = tick.tick() => {
                 let secs = tick_at.elapsed().as_secs_f64().max(0.001);
                 tick_at = Instant::now();
@@ -1002,6 +1045,8 @@ mod tests {
             known_hosts: d.path().join("known_rdp_hosts"),
             connect_timeout: Duration::from_secs(1),
             clipboard: true,
+            audio: false,
+            drive: None,
         };
         let guardar = Guardar;
         check_cert(&p, &guardar, b"cert-a").await.unwrap();
