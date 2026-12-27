@@ -20,5 +20,9 @@
   "check_timeout": "no response in {s} s",
   "check_no_address": "the name has no address",
   "check_no_network": "this protocol does not use the network",
-  "info_unsupported": "this machine does not allow its status to be queried: a Unix-like system with “sh” is needed"
+  "info_unsupported": "this machine does not allow its status to be queried: a Unix-like system with “sh” is needed",
+  "lan_bad_network": "enter the network with its mask (example: 192.168.1.0/24)",
+  "lan_not_private": "only private networks can be searched",
+  "lan_too_big": "the network is too big: /{prefix} at most",
+  "lan_bad_ports": "enter between 1 and {n} valid ports"
 }

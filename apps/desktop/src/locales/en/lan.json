@@ -1,0 +1,16 @@
+{
+  "title": "Search the network",
+  "network": "Network",
+  "sshPorts": "SSH ports",
+  "rdpPorts": "RDP ports",
+  "search": "Search",
+  "stop": "Stop",
+  "hint": "Tries those ports on every address, without logging in anywhere. Private networks only, up to /22. Separate several ports with commas.",
+  "progress": "Search progress",
+  "running": "Searching… Found: {n}",
+  "stopped": "Search stopped. Found: {n}",
+  "done": "Search finished. Found: {n}",
+  "none": "Check the network and the ports. On macOS, also check that FrikiTerm is allowed in Privacy & Security > Local Network.",
+  "filter": "Filter results",
+  "saved": "Already saved as “{name}”"
+}

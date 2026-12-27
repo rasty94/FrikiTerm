@@ -406,6 +406,46 @@ test("hosts: la MAC se valida en el formulario", async ({ page }) => {
   await expect(mac).not.toHaveAttribute("aria-invalid", "true");
 });
 
+test("hosts: buscar en la red y rellenar el formulario", async ({ page }, info) => {
+  await page.getByRole("button", { name: "Nuevo host" }).first().click();
+  await page.getByRole("button", { name: "Buscar en la red" }).click();
+  const dlg = page.getByRole("dialog", { name: "Buscar en la red" });
+  const red = dlg.getByLabel("Red", { exact: true });
+  await expect(red).toHaveValue("192.168.1.0/24");
+  // Abrirlo no busca nada.
+  expect(await calls(page, "lan_scan")).toHaveLength(0);
+
+  await red.fill("8.8.8.0/24");
+  await dlg.getByRole("button", { name: "Buscar" }).click();
+  await expect(dlg.getByRole("alert")).toHaveText("solo se puede buscar en redes privadas");
+
+  await red.fill("192.168.1.0/24");
+  await dlg.getByLabel("Puertos SSH").fill("22, x");
+  await expect(dlg.getByRole("button", { name: "Buscar" })).toBeDisabled();
+  await dlg.getByLabel("Puertos SSH").fill("22, 2222");
+  await dlg.getByRole("button", { name: "Buscar" }).click();
+  expect((await calls(page, "lan_scan"))[1].args).toMatchObject({ network: "192.168.1.0/24", sshPorts: [22, 2222], rdpPorts: [3389] });
+  await expect(dlg.getByRole("listitem")).toHaveCount(2);
+  await expect(dlg.getByRole("listitem").first()).toContainText("192.168.1.9:2222");
+  await shot(page, "host-lan", info.project.name);
+  await dlg.getByRole("button", { name: "Parar" }).click();
+  await expect(dlg.getByText("Búsqueda parada. Encontrados: 2")).toBeVisible();
+  expect(await calls(page, "lan_stop")).toHaveLength(1);
+
+  await dlg.getByRole("button", { name: /nas\.lan/ }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue("nas");
+  await expect(page.getByLabel(/Dirección MAC/)).toHaveValue("00:11:22:33:44:55");
+  await expect(page.getByLabel("Puerto", { exact: true })).toHaveValue("2222");
+
+  // Escape cierra solo la búsqueda, y los puertos se recuerdan.
+  await page.getByRole("button", { name: "Buscar en la red" }).click();
+  await expect(dlg.getByLabel("Puertos SSH")).toHaveValue("22, 2222");
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue("nas");
+});
+
 const typed = async (page: import("@playwright/test").Page) =>
   (await calls(page, "term_write")).map((c) => String.fromCharCode(...c.args.data));
 

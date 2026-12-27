@@ -1,6 +1,6 @@
 # Herramientas de host (v0.1.8, escritorio)
 
-Estado: aprobado y hecho el 27/12/2026, salvo el punto 6 (LAN), que lleva diseño propio.
+Estado: aprobado y hecho el 27/12/2026, también el punto 6 (LAN), con diseño propio en `2026-12-27-buscar-en-la-lan.md`.
 
 ## Para qué
 

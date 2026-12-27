@@ -250,3 +250,7 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - **Acciones**: el comando se escribe en una pestaña nueva cuando el servidor lleva 300 ms callado (`whenQuiet`); si en 10 s no ocurre, no se escribe y se ofrece copiarlo. Lo que cambia algo se confirma antes. En Proxmox se actualiza con `apt full-upgrade`.
 - «Comandos típicos» en Snippets (`snippet-presets.ts`) y SFTP en la carpeta personal (`RemoteFs::home`).
 - **Comprobado**: la consulta en contenedores de Alpine 3.25, Debian 13, Rocky 10.3 y Ubuntu 24.04 con systemd (un servicio fallido a propósito), y por SSH contra `docker/sshd-test` (Debian 12), igual que el SFTP; el resto, con pruebas y el backend simulado. **Sin comprobar**: encender un equipo real, Proxmox, Podman y las acciones en la app real.
+
+## Buscar equipos en la red (2026-12-27, sin publicar)
+
+- [x] **«Buscar en la red» en el formulario del host** (Desktop, no en Android): red y puertos editables, resultados según llegan, filtro, parar, y aviso de los ya guardados. Diseño en `docs/disenos/2026-12-27-buscar-en-la-lan.md`. Dependencias nuevas: `if-addrs` y `dns-lookup`. Comprobado: 5 pruebas en Rust con servidores locales (SSH, RDP y un puerto que no es SSH), el saludo de un OpenSSH 9.2 real leído aparte, unidad y navegador; las dos librerías compilan para Android y Windows. **Sin recorrer ninguna red real.**

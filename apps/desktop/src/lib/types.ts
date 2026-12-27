@@ -399,3 +399,9 @@ export interface HostInfo {
   engineError: string | null;
   containers: { name: string; state: string; image: string }[];
 }
+
+// ---- Búsqueda en la LAN ----
+
+export interface LanNetwork { name: string; network: string }
+export interface LanFound { ip: string; port: number; protocol: "ssh" | "rdp"; name: string | null; software: string | null }
+export type LanEvent = { type: "progress"; done: number; total: number } | ({ type: "found" } & LanFound);

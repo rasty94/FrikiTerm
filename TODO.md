@@ -87,7 +87,8 @@ Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Deskto
 
 ## 21. Después de la 0.1.7 (añadido 2026-12-27)
 
-- [ ] **Descubrir equipos de la red local al añadir un host** (pedido por Antonio): buscar en la LAN y rellenar el formulario con el elegido.
+- [ ] **Buscar en la red, en una red real** (hecho el 2026-12-27, ver `docs/disenos/2026-12-27-buscar-en-la-lan.md`): probado solo con servidores locales; falta en la app, con el permiso de red local de macOS, y en Windows y Linux.
+- [ ] **`cargo deny` falla por RUSTSEC-2026-0724** (`zbus` 5.19.0, visto el 2026-12-27; bloquea la CI de la 0.1.8). Se corrige en `zbus` 6 y `tauri-plugin-opener` 2.5.5 exige la 5. No se compila en Linux, Android, Windows ni macOS (`cargo tree -i zbus@5.19.0` no lo encuentra): se puede añadir a `ignore` en `apps/desktop/src-tauri/deny.toml` con ese motivo, si Antonio está de acuerdo.
 - [ ] **Reordenar pestañas arrastrando**: `TabBar.svelte` usa el arrastre HTML5, que Tauri captura en la app; en SFTP hubo que pasarlo a eventos de puntero. Comprobarlo en la app.
 - [ ] **Herramientas de host en servidores reales** (hechas el 2026-12-27, ver `docs/disenos/2026-12-27-herramientas-de-host.md`): encender por red un equipo de verdad; la ficha en Proxmox y con Podman; las acciones escritas en la app real.
 - [ ] **Prueba RDP intermitente** (visto el 2026-12-27): `nla_rectangulo_y_tecla_remotefx` (`crates/friki-rdp/tests/servidor_falso.rs`) falla a menudo con «se reenvió demasiado: 307200 px». Ya pasaba en la 0.1.7 (13 de 25 ejecuciones del binario de pruebas en el Mac). Hipótesis sin comprobar: la pantalla inicial y el rectángulo rojo se juntan en un lote.

@@ -15,6 +15,8 @@
   } from "../lib/hostForm";
   import { withOtpLink } from "../lib/otp-logic";
   import Icon from "./Icon.svelte";
+  import LanSearch from "./LanSearch.svelte";
+  import { fillFrom } from "../lib/lan";
   import { isAndroid } from "../lib/shortcuts";
   import { t } from "../lib/i18n.svelte";
 
@@ -111,6 +113,7 @@
   let logInput = $state(start.log?.log_input ?? false);
   let error = $state("");
   let saving = $state(false);
+  let lan = $state(false);
   let password = $state("");
   let ports = $state<SerialPortInfo[]>([]);
   let portsError = $state("");
@@ -263,7 +266,7 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
+<svelte:window onkeydown={(e) => e.key === "Escape" && (lan ? (lan = false) : onclose())} />
 
 {#snippet fe(msg: string | undefined)}
   {#if msg}<span class="fe">{msg}</span>{/if}
@@ -328,6 +331,9 @@
               {@render fe(errors.port)}
             </div>
           </div>
+          {#if !android}
+            <div class="actions-row"><button type="button" class="add" onclick={() => (lan = true)}><Icon name="search" />{t("lan.title")}</button></div>
+          {/if}
         {/if}
 
         {#if isNet}
@@ -605,6 +611,16 @@
     </footer>
   </form>
 </div>
+
+{#if lan}
+  <LanSearch
+    onclose={() => (lan = false)}
+    onpick={(f, mac) => {
+      Object.assign(draft, fillFrom(f, mac, draft));
+      lan = false;
+    }}
+  />
+{/if}
 
 <style>
   .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: var(--z-drawer); animation: fade 160ms var(--ease-out); }

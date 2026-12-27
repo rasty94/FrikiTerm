@@ -2,6 +2,7 @@ pub mod fwd;
 pub mod hosts;
 pub mod info;
 pub mod keys;
+pub mod lan;
 pub mod meta;
 pub mod otp;
 pub mod rdp;

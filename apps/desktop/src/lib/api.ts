@@ -5,6 +5,7 @@ import type {
   ButtonBar, KeyInfo, PromptAnswer, PromptId, RdpEvent, RdpId, RdpInput, SessionConfig, SftpId, Snippet, TermEvent, TermId, TermTarget,
   XferJob,
 } from "./types";
+import type { LanEvent, LanNetwork } from "./types";
 import type { SerialPortInfo } from "./types";
 import type { OtpAddReq, OtpCode, OtpEntry } from "./types";
 
@@ -32,6 +33,16 @@ export const hostDelete = (name: string): Promise<void> => invoke("host_delete",
 export const hostCheck = (name: string): Promise<{ ip: string; ms: number }> => invoke("host_check", { name });
 /** Envía el paquete de encendido por red (Wake-on-LAN). No hay respuesta que esperar. */
 export const hostWake = (name: string): Promise<void> => invoke("host_wake", { name });
+/** Redes privadas de este equipo, para buscar en ellas. */
+export const lanNetworks = (): Promise<LanNetwork[]> => invoke("lan_networks");
+/** Prueba los puertos en toda la red. Termina al acabar o con `lanStop`. */
+export function lanScan(network: string, sshPorts: number[], rdpPorts: number[], onEvent: (e: LanEvent) => void): Promise<void> {
+  const events = new Channel<LanEvent>();
+  events.onmessage = onEvent;
+  return invoke("lan_scan", { network, sshPorts, rdpPorts, events });
+}
+export const lanStop = (): Promise<void> => invoke("lan_stop");
+export const lanMac = (ip: string): Promise<string | null> => invoke("lan_mac", { ip });
 /** Estado del servidor, sin cambiar nada en él. */
 export const hostInfo = (conn: ConnId): Promise<HostInfo> => invoke("host_info", { conn });
 export const hostsImportSshConfig = (): Promise<ImportReport> => invoke("hosts_import_ssh_config");

@@ -20,5 +20,9 @@
   "check_timeout": "sin respuesta en {s} s",
   "check_no_address": "el nombre no tiene ninguna dirección",
   "check_no_network": "este protocolo no usa la red",
-  "info_unsupported": "este equipo no permite consultar su estado: hace falta un sistema tipo Unix con «sh»"
+  "info_unsupported": "este equipo no permite consultar su estado: hace falta un sistema tipo Unix con «sh»",
+  "lan_bad_network": "escribe la red con su máscara (ejemplo: 192.168.1.0/24)",
+  "lan_not_private": "solo se puede buscar en redes privadas",
+  "lan_too_big": "la red es demasiado grande: como mucho /{prefix}",
+  "lan_bad_ports": "indica entre 1 y {n} puertos válidos"
 }

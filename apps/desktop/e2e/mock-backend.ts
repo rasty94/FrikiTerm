@@ -67,6 +67,7 @@ export function installBackend(): void {
     w["_" + channelId]({ message, index });
   };
   let appChannel: number | null = null;
+  let lanDone = () => {};
   const chOf = (c: any) => (typeof c === "object" ? c.id : Number(String(c).replace("__CHANNEL__:", "")));
 
   const handlers: Record<string, (a: any) => any> = {
@@ -109,6 +110,20 @@ export function installBackend(): void {
     key_install: () => true,
     host_check: ({ name }) => { if (name === "db-01") throw { kind: "network", message: "sin respuesta en 5 s" }; return { ip: "192.0.2.10", ms: 12 }; },
     host_wake: () => null,
+    lan_networks: () => [{ name: "en0", network: "192.168.1.0/24" }, { name: "en7", network: "10.0.5.0/24" }],
+    lan_mac: ({ ip }) => (ip === "192.168.1.9" ? "00:11:22:33:44:55" : null),
+    lan_scan: ({ network, events }) => {
+      if (network.startsWith("8.")) throw { kind: "invalid", message: "solo se puede buscar en redes privadas" };
+      const ch = chOf(events);
+      const hit = (ip: string, port: number, protocol: string, name: string | null, software: string | null) =>
+        push(ch, { type: "found", ip, port, protocol, name, software });
+      push(ch, { type: "progress", done: 0, total: 508 });
+      hit("192.168.1.100", 3389, "rdp", null, null);
+      hit("192.168.1.9", 2222, "ssh", "nas.lan", "OpenSSH_9.9");
+      push(ch, { type: "progress", done: 160, total: 508 });
+      return new Promise<void>((ok) => { lanDone = ok; });
+    },
+    lan_stop: () => { lanDone(); },
     host_info: () => ({
       os: "Rocky Linux 10.3 (Red Quartz)", root: false, privilege: "sudo", uptimeSecs: 3542400, load: 0.42, cpus: 4, memPct: 61,
       disks: [{ mount: "/", pct: 83, totalKb: 52428800 }, { mount: "/var", pct: 95, totalKb: 104857600 }], pkg: "dnf",
