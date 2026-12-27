@@ -49,13 +49,14 @@ export function installBackend(): void {
     { path: "/home/e2e/.ssh/id_rsa.pub", algorithm: "ssh-rsa", comment: "", fingerprint: "SHA256:rsaFingerprintE2E", encrypted: true },
   ];
   const fwd = { id: 1, spec: { kind: "local", bind: "127.0.0.1", port: 8080, host: "intranet", host_port: 80 }, listen: "127.0.0.1:8080", active: true, error: null };
-  const e = (name: string, kind: string, size = 0, p?: string) => ({ name, path: p ?? `./${name}`, kind, size, mtime: 1700000000, mode: 0o644 });
+  const e = (name: string, kind: string, size = 0, p?: string) => ({ name, path: p ?? `./${name}`, kind, target: null as string | null, size, mtime: 1700000000, mode: 0o644 });
   const localFs: Record<string, any[]> = {
     "": [e("docs", "dir"), e("notas.txt", "file", 1234), e("foto.png", "file", 204800)],
     docs: [e("informe.pdf", "file", 99999, "./informe.pdf")],
   };
   const remoteFs: Record<string, any[]> = {
-    "/": [e("var", "dir", 0, "/var"), e("etc", "dir", 0, "/etc"), e("leeme.md", "file", 42, "/leeme.md")],
+    "/": [{ ...e("actual", "symlink", 0, "/actual"), target: "dir" }, e("roto", "symlink", 9, "/roto"), e("var", "dir", 0, "/var"), e("etc", "dir", 0, "/etc"), e("leeme.md", "file", 42, "/leeme.md")],
+    "/actual": [e("release.txt", "file", 5, "/actual/release.txt")],
     "/var": [e("log", "dir", 0, "/var/log")],
   };
 

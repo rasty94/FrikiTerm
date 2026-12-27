@@ -24,7 +24,7 @@
   import { addConn, queueJobs, removeConn, sessions, setConnSftp } from "../lib/sessions.svelte";
   import { app } from "../lib/state.svelte";
   import type { ConnId, EntryDto, FsRef } from "../lib/types";
-  import { dropPoint, joinPath, pickLocalHint, rootLabel, type SortKey, type SortState } from "../lib/sftp-logic";
+  import { dropPoint, isDir, joinPath, pickLocalHint, rootLabel, type SortKey, type SortState } from "../lib/sftp-logic";
   import { isAndroid, isWindows } from "../lib/shortcuts";
 
   type Side = "local" | "remote";
@@ -113,6 +113,13 @@
     p.path = path;
     p.selected = null;
     void load(p);
+  }
+
+  /** Entra en una carpeta, también a través de un enlace. */
+  function openEntry(p: Pane, entry: EntryDto) {
+    topError = null;
+    if (isDir(entry)) navigate(p, entry.path);
+    else if (entry.kind === "symlink" && !entry.target) topError = t(p === local ? "sftp.badLinkLocal" : "sftp.badLink", { name: entry.name });
   }
 
   async function initLocal() {
@@ -212,10 +219,10 @@
   }
 
   /** Pasa una entrada al otro panel: de local a remoto es subida, de remoto a local es descarga. */
-  function transfer(src: Pick<DragPayload, "side" | "name" | "path" | "kind">) {
+  function transfer(src: DragPayload) {
     const up = src.side === "local";
     const dst = joinPath((up ? remote : local).path, src.name);
-    void enqueue([{ direction: up ? "upload" : "download", src: src.path, dst, recursive: src.kind === "dir", name: src.name }]);
+    void enqueue([{ direction: up ? "upload" : "download", src: src.path, dst, recursive: src.dir, name: src.name }]);
   }
 
   async function pickAndUpload() {
@@ -242,7 +249,7 @@
   function menuItems(side: Side, entry: EntryDto | null): MenuItem[] {
     const items: MenuItem[] = [];
     if (entry && remote.fs) {
-      items.push({ label: t(side === "local" ? "sftp.upload" : "sftp.download"), icon: side === "local" ? "upload" : "download", run: () => transfer({ side, ...entry }) });
+      items.push({ label: t(side === "local" ? "sftp.upload" : "sftp.download"), icon: side === "local" ? "upload" : "download", run: () => transfer({ side, name: entry.name, path: entry.path, dir: isDir(entry) }) });
     }
     if (side === "remote" && canPick) items.push({ label: t("sftp.uploadFiles"), icon: "upload", run: () => void pickAndUpload() });
     items.push({ label: t("sftp.newFolder"), icon: "folderPlus", run: () => openOp(side, { kind: "mkdir" }) });
@@ -362,7 +369,7 @@
   {#if side === "remote" && canPick}
     <button class="icon-btn" title={t("sftp.uploadFiles")} aria-label={t("sftp.uploadFiles")} onclick={pickAndUpload} disabled={!p.fs}><Icon name="upload" /></button>
   {/if}
-  <button class="icon-btn" title={label} aria-label={label} onclick={() => sel && transfer({ side, ...sel })} disabled={!sel || !remote.fs}><Icon name={side === "local" ? "upload" : "download"} /></button>
+  <button class="icon-btn" title={label} aria-label={label} onclick={() => sel && transfer({ side, name: sel.name, path: sel.path, dir: isDir(sel) })} disabled={!sel || !remote.fs}><Icon name={side === "local" ? "upload" : "download"} /></button>
   <button class="icon-btn" title={t("sftp.newFolder")} aria-label={t("sftp.newFolder")} onclick={() => openOp(side, { kind: "mkdir" })} disabled={!p.fs}><Icon name="folderPlus" /></button>
   <button class="icon-btn" title={t("sftp.rename")} aria-label={t("sftp.rename")} onclick={() => sel && openOp(side, { kind: "rename", entry: sel })} disabled={!sel}><Icon name="pencil" /></button>
   <button class="icon-btn danger-hover" title={t("sftp.delete")} aria-label={t("sftp.delete")} onclick={() => sel && openOp(side, { kind: "delete", entry: sel })} disabled={!sel}><Icon name="trash" /></button>
@@ -399,6 +406,7 @@
       selected={local.selected}
       dropHighlight={over === "local"}
       onnavigate={(path) => navigate(local, path)}
+      onopen={(entry) => openEntry(local, entry)}
       onsort={(key) => setSort("local", key)}
       onselect={(path) => (local.selected = path)}
       ontransfer={transfer}
@@ -425,6 +433,7 @@
       placeholder={remote.fs ? undefined : noConn}
       bind:rootEl={remoteEl}
       onnavigate={(path) => navigate(remote, path)}
+      onopen={(entry) => openEntry(remote, entry)}
       onsort={(key) => setSort("remote", key)}
       onselect={(path) => (remote.selected = path)}
       ontransfer={transfer}

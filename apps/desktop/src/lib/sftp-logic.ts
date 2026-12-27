@@ -8,11 +8,14 @@ export interface SortState {
   dir: "asc" | "desc";
 }
 
+/** Se puede entrar en ella: carpeta, o enlace a una carpeta. */
+export const isDir = (e: Pick<EntryDto, "kind" | "target">): boolean => e.kind === "dir" || e.target === "dir";
+
 /** Carpetas primero siempre; el orden de columna se aplica dentro de cada grupo. */
 export function sortEntries(entries: EntryDto[], s: SortState): EntryDto[] {
   const sign = s.dir === "asc" ? 1 : -1;
   return [...entries].sort((a, b) => {
-    const group = (a.kind === "dir" ? 0 : 1) - (b.kind === "dir" ? 0 : 1);
+    const group = (isDir(a) ? 0 : 1) - (isDir(b) ? 0 : 1);
     if (group !== 0) return group;
     let c: number;
     if (s.key === "size") c = a.size - b.size;

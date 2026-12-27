@@ -107,6 +107,11 @@ pub trait RemoteFs: Send + Sync {
     async fn list(&self, path: &str) -> Result<Vec<Entry>>;
     /// `None` si no existe. No sigue enlaces simbólicos.
     async fn stat(&self, path: &str) -> Result<Option<Entry>>;
+    /// Como `stat`, siguiendo enlaces: lo que hay al final, o `None` si el enlace está roto.
+    /// Por defecto es `stat` (sistemas sin enlaces o que no los distinguen).
+    async fn target(&self, path: &str) -> Result<Option<Entry>> {
+        self.stat(path).await
+    }
     async fn mkdir(&self, path: &str) -> Result<()>;
     async fn remove_file(&self, path: &str) -> Result<()>;
     async fn remove_dir(&self, path: &str) -> Result<()>;

@@ -178,7 +178,9 @@ async fn progress(
     let mut first = None;
     while let Some(ev) = rx.recv().await {
         match ev {
-            QueueEvent::Started { id, file, total } => {
+            QueueEvent::Started {
+                id, file, total, ..
+            } => {
                 if json {
                     println!("{}", json!({"event":"started","file":file,"total":total}));
                 }

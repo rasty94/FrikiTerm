@@ -1,18 +1,18 @@
 <script lang="ts" module>
-  import type { EntryKind } from "../lib/types";
   export interface DragPayload {
     side: "local" | "remote";
     name: string;
     path: string;
-    kind: EntryKind;
+    /** Carpeta, o enlace a una carpeta. */
+    dir: boolean;
   }
 </script>
 
 <script lang="ts">
-  import type { EntryDto } from "../lib/types";
+  import type { EntryDto, EntryKind } from "../lib/types";
   import Icon from "./Icon.svelte";
   import { t } from "../lib/i18n.svelte";
-  import { breadcrumb, formatMtime, formatSize, parentPath, relBreadcrumb, relParent, sortEntries, type SortKey, type SortState } from "../lib/sftp-logic";
+  import { breadcrumb, formatMtime, formatSize, isDir, parentPath, relBreadcrumb, relParent, sortEntries, type SortKey, type SortState } from "../lib/sftp-logic";
 
   interface Props {
     side: "local" | "remote";
@@ -36,6 +36,8 @@
     /** Si se da, ocupa el lugar de la tabla (estado sin conexión). */
     placeholder?: import("svelte").Snippet;
     onnavigate: (path: string) => void;
+    /** Doble clic o Intro sobre una entrada. */
+    onopen: (entry: EntryDto) => void;
     onsort: (key: SortKey) => void;
     onselect: (path: string) => void;
     /** Una fila de este panel se ha soltado sobre el otro. */
@@ -63,6 +65,7 @@
     heading,
     placeholder,
     onnavigate,
+    onopen,
     onsort,
     onselect,
     ontransfer,
@@ -83,7 +86,7 @@
 
   function onRowDown(e: PointerEvent, entry: EntryDto) {
     if (e.button !== 0 || e.pointerType === "touch") return;
-    press = { x: e.clientX, y: e.clientY, src: { side, name: entry.name, path: entry.path, kind: entry.kind } };
+    press = { x: e.clientX, y: e.clientY, src: { side, name: entry.name, path: entry.path, dir: isDir(entry) } };
   }
 
   /** El otro panel, si el puntero está encima. */
@@ -171,18 +174,19 @@
               onpointerdown={(e) => onRowDown(e, entry)}
               oncontextmenu={(e) => { e.stopPropagation(); onselect(entry.path); onmenu(e, entry); }}
               onclick={() => onselect(entry.path)}
-              ondblclick={() => entry.kind === "dir" && onnavigate(entry.path)}
+              ondblclick={() => onopen(entry)}
               onkeydown={(e) => {
-                if (e.key === "Enter" && entry.kind === "dir") onnavigate(entry.path);
+                if (e.key === "Enter") onopen(entry);
               }}
               tabindex="0"
-              title={formatKind(entry.kind)}
+              title={entry.target ? `${formatKind(entry.kind)} → ${formatKind(entry.target)}` : formatKind(entry.kind)}
             >
               <td class="name"><div class="cellf">
-                <span class="ico {entry.kind}"><Icon name={entry.kind === "dir" ? "folder" : entry.kind === "symlink" ? "link" : "file"} size={16} /></span>
+                <span class="ico {isDir(entry) ? 'dir' : entry.kind}"><Icon name={isDir(entry) ? "folder" : entry.kind === "symlink" && !entry.target ? "link" : "file"} size={16} /></span>
                 <span class="fname">{entry.name}</span>
+                {#if entry.kind === "symlink" && entry.target}<span class="lnk"><Icon name="link" size={12} /></span>{/if}
               </div></td>
-              <td class="num">{entry.kind === "dir" ? "—" : formatSize(entry.size)}</td>
+              <td class="num">{isDir(entry) ? "—" : formatSize(entry.size)}</td>
               <td class="date">{formatMtime(entry.mtime)}</td>
             </tr>
           {:else}
@@ -204,6 +208,7 @@
   .title :global(svg) { color: var(--fg-dim); }
   .extra { display: flex; gap: 2px; margin-left: auto; align-items: center; }
   .note { margin: 0; padding: 4px 14px 0; font-size: 12px; color: var(--fg-dim); }
+  .lnk { display: flex; flex: none; color: var(--fg-faint); }
   .crumbs { display: flex; align-items: center; gap: 6px; padding: 6px 10px 6px 6px; border-bottom: 1px solid var(--border); }
   .up { width: 26px; height: 26px; }
   .trail {

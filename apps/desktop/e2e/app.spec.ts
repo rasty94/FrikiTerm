@@ -149,6 +149,21 @@ test("sftp: subir y descargar con botón, clic derecho y arrastrando", async ({ 
   expect(await last()).toMatchObject({ direction: "upload", src: "foto.png", dst: "/foto.png" });
 });
 
+test("sftp: abre y descarga enlaces a carpetas, y avisa de los rotos", async ({ page }, info) => {
+  await nav(page, "SFTP").click();
+  await page.getByRole("combobox", { name: "Host remoto" }).selectOption("web-01");
+  const remote = page.getByRole("region", { name: "Remoto · web-01" });
+  await remote.getByRole("row", { name: /roto/ }).dblclick();
+  await expect(page.getByRole("alert")).toContainText("«roto»");
+  await shot(page, "sftp-links", info.project.name);
+  await remote.getByRole("row", { name: /actual/ }).click();
+  await remote.getByRole("button", { name: "Descargar a la carpeta local" }).click();
+  expect((await calls(page, "xfer_enqueue"))[0].args.jobs[0]).toMatchObject({ src: "/actual", dst: "actual", recursive: true });
+  await remote.getByRole("row", { name: /actual/ }).dblclick();
+  await expect(remote.getByRole("row", { name: /release\.txt/ })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("host: la contraseña va al llavero y no al fichero del host", async ({ page }, info) => {
   await page.getByRole("button", { name: "Nuevo host" }).click();
   const dlg = page.getByRole("dialog");

@@ -177,7 +177,7 @@ export type PromptAnswer =
   | { kind: "multi"; values: string[] | null };
 
 export type TransferEvent =
-  | { type: "started"; id: JobId; file: string; total: number | null }
+  | { type: "started"; id: JobId; file: string; total: number | null; offset: number }
   | { type: "progress"; id: JobId; file: string; done: number }
   | { type: "retrying"; id: JobId; attempt: number; error: string }
   | { type: "finished"; id: JobId; bytes: number }
@@ -237,6 +237,8 @@ export interface EntryDto {
   name: string;
   path: string;
   kind: EntryKind;
+  /** En un enlace, a qué apunta. `null` = roto, o fuera de la carpeta local. */
+  target: EntryKind | null;
   size: number;
   mtime: number | null;
   mode: number | null;
