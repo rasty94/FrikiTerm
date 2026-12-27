@@ -194,6 +194,8 @@ fn params(
         connect_timeout: Duration::from_secs(5),
         // Esta prueba es del puntero: sin portapapeles.
         clipboard: false,
+        audio: false,
+        drive: None,
     }
 }
 

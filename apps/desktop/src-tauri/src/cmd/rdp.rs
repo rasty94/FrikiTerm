@@ -92,7 +92,7 @@ mod real {
 
     use crate::i18n::t;
     use friki_rdp::trust::CertTrust;
-    use friki_rdp::{CertAsker, CertDecision, End, Error as RdpError, Event, Input, Params};
+    use friki_rdp::{CertAsker, CertDecision, Drive, End, Error as RdpError, Event, Input, Params};
     use friki_session::{Asker, HostKeyDecision, Prompt, Reply};
     use tauri::ipc::{Channel, InvokeResponseBody};
     use tokio::sync::mpsc;
@@ -315,6 +315,11 @@ mod real {
                 known_hosts: paths::known_rdp_hosts_file(),
                 connect_timeout: Duration::from_secs(cfg.connect_timeout_secs.max(1)),
                 clipboard: cfg.rdp_clipboard,
+                audio: cfg.rdp_audio,
+                drive: cfg.rdp_drive.clone().map(|path| Drive {
+                    path,
+                    writable: cfg.rdp_drive_write,
+                }),
             };
             let clipboard = cfg.rdp_clipboard;
             let (frames, events_tx, desk_c, last) = (

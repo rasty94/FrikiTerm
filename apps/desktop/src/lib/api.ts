@@ -164,3 +164,4 @@ export const openUrl = (url: string): Promise<void> => invoke("open_url", { url 
 export const serialPorts = (): Promise<SerialPortInfo[]> => invoke("serial_ports");
 /** Diálogo nativo en Rust, empezando en ~/.ssh. `null` si se cancela. */
 export const pickIdentityFile = (): Promise<string | null> => invoke("pick_identity_file");
+export const pickRdpFolder = (): Promise<string | null> => invoke("pick_rdp_folder");

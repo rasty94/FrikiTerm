@@ -11,6 +11,9 @@
 - **Corregido**: las acciones del clic derecho sobre un host no hacían nada.
 - **Contraseña en el formulario del host** (SSH y RDP): se guarda en el llavero del sistema y se puede olvidar desde ahí.
 - **Corregido: «Recordar» no aparecía** en los servidores que piden la contraseña por `keyboard-interactive`, y al reconectar se volvía a pedir una contraseña ya guardada. Si el llavero falla al guardar, ahora se avisa.
+- **RDP: sonido del equipo remoto** (`rdp_audio`, desactivado por defecto; casilla en el formulario del host).
+- **RDP: carpeta compartida** (`rdp_drive`, ninguna por defecto): el equipo remoto la ve como una unidad. De solo lectura salvo que se marque `rdp_drive_write`; no puede salir de ella. Sin probar contra Windows.
+- En Linux, la app de escritorio necesita ALSA (`libasound2-dev` para compilar).
 
 ## v0.1.6 (2026-12-19) — Multi-idioma (español e inglés) e importar de .rdp, mRemoteNG y Remmina
 

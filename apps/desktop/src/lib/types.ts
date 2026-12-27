@@ -101,6 +101,12 @@ export interface SessionConfig {
   rdp_last_profile?: RdpQuality | null;
   /** Solo con RDP: portapapeles de texto compartido con el servidor (ausente = activado). */
   rdp_clipboard?: boolean;
+  /** Solo con RDP: reproducir el sonido del equipo remoto (ausente = desactivado). */
+  rdp_audio?: boolean;
+  /** Solo con RDP: carpeta local compartida como unidad (ausente o null = ninguna). */
+  rdp_drive?: string | null;
+  /** El servidor puede escribir en `rdp_drive` (ausente = solo lectura). */
+  rdp_drive_write?: boolean;
   /** Solo con RDP: nombre de una sesión SSH guardada que sirve de bastión (ausente o null = directo). */
   rdp_via?: string | null;
   /** Keepalives sin respuesta tras los que se da la conexión por perdida (ausente = 3). */

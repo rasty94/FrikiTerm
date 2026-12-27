@@ -48,6 +48,7 @@ const COMMANDS: &[&str] = &[
     "open_url",
     "serial_ports",
     "pick_identity_file",
+    "pick_rdp_folder",
     "term_log_start",
     "term_log_stop",
     "reveal_path",

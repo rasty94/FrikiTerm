@@ -6,12 +6,14 @@
 //! - `quality`: perfiles de rendimiento y modo automático (lógica pura).
 //! - `display`: tamaño válido al redimensionar (Display Control).
 //! - `clip`: portapapeles de texto (CLIPRDR).
+//! - `drive`: carpeta local compartida como unidad (RDPDR), de solo lectura por defecto.
 //! - `rects`: agrupado y codificado binario de lo que cambia.
 //! - `keymap`: `KeyboardEvent.code` -> scancode.
 //! - `pointer`: cursor del servidor (imagen con identificador, por defecto, oculto).
 
 pub mod clip;
 pub mod display;
+pub mod drive;
 mod i18n;
 pub mod keymap;
 pub mod pointer;
@@ -20,6 +22,7 @@ pub mod rects;
 pub mod session;
 pub mod trust;
 
+pub use drive::Drive;
 pub use session::{
     CertAsker, CertDecision, End, Error, Event, Input, Params, Stats, Transport, init_crypto, run,
     run_over,

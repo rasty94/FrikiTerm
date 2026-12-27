@@ -84,6 +84,7 @@ pub fn run() {
             settings::open_url,
             serial::serial_ports,
             serial::pick_identity_file,
+            serial::pick_rdp_folder,
             term::term_log_start,
             term::term_log_stop,
             term::reveal_path,

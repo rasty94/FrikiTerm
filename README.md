@@ -55,4 +55,4 @@ npx tauri dev          # desarrollo, con recarga de la UI
 npx tauri build        # empaquetado (dmg, deb, appimage, msi, nsis según plataforma)
 ```
 
-En Linux hacen falta las dependencias de sistema de Tauri (`libwebkit2gtk-4.1-dev`, `librsvg2-dev`, `libdbus-1-dev`, `pkg-config`). Las comprobaciones de CI están en [`.github/workflows/desktop.yml`](.github/workflows/desktop.yml).
+En Linux hacen falta las dependencias de sistema de Tauri (`libwebkit2gtk-4.1-dev`, `librsvg2-dev`, `libdbus-1-dev`, `libasound2-dev`, `pkg-config`). Las comprobaciones de CI están en [`.github/workflows/desktop.yml`](.github/workflows/desktop.yml).
