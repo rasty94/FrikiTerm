@@ -350,6 +350,16 @@ export interface DesktopSettings {
   restoreQuick: boolean;
   /** Idioma de la interfaz: "auto" = el del sistema. */
   language: "auto" | "es" | "en";
+  /** Valores generales de SSH (segundos e intentos): para los hosts que conservan el de fábrica. */
+  sshTimeout: number;
+  sshKeepalive: number;
+  sshKeepaliveMax: number;
+  sshReconnect: number;
+  sftpJobs: number;
+  sftpFiles: number;
+  sftpRetries: number;
+  /** KB/s; 0 = sin límite. */
+  sftpLimit: number;
 }
 
 /** Metadatos de un host (no secretos); los escribe el backend. `hosts_meta()` -> Record<nombre, HostMeta>. */

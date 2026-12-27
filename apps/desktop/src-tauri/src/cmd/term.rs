@@ -343,6 +343,7 @@ async fn run_term(
     output: Channel<InvokeResponseBody>,
     events: Channel<TermEvent>,
 ) {
+    let cfg = super::settings::current().apply_ssh(cfg);
     let asker = DeskAsker::new(state.clone());
     let open = friki_session::open_stream(asker.clone(), &cfg, paths::known_hosts_file(), size);
     tokio::pin!(open);
@@ -680,6 +681,7 @@ pub async fn open_conn(state: &AppState, dir: &Path, host: &str) -> Result<ConnI
     if cfg.protocol != Protocol::Ssh {
         return Err(CmdError::invalid(t!("term.ssh_only")));
     }
+    let cfg = super::settings::current().apply_ssh(cfg);
     let asker = DeskAsker::new(state.clone());
     let conn =
         Arc::new(friki_session::connect_ssh(asker.clone(), &cfg, paths::known_hosts_file()).await?);

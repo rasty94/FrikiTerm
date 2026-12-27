@@ -428,6 +428,7 @@ mod real {
         if cfg.protocol != Protocol::Ssh {
             return Err(CmdError::invalid(t!("rdp.bastion_not_ssh")));
         }
+        let cfg = crate::cmd::settings::current().apply_ssh(cfg);
         let asker = DeskAsker::new(state.clone());
         let conn =
             friki_session::connect_ssh(asker.clone(), &cfg, paths::known_hosts_file()).await?;

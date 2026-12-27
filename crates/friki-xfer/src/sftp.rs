@@ -180,7 +180,7 @@ impl RemoteFs for Sftp {
     }
 
     fn parallel_files(&self) -> usize {
-        8
+        16
     }
 
     fn label(&self) -> String {

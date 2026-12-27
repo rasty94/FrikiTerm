@@ -29,6 +29,8 @@
     "scrollback": "scrollback fuera de rango (0-100000)",
     "font_family": "familia de fuente no válida",
     "language": "idioma no válido (auto, es o en)",
+    "ssh": "parámetros de SSH fuera de rango",
+    "sftp": "parámetros de SFTP fuera de rango",
     "only_http": "solo se abren enlaces http(s)",
     "open_browser": "no se pudo abrir el navegador: {e}"
   },

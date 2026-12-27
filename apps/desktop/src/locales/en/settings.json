@@ -35,6 +35,27 @@
     "confirmClose": "Confirm before closing a tab with an active session",
     "restoreQuick": "Include quick connections when restoring sessions (user@host:port only, no passwords)"
   },
+  "ssh": {
+    "title": "SSH connection",
+    "hint": "Applied on connect to hosts that keep the factory value. If a host sets its own in its form, the host's value wins.",
+    "timeout": "Connection timeout",
+    "keepalive": "Check that the connection is alive every",
+    "keepaliveMax": "Unanswered checks before giving it up as lost",
+    "reconnect": "Automatic reconnection attempts",
+    "seconds": "seconds",
+    "secondsOff": "seconds; 0 = don't check",
+    "zeroOff": "0 = don't reconnect"
+  },
+  "sftp": {
+    "title": "SFTP",
+    "hint": "Used by new transfers; the ones already running finish as they started.",
+    "jobs": "Simultaneous transfers",
+    "files": "Simultaneous files within a folder",
+    "filesNote": "files over 1 MB go one at a time",
+    "retries": "Retries if the connection fails",
+    "limit": "Speed limit",
+    "limitUnit": "KB/s; 0 = no limit"
+  },
   "shortcutsSection": {
     "title": "Keyboard shortcuts",
     "macHint": "On macOS, Cmd is used.",

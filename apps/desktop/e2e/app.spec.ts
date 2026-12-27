@@ -365,6 +365,19 @@ test("menú contextual: iconos, teclado y peligro; tema rápido sincronizado", a
   await expect(page.getByRole("radio", { name: "Oscuro" })).toHaveAttribute("aria-checked", "true");
 });
 
+test("ajustes: parámetros generales de SSH y SFTP", async ({ page }) => {
+  await nav(page, "Ajustes").click();
+  await page.getByLabel(/Tiempo máximo para conectar/).fill("40");
+  await page.getByLabel(/Ficheros a la vez dentro de una carpeta/).fill("99");
+  await page.getByLabel(/Límite de velocidad/).fill("500");
+  await page.getByLabel(/Límite de velocidad/).press("Tab");
+  await expect(page.getByLabel(/Ficheros a la vez dentro de una carpeta/)).toHaveValue("16");
+  expect((await calls(page, "settings_save")).at(-1)!.args.settings).toMatchObject({ sshTimeout: 40, sshKeepalive: 30, sftpFiles: 16, sftpLimit: 500 });
+  await page.getByLabel(/Ficheros a la vez dentro de una carpeta/).fill("50");
+  await page.getByLabel(/Ficheros a la vez dentro de una carpeta/).press("Tab");
+  await expect(page.getByLabel(/Ficheros a la vez dentro de una carpeta/)).toHaveValue("16");
+});
+
 for (const [w, h] of [[1024, 700], [860, 640]] as const) {
   test(`responsive ${w}x${h}: rail de iconos y sin scroll horizontal`, async ({ page }, info) => {
     await page.setViewportSize({ width: w, height: h });

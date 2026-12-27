@@ -235,3 +235,8 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - `TCP_NODELAY` en la conexión SSH (directa y por proxy), 64 escrituras y 8 lecturas en vuelo por fichero (2 MB, como la ventana SSH), plazo por petición de 10 a 60 s, y hasta 8 ficheros de una carpeta a la vez (`RemoteFs::parallel_files`; solo SFTP; los de más de 1 MB, de uno en uno). Desktop y la CLI llevan la cuenta por fichero.
 - **Medido** contra el sshd de OpenSSH del Mac con 20 ms de ida y vuelta simulados (antes → ahora; `sftp` del sistema): subir 100 MB 11,6 → 3,1 s (2,4); bajar 100 MB 2,4 → 2,5 s (2,9); subir 200 ficheros de 4 KB 45,7 → 4,4 s (15,7); bajarlos 21,1 → 3,2 s (21,2). Contenido idéntico en todas. Los tiempos de `sftp` incluyen conectar (0,6 s).
 - Con la línea a 250 KB/s, bajar 5 MB daba un `Timeout` y un reintento (30,2 s); ahora ninguno (20,5 s).
+
+## Parámetros generales de SSH y SFTP en Ajustes (2026-12-27, sin publicar)
+
+- `desktop.toml`: `sshTimeout`, `sshKeepalive`, `sshKeepaliveMax`, `sshReconnect`, `sftpJobs`, `sftpFiles`, `sftpRetries` y `sftpLimit` (KB/s). Se aplican en terminal, SFTP y bastión RDP (`DesktopSettings::apply_ssh`), y al crear cada cola (`queue_options`). La CLI y la TUI no los leen.
+- Límite conocido: los TOML de sesión siempre escriben el plazo y el keepalive, así que un host puesto a mano al valor de fábrica (15 s, 30 s) también toma el general.

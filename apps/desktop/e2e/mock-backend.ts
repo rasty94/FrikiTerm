@@ -33,6 +33,7 @@ export function installBackend(): void {
   let settings: unknown = {
     theme: "system", fontFamily: "", fontSize: 13, cursorStyle: "block", cursorBlink: true,
     scrollback: 10000, copyOnSelect: false, rightClick: "menu", confirmClose: true, restoreQuick: false, language: "auto",
+    sshTimeout: 15, sshKeepalive: 30, sshKeepaliveMax: 3, sshReconnect: 0, sftpJobs: 2, sftpFiles: 8, sftpRetries: 3, sftpLimit: 0,
   };
   // Entradas OTP en memoria (sin secretos: el mock no guarda claves).
   let otpEntries: any[] = [];

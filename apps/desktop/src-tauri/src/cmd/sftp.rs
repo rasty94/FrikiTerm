@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, MutexGuard, PoisonError};
 
 use friki_xfer::local::LocalFs;
-use friki_xfer::queue::{Direction as QDir, Job, Queue, QueueEvent, QueueOptions, Resume};
+use friki_xfer::queue::{Direction as QDir, Job, Queue, QueueEvent, Resume};
 use friki_xfer::{Entry, Kind, RemoteFs, join, safe_name};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
@@ -416,7 +416,12 @@ fn ensure_queue(state: &AppState, sftp: SftpId, root: &str) -> Result<(), CmdErr
     let local: Arc<dyn RemoteFs> = Arc::new(local_fs(root)?);
     let seq = state.queue_seq.fetch_add(1, Relaxed) + 1;
     let (tx, rx) = mpsc::unbounded_channel();
-    let mut queue = Queue::new(local, handle.0, QueueOptions::default(), tx);
+    let mut queue = Queue::new(
+        local,
+        handle.0,
+        super::settings::current().queue_options(),
+        tx,
+    );
     if let Some(conn) = handle.2 {
         // Tras un corte de red reabre SFTP sobre la misma conexión (si ya no existe, el trabajo falla).
         let st = state.clone();

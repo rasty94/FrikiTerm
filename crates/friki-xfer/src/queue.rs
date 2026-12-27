@@ -50,6 +50,9 @@ pub struct Job {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueueOptions {
     pub parallel: usize,
+    /// Ficheros de una misma carpeta a la vez, hasta lo que admita el remoto
+    /// ([`RemoteFs::parallel_files`]).
+    pub files: usize,
     pub retries: u32,
     /// Bytes por segundo en total; `None` = sin límite.
     pub bandwidth: Option<u64>,
@@ -59,6 +62,7 @@ impl Default for QueueOptions {
     fn default() -> Self {
         Self {
             parallel: 2,
+            files: 8,
             retries: 3,
             bandwidth: None,
         }
@@ -425,7 +429,7 @@ impl Inner {
                 .await?
                 .ok_or_else(|| Error::NotFound(job.src.clone()))?;
         }
-        let parallel = self.remote().parallel_files().max(1);
+        let parallel = self.opts.files.min(self.remote().parallel_files()).max(1);
         let mut stack = vec![(job.src.clone(), job.dst.clone(), root, true)];
         while let Some((s, d, st, is_root)) = stack.pop() {
             match st.kind {

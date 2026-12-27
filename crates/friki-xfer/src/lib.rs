@@ -130,7 +130,7 @@ pub trait RemoteFs: Send + Sync {
     fn atomic_writes(&self) -> bool {
         false
     }
-    /// Ficheros de una misma carpeta que la cola puede copiar a la vez por esta conexión.
+    /// Máximo de ficheros de una misma carpeta que admite copiar a la vez esta conexión.
     fn parallel_files(&self) -> usize {
         1
     }

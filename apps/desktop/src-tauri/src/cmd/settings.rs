@@ -4,6 +4,9 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
+use friki_core::config::{Protocol, SessionConfig};
+use friki_xfer::queue::QueueOptions;
+
 use crate::dto::DesktopSettings;
 use crate::error::{CmdError, ErrorKind};
 use crate::i18n::t;
@@ -28,12 +31,65 @@ pub fn validate(s: &DesktopSettings) -> Result<(), CmdError> {
     if !matches!(s.language.as_str(), "auto" | "es" | "en") {
         return Err(CmdError::invalid(t!("app.settings.language")));
     }
+    if !(1..=300).contains(&s.ssh_timeout)
+        || s.ssh_keepalive > 3600
+        || !(1..=100).contains(&s.ssh_keepalive_max)
+        || s.ssh_reconnect > 100
+    {
+        return Err(CmdError::invalid(t!("app.settings.ssh")));
+    }
+    if !(1..=8).contains(&s.sftp_jobs)
+        || !(1..=16).contains(&s.sftp_files)
+        || s.sftp_retries > 20
+        || s.sftp_limit > 1_000_000
+    {
+        return Err(CmdError::invalid(t!("app.settings.sftp")));
+    }
     Ok(())
+}
+
+/// Ajustes guardados en este momento.
+pub fn current() -> DesktopSettings {
+    load(&file())
+}
+
+impl DesktopSettings {
+    /// Pone los valores generales de SSH donde la sesión conserva el de fábrica. Los TOML de sesión
+    /// escriben siempre el plazo y el keepalive, así que no se distingue «sin tocar» de «puesto a
+    /// mano al valor de fábrica».
+    pub fn apply_ssh(&self, mut cfg: SessionConfig) -> SessionConfig {
+        if cfg.protocol != Protocol::Ssh {
+            return cfg;
+        }
+        let d = SessionConfig::default();
+        if cfg.connect_timeout_secs == d.connect_timeout_secs {
+            cfg.connect_timeout_secs = self.ssh_timeout;
+        }
+        if cfg.keepalive_secs == d.keepalive_secs {
+            cfg.keepalive_secs = Some(self.ssh_keepalive);
+        }
+        if cfg.keepalive_max == d.keepalive_max {
+            cfg.keepalive_max = self.ssh_keepalive_max;
+        }
+        if cfg.reconnect_attempts == d.reconnect_attempts {
+            cfg.reconnect_attempts = self.ssh_reconnect;
+        }
+        cfg
+    }
+
+    pub fn queue_options(&self) -> QueueOptions {
+        QueueOptions {
+            parallel: self.sftp_jobs,
+            files: self.sftp_files,
+            retries: self.sftp_retries,
+            bandwidth: (self.sftp_limit > 0).then_some(self.sftp_limit * 1024),
+        }
+    }
 }
 
 /// Fija el idioma del backend al arrancar, según `desktop.toml` (`auto` = sistema).
 pub fn init_language() {
-    friki_i18n::init(Some(&load(&file()).language));
+    friki_i18n::init(Some(&current().language));
 }
 
 /// Cambia el idioma de los mensajes del backend (la interfaz lo avisa al cambiar el ajuste).
@@ -78,7 +134,7 @@ pub fn store(path: &Path, s: &DesktopSettings) -> Result<(), CmdError> {
 
 #[tauri::command]
 pub async fn settings_get() -> Result<DesktopSettings, CmdError> {
-    Ok(load(&file()))
+    Ok(current())
 }
 
 #[tauri::command]
@@ -206,6 +262,70 @@ mod tests {
         assert_eq!(load(&p), DesktopSettings::default());
         fs::write(&p, "theme = \"neon\"\n").unwrap();
         assert_eq!(load(&p), DesktopSettings::default());
+    }
+
+    #[test]
+    fn generales_solo_donde_el_host_no_tiene_valor_propio() {
+        let s = DesktopSettings {
+            ssh_timeout: 60,
+            ssh_keepalive: 0,
+            ssh_keepalive_max: 5,
+            ssh_reconnect: 4,
+            ..Default::default()
+        };
+        let c = s.apply_ssh(SessionConfig::default());
+        assert_eq!(
+            (
+                c.connect_timeout_secs,
+                c.keepalive_secs,
+                c.keepalive_max,
+                c.reconnect_attempts
+            ),
+            (60, Some(0), 5, 4)
+        );
+        let own = SessionConfig {
+            connect_timeout_secs: 7,
+            keepalive_secs: None,
+            keepalive_max: 9,
+            reconnect_attempts: 1,
+            ..Default::default()
+        };
+        assert_eq!(s.apply_ssh(own.clone()), own);
+        let telnet = SessionConfig {
+            protocol: Protocol::Telnet,
+            ..Default::default()
+        };
+        assert_eq!(s.apply_ssh(telnet.clone()), telnet);
+        // De fábrica no cambia nada.
+        let d = SessionConfig::default();
+        assert_eq!(DesktopSettings::default().apply_ssh(d.clone()), d);
+    }
+
+    #[test]
+    fn opciones_de_la_cola() {
+        let d = DesktopSettings::default();
+        assert_eq!(d.queue_options(), QueueOptions::default());
+        let s = DesktopSettings {
+            sftp_limit: 500,
+            ..d
+        };
+        assert_eq!(s.queue_options().bandwidth, Some(512_000));
+        for bad in [
+            DesktopSettings {
+                sftp_jobs: 0,
+                ..Default::default()
+            },
+            DesktopSettings {
+                sftp_files: 17,
+                ..Default::default()
+            },
+            DesktopSettings {
+                ssh_timeout: 0,
+                ..Default::default()
+            },
+        ] {
+            assert!(validate(&bad).is_err());
+        }
     }
 
     #[test]
