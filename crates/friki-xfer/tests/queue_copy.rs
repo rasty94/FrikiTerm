@@ -505,6 +505,23 @@ async fn una_carpeta_copia_varios_ficheros_a_la_vez() {
     }
 }
 
+/// `x` se escribe en `x.friki-part`: si el origen trae un fichero con ese nombre, no pueden ir a la vez.
+#[tokio::test]
+async fn dos_copias_no_comparten_parcial() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::create_dir(a.path().join("d")).unwrap();
+    std::fs::write(a.path().join("d/x"), data(90_000)).unwrap();
+    std::fs::write(a.path().join("d/x.friki-part"), vec![7; 90_000]).unwrap();
+    let r = paralelo(b.path(), "-ninguno-");
+    let (q, _rx) = queue(fs(a.path()), r.clone(), QueueOptions::default());
+    // También entre trabajos distintos de la cola.
+    q.push(job("d", "d", true));
+    q.push(job("d/x", "d/x", false));
+    assert_eq!(q.wait().await, (2, 0));
+    assert_eq!(r.maximo.load(SeqCst), 1);
+    assert_eq!(std::fs::read(b.path().join("d/x")).unwrap(), data(90_000));
+}
+
 #[tokio::test]
 async fn los_ficheros_grandes_no_van_a_la_vez() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

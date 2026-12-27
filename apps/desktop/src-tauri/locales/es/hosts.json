@@ -24,5 +24,6 @@
   "lan_bad_network": "escribe la red con su máscara (ejemplo: 192.168.1.0/24)",
   "lan_not_private": "solo se puede buscar en redes privadas",
   "lan_too_big": "la red es demasiado grande: como mucho /{prefix}",
-  "lan_bad_ports": "indica entre 1 y {n} puertos válidos"
+  "lan_bad_ports": "indica entre 1 y {n} puertos válidos",
+  "bad_chars": "la dirección, el usuario o el salto tienen caracteres no válidos"
 }

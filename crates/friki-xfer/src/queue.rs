@@ -5,7 +5,7 @@
 //! `remote` nuevo antes de reintentar (y la copia se reanuda desde lo ya escrito).
 
 use crate::i18n::{CATALOG, t};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
@@ -128,6 +128,31 @@ fn copied(r: std::result::Result<Result<u64>, JoinError>) -> Result<u64> {
     r.unwrap_or_else(|e| Err(Error::Protocol(e.to_string())))
 }
 
+/// Clave de los ficheros que toca una copia (`<dst>` y su parcial). Dos nombres que en disco pueden
+/// ser el mismo (mayúsculas en macOS y Windows, tildes compuestas o sueltas en macOS) comparten clave.
+/// shortcut: solo tildes latinas; usar una normalización Unicode completa si hiciera falta otra escritura.
+fn claim_key(dir: Direction, dst: &str) -> String {
+    let mut k = format!("{dir:?}:");
+    for c in dst.to_lowercase().chars() {
+        match c {
+            '\u{300}'..='\u{36f}' => drop(k.pop()),
+            '\u{c0}'..='\u{24f}' => {}
+            _ => k.push(c),
+        }
+    }
+    k.truncate(k.trim_end_matches(PART_SUFFIX).len());
+    k
+}
+
+/// Reserva de una clave: se suelta al acabar la copia, también si se corta.
+struct Claim<'a>(&'a Mutex<HashSet<String>>, String);
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        lock(self.0).remove(&self.1);
+    }
+}
+
 struct Inner {
     local: Arc<dyn RemoteFs>,
     remote: Mutex<Arc<dyn RemoteFs>>,
@@ -139,6 +164,8 @@ struct Inner {
     paused: AtomicBool,
     cancels: Mutex<HashMap<JobId, Arc<AtomicBool>>>,
     slots: Semaphore,
+    /// Destinos que se están escribiendo: dos copias a la vez en el mismo parcial lo mezclarían.
+    busy: Mutex<HashSet<String>>,
     /// Cubo de fichas compartido: instante a partir del cual cabe el siguiente bloque.
     bucket: Mutex<Instant>,
     pending: watch::Sender<usize>,
@@ -357,6 +384,16 @@ impl Inner {
         Ok(done - offset)
     }
 
+    async fn claim(&self, ctx: &Ctx, key: String) -> Result<Claim<'_>> {
+        loop {
+            self.gate(ctx).await?;
+            if lock(&self.busy).insert(key.clone()) {
+                return Ok(Claim(&self.busy, key));
+            }
+            sleep(POLL).await;
+        }
+    }
+
     /// Copia un fichero con reintentos. `st` es `None` si solo se conoce por el listado.
     async fn copy_with_retry(
         self: Arc<Self>,
@@ -376,6 +413,7 @@ impl Inner {
         if st.kind != Kind::File {
             return Ok(0); // Ha cambiado desde el listado.
         }
+        let _claim = self.claim(&ctx, claim_key(dir, &d)).await?;
         let res = self
             .retry(&ctx, || self.copy_file(&ctx, &job, &s, &d, &st))
             .await;
@@ -524,6 +562,7 @@ impl Queue {
                 events,
                 paused: AtomicBool::new(false),
                 cancels: Mutex::new(HashMap::new()),
+                busy: Mutex::default(),
                 bucket: Mutex::new(Instant::now()),
                 pending: watch::channel(0).0,
                 ok: AtomicUsize::new(0),
@@ -579,6 +618,19 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nombres_que_en_disco_pueden_ser_el_mismo() {
+        let k = |d: &str| claim_key(Direction::Download, d);
+        assert_eq!(k("d/INFORME.pdf"), k("D/informe.PDF"));
+        assert_eq!(k("d/x"), k("d/x.friki-part"));
+        assert_eq!(k("d/x"), k("d/X.FRIKI-PART.friki-part"));
+        assert_eq!(k("caf\u{e9}"), k("cafe\u{301}"));
+        assert_eq!(k("caf\u{c9}"), k("CAFE\u{301}"));
+        assert_ne!(k("d/x"), k("d/y"));
+        assert_ne!(k("d/\u{65e5}"), k("d/\u{672c}"));
+        assert_ne!(k("x"), claim_key(Direction::Upload, "x"));
+    }
 
     #[test]
     fn transport_errors_are_retryable() {

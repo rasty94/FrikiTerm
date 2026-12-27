@@ -196,6 +196,16 @@ pub fn validate(h: &SessionConfig) -> Result<(), CmdError> {
     if red && h.host.trim().is_empty() {
         return Err(CmdError::invalid(t!("hosts.missing_host")));
     }
+    // Se copian y se enseñan como comandos: un perfil ajeno no debe colar un retorno o un escape.
+    let control = |s: &str| s.chars().any(char::is_control);
+    if control(&h.host)
+        || [&h.user, &h.proxy_jump]
+            .into_iter()
+            .flatten()
+            .any(|s| control(s))
+    {
+        return Err(CmdError::invalid(t!("hosts.bad_chars")));
+    }
     if h.mac
         .as_deref()
         .is_some_and(|m| super::tools::parse_mac(m).is_none())
@@ -337,6 +347,12 @@ mod tests {
             save_in(dir.path(), h, None).unwrap_err().kind,
             ErrorKind::Invalid
         );
+        for (addr, user) in [("a\u{1b}[201~b", None), ("a", Some("u\rreboot"))] {
+            let mut h = host("ok");
+            h.host = addr.into();
+            h.user = user.map(Into::into);
+            assert_eq!(validate(&h).unwrap_err().kind, ErrorKind::Invalid);
+        }
         let mut h = host("ok");
         h.protocol = Protocol::Tn3270;
         assert_eq!(

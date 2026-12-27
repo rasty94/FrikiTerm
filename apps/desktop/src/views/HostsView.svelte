@@ -132,7 +132,9 @@
     }
   }
 
-  async function copy(text: string) {
+  async function copy(raw: string) {
+    // Un perfil ajeno puede traer retornos o escapes que se ejecutarían al pegar.
+    const text = raw.replace(/\p{Cc}/gu, "");
     try {
       await navigator.clipboard.writeText(text);
       toast(t("hosts.copied", { text }), "info");

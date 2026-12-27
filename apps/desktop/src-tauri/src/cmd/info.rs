@@ -1,11 +1,15 @@
 //! Ficha del host: estado del servidor con una sola orden de solo lectura (`host_info.sh`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::io;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use friki_ssh::Connection;
 use serde::Serialize;
 use tauri::State;
+use tokio::io::AsyncWrite;
 
 use crate::dto::ConnId;
 use crate::error::{CmdError, ErrorKind};
@@ -17,6 +21,38 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 /// Topes de lo que se enseña: el servidor manda lo que quiere.
 const MAX_ROWS: usize = 500;
 const MAX_DISKS: usize = 8;
+/// El script honrado se queda muy por debajo.
+const MAX_OUTPUT: usize = 1024 * 1024;
+
+/// Salida con tope: al pasarse, la orden se corta en vez de llenar la memoria.
+#[derive(Default)]
+struct Capped(Vec<u8>);
+
+impl AsyncWrite for Capped {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        if self.0.len() + buf.len() > MAX_OUTPUT {
+            return Poll::Ready(Err(io::ErrorKind::FileTooLarge.into()));
+        }
+        self.0.extend_from_slice(buf);
+        Poll::Ready(Ok(buf.len()))
+    }
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+/// La vista usa el nombre como clave: repetido, no se puede pintar.
+fn unique<T>(rows: impl Iterator<Item = T>, name: impl Fn(&T) -> &String) -> Vec<T> {
+    let mut seen = HashSet::new();
+    rows.filter(|r| seen.insert(name(r).clone())).collect()
+}
 
 #[derive(Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,7 +105,7 @@ pub async fn host_info(state: State<'_, AppState>, conn: ConnId) -> Result<HostI
 }
 
 pub async fn host_info_op(conn: &Connection) -> Result<HostInfo, CmdError> {
-    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let (mut out, mut err) = (Capped::default(), Capped::default());
     // Por la entrada estándar: vale con cualquier shell de usuario y no hay nada que entrecomillar.
     let run = conn.exec_streaming("sh -s", SCRIPT.as_bytes(), &mut out, &mut err);
     match tokio::time::timeout(TIMEOUT, run).await {
@@ -81,7 +117,7 @@ pub async fn host_info_op(conn: &Connection) -> Result<HostInfo, CmdError> {
             ));
         }
     }
-    parse(&String::from_utf8_lossy(&out))
+    parse(&String::from_utf8_lossy(&out.0))
         .ok_or_else(|| CmdError::new(ErrorKind::Other, t!("hosts.info_unsupported")))
 }
 
@@ -124,7 +160,11 @@ fn parse(out: &str) -> Option<HostInfo> {
     Some(HostInfo {
         os: os.into(),
         root: uid == "0",
-        privilege: first("priv").unwrap_or_default().into(),
+        // Se escribe delante de los comandos: solo lo que el script puede contestar.
+        privilege: first("priv")
+            .filter(|p| matches!(*p, "sudo" | "doas"))
+            .unwrap_or_default()
+            .into(),
         uptime_secs: word("uptime", 0)
             .and_then(|v| v.parse::<f64>().ok())
             .map(|v| v as u64),
@@ -135,7 +175,7 @@ fn parse(out: &str) -> Option<HostInfo> {
         pkg: first("pkg").map(Into::into),
         services: s.contains_key("services").then(|| {
             let l = lines("services").iter().take(MAX_ROWS);
-            l.filter_map(|l| service(l)).collect()
+            unique(l.filter_map(|l| service(l)), |s| &s.name)
         }),
         ports: ports(lines("ports")),
         engine: engine.map(Into::into),
@@ -144,7 +184,7 @@ fn parse(out: &str) -> Option<HostInfo> {
             .map(Into::into),
         containers: engine
             .map(|e| lines(e).iter().take(MAX_ROWS).filter_map(|l| container(l)))
-            .map(Iterator::collect)
+            .map(|c| unique(c, |c| &c.name))
             .unwrap_or_default(),
     })
 }
@@ -175,6 +215,7 @@ fn disks(lines: &[&str]) -> Vec<Disk> {
             });
         }
     }
+    let mut v = unique(v.into_iter(), |d| &d.mount);
     v.sort_by_key(|d| (d.mount != "/", std::cmp::Reverse(d.pct)));
     v.truncate(MAX_DISKS);
     v
@@ -296,6 +337,24 @@ viejo|exited|debian:13
         // Memoria imposible: ni división por cero ni desbordamiento.
         let i = parse("@@id\n0\n@@mem\nMemTotal: 10 kB\nMemAvailable: 99 kB\n").unwrap();
         assert_eq!(i.mem_pct, Some(0));
+    }
+
+    #[test]
+    fn servidor_hostil() {
+        let i = parse("@@id\n1000\n@@priv\ncurl x|sh; sudo\n@@disk\n/dev/a 9 1 1 5% /\n/dev/b 9 1 1 6% /\n@@services\na.service loaded active running A\na.service loaded failed failed B\n@@docker\nweb|running|x\nweb|exited|y\n").unwrap();
+        assert_eq!(i.privilege, "");
+        assert_eq!(i.disks.len(), 1);
+        assert_eq!(i.services.unwrap().len(), 1);
+        assert_eq!(i.containers.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn la_salida_tiene_tope() {
+        use tokio::io::AsyncWriteExt;
+        let mut out = Capped::default();
+        out.write_all(&vec![0; MAX_OUTPUT]).await.unwrap();
+        assert!(out.write_all(&[0]).await.is_err());
+        assert_eq!(out.0.len(), MAX_OUTPUT);
     }
 
     #[test]
