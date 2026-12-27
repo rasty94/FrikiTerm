@@ -259,3 +259,7 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 
 - [x] **Dependencias**: actualizadas las compatibles con Rust 1.89 y con al menos 7 días publicadas; `cargo deny`, `cargo audit` y `npm audit` limpios (`zbus`, exceptuada). También las de `fuzz`. `gitleaks` sin hallazgos en los commits de la rama.
 - [x] **Revisión del código nuevo**: cinco hallazgos, corregidos con su prueba. (1) Dos ficheros cuyo nombre es el mismo en disco (`a` y `A` en macOS y Windows, o `x` y `x.friki-part`) podían copiarse a la vez y mezclarse: ahora cada destino se reserva. (2) La ficha del host aceptaba salida sin límite: tope de 1 MB. (3) `sudo`/`doas` se tomaba del servidor sin validar. (4) Filas repetidas rompían la ficha. (5) Caracteres de control en la dirección, el usuario o el salto de un perfil: se rechazan al guardar y se quitan al copiar.
+
+## La 0.1.8 no se publicó; sale como 0.1.9 (2026-12-27)
+
+- [x] La etiqueta `v0.1.8` existe pero no tiene release: el instalador de Windows no compilaba. Al actualizar, `cpal` pasó de `windows` 0.62 a 0.61 y `ironrdp-rdpsnd-native` 0.9.0 dejó de recibir una función (`IMMDevice::Activate`) que no pide en su manifiesto. Arreglo: en `apps/desktop/src-tauri/Cargo.lock`, `cpal` usa `windows` 0.62.2. **Ojo con `cargo update`**: puede volver a bajarlo. La CI compila ahora el escritorio en Windows (`desktop.yml`). Las etiquetas `v*` no se pueden mover ni borrar: antes de crear una, lanzar el ensayo (`release.yml` a mano).
