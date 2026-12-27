@@ -164,6 +164,24 @@ test("sftp: abre y descarga enlaces a carpetas, y avisa de los rotos", async ({ 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("sftp: recargar muestra lo que ha cambiado sin salir de la carpeta", async ({ page }) => {
+  await nav(page, "SFTP").click();
+  await page.getByRole("combobox", { name: "Host remoto" }).selectOption("web-01");
+  const remote = page.getByRole("region", { name: "Remoto · web-01" });
+  await remote.getByRole("row", { name: /var/ }).dblclick();
+  await expect(remote.getByRole("row", { name: /log/ })).toBeVisible();
+  const add = (name: string) => page.evaluate((n) => (window as any).__TAURI_INTERNALS__.invoke("e2e_remote_add", { path: "/var", name: n }), name);
+  await add("uno.txt");
+  await expect(remote.getByRole("row", { name: /uno/ })).toHaveCount(0);
+  await remote.getByRole("button", { name: "Recargar" }).click();
+  await expect(remote.getByRole("row", { name: /uno/ })).toBeVisible();
+  await add("dos.txt");
+  await remote.getByRole("row", { name: /log/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Recargar" }).click();
+  await expect(remote.getByRole("row", { name: /dos/ })).toBeVisible();
+  expect((await calls(page, "fs_list")).at(-1)!.args.path).toBe("/var");
+});
+
 test("host: la contraseña va al llavero y no al fichero del host", async ({ page }, info) => {
   await page.getByRole("button", { name: "Nuevo host" }).click();
   const dlg = page.getByRole("dialog");

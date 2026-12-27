@@ -252,6 +252,7 @@
       items.push({ label: t(side === "local" ? "sftp.upload" : "sftp.download"), icon: side === "local" ? "upload" : "download", run: () => transfer({ side, name: entry.name, path: entry.path, dir: isDir(entry) }) });
     }
     if (side === "remote" && canPick) items.push({ label: t("sftp.uploadFiles"), icon: "upload", run: () => void pickAndUpload() });
+    items.push({ label: t("sftp.reload"), icon: "refresh", run: () => void load(paneOf(side)) });
     items.push({ label: t("sftp.newFolder"), icon: "folderPlus", run: () => openOp(side, { kind: "mkdir" }) });
     if (entry) {
       items.push({ label: t("sftp.rename"), icon: "pencil", run: () => openOp(side, { kind: "rename", entry }) });
@@ -366,6 +367,7 @@
   {@const p = paneOf(side)}
   {@const sel = selectedEntry(p)}
   {@const label = t(side === "local" ? "sftp.upload" : "sftp.download")}
+  <button class="icon-btn" title={t("sftp.reload")} aria-label={t("sftp.reload")} onclick={() => void load(p)} disabled={!p.fs || p.loading}><Icon name="refresh" /></button>
   {#if side === "remote" && canPick}
     <button class="icon-btn" title={t("sftp.uploadFiles")} aria-label={t("sftp.uploadFiles")} onclick={pickAndUpload} disabled={!p.fs}><Icon name="upload" /></button>
   {/if}

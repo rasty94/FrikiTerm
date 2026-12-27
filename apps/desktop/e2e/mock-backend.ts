@@ -106,6 +106,8 @@ export function installBackend(): void {
     sftp_open: () => 7,
     local_root: () => "/home/e2e/Documents",
     local_pick_root: () => null,
+    // Cambio hecho por otro en el servidor, sin que la app lo sepa.
+    e2e_remote_add: ({ path, name }) => { remoteFs[path].push(e(name, "file", 1, `${path}/${name}`)); },
     fs_list: ({ fs, path }) => (fs.kind === "local" ? localFs[path] : remoteFs[path]) ?? [],
     keys_list: () => keys,
     snippets_list: () => snippets,
