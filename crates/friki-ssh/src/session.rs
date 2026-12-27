@@ -568,13 +568,16 @@ async fn tcp(cfg: &SessionConfig) -> Result<tokio::net::TcpStream> {
     if let Some(spec) = cfg.proxy.as_deref().filter(|s| !s.trim().is_empty()) {
         return crate::proxy::connect(spec.trim(), &cfg.host, cfg.port, timeout_of(cfg)).await;
     }
-    tokio::time::timeout(
+    let s = tokio::time::timeout(
         timeout_of(cfg),
         tokio::net::TcpStream::connect((cfg.host.as_str(), cfg.port)),
     )
     .await
     .map_err(|_| timed_out(cfg))?
-    .map_err(|e| Error::Network(format!("{}:{}: {e}", cfg.host, cfg.port)))
+    .map_err(|e| Error::Network(format!("{}:{}: {e}", cfg.host, cfg.port)))?;
+    // Con Nagle, cada petición pequeña de SFTP espera al ACK retardado del servidor (~40 ms).
+    let _ = s.set_nodelay(true);
+    Ok(s)
 }
 
 /// Canal `direct-tcpip` desde `via` hacia `cfg.host:cfg.port`, como flujo para el SSH interno.

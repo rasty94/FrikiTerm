@@ -29,10 +29,12 @@ export interface Job {
   /** Ventana de medida en curso: desde cuándo y cuántos bytes. */
   winAt: number;
   winBytes: number;
+  /** Ficheros de una carpeta que van a la vez; se muestra uno (`file`) y la velocidad suma todos. */
+  copying: Record<string, { done: number; total: number | null }>;
 }
 
 const WINDOW_MS = 500;
-const noSpeed = { speed: null, startedAt: 0, winAt: 0, winBytes: 0 };
+const noSpeed = () => ({ speed: null, startedAt: 0, winAt: 0, winBytes: 0, copying: {} });
 
 export const sessions = $state({
   conns: [] as ConnInfo[],
@@ -66,7 +68,7 @@ export function removeTerm(id: TermId): void {
 /** Registra jobs recién encolados como "queued" para que la cola los muestre al instante. */
 export function queueJobs(sftp: SftpId, ids: JobId[], files: string[]): void {
   ids.forEach((id, i) => {
-    sessions.jobs.push({ sftp, id, file: files[i] ?? "", done: 0, total: null, status: "queued", error: null, ...noSpeed });
+    sessions.jobs.push({ sftp, id, file: files[i] ?? "", done: 0, total: null, status: "queued", error: null, ...noSpeed() });
   });
 }
 
@@ -77,10 +79,18 @@ export function clearFinishedJobs(): void {
 function upsertJob(sftp: SftpId, id: JobId): Job {
   let job = sessions.jobs.find((j) => j.sftp === sftp && j.id === id);
   if (!job) {
-    job = { sftp, id, file: "", done: 0, total: null, status: "queued", error: null, ...noSpeed };
+    job = { sftp, id, file: "", done: 0, total: null, status: "queued", error: null, ...noSpeed() };
     sessions.jobs.push(job);
   }
   return job;
+}
+
+/** La fila enseña un fichero hasta que termina; entonces pasa a otro de los que van a la vez. */
+function showFile(j: Job, file: string): void {
+  if (j.file !== file && j.copying[j.file]) return;
+  j.file = file;
+  j.done = j.copying[file].done;
+  j.total = j.copying[file].total;
 }
 
 export function handleAppEvent(e: AppEvent): void {
@@ -91,17 +101,20 @@ export function handleAppEvent(e: AppEvent): void {
     switch (ev.type) {
       case "started":
         j.status = "running";
-        j.file = ev.file;
-        j.total = ev.total;
-        j.done = ev.offset; // Lo que ya estaba en el destino no cuenta como velocidad.
+        // Lo que ya estaba en el destino no cuenta como velocidad.
+        j.copying[ev.file] = { done: ev.offset, total: ev.total };
+        showFile(j, ev.file);
         // Una carpeta avisa con cada fichero: la medida sigue siendo la del trabajo entero.
         if (!j.startedAt) j.startedAt = j.winAt = now;
         break;
-      case "progress":
+      case "progress": {
         j.status = "running";
-        j.file = ev.file;
-        j.winBytes += Math.max(0, ev.done - j.done);
-        j.done = ev.done;
+        const f = j.copying[ev.file];
+        if (!f) break; // Aviso final repetido de un fichero ya completo.
+        j.winBytes += Math.max(0, ev.done - f.done);
+        f.done = ev.done;
+        showFile(j, ev.file);
+        if (f.total !== null && f.done >= f.total) delete j.copying[ev.file];
         if (now - j.winAt >= WINDOW_MS) {
           const rate = (j.winBytes * 1000) / (now - j.winAt);
           j.speed = j.speed === null ? rate : (j.speed + rate) / 2;
@@ -109,6 +122,7 @@ export function handleAppEvent(e: AppEvent): void {
           j.winBytes = 0;
         }
         break;
+      }
       case "retrying":
         j.status = "retrying";
         j.error = ev.error;

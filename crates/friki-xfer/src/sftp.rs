@@ -3,8 +3,8 @@
 use crate::i18n::{CATALOG, t};
 use std::io::SeekFrom;
 
-use russh_sftp::client::SftpSession;
 use russh_sftp::client::error::Error as SftpError;
+use russh_sftp::client::{Config, SftpSession};
 use russh_sftp::protocol::{FileAttributes, FileType, OpenFlags, StatusCode};
 use tokio::io::{AsyncRead, AsyncSeekExt, AsyncWrite};
 
@@ -27,7 +27,17 @@ pub async fn open_stream<S>(stream: S, label: &str) -> Result<Box<dyn RemoteFs>>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let session = SftpSession::new(stream).await.map_err(map_err)?;
+    // 2 MB en vuelo por fichero en los dos sentidos, como la ventana SSH: más solo haría cola.
+    let cfg = Config {
+        max_concurrent_reads: 8,
+        max_concurrent_writes: 64,
+        // En una línea lenta, lo que ya está en vuelo tarda bastante más de 10 s en llegar.
+        request_timeout_secs: 60,
+        ..Config::default()
+    };
+    let session = SftpSession::new_with_config(stream, cfg)
+        .await
+        .map_err(map_err)?;
     Ok(Box::new(Sftp {
         session,
         label: label.to_string(),
@@ -167,6 +177,10 @@ impl RemoteFs for Sftp {
             .set_metadata(path, attrs)
             .await
             .map_err(map_err)
+    }
+
+    fn parallel_files(&self) -> usize {
+        8
     }
 
     fn label(&self) -> String {

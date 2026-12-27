@@ -130,6 +130,10 @@ pub trait RemoteFs: Send + Sync {
     fn atomic_writes(&self) -> bool {
         false
     }
+    /// Ficheros de una misma carpeta que la cola puede copiar a la vez por esta conexión.
+    fn parallel_files(&self) -> usize {
+        1
+    }
     /// Nombre corto para mensajes (`sftp://user@host`).
     fn label(&self) -> String;
 }

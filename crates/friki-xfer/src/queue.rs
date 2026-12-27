@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{Semaphore, mpsc::UnboundedSender, watch};
+use tokio::task::{JoinError, JoinSet};
 use tokio::time::{Instant, sleep, sleep_until};
 
 use crate::{Entry, Error, ErrorKind, Kind, RemoteFs, Result, join, safe_name};
@@ -104,6 +105,8 @@ pub enum QueueEvent {
 }
 
 const CHUNK: usize = 32 * 1024;
+/// A partir de este tamaño un fichero ya llena la conexión él solo: no se copian dos a la vez.
+const BIG: u64 = 1024 * 1024;
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 const POLL: Duration = Duration::from_millis(25);
 
@@ -116,10 +119,17 @@ fn retryable(e: &Error) -> bool {
     matches!(e, Error::Io(_) | Error::Ssh(_))
 }
 
+/// Resultado de una copia lanzada aparte; un pánico cuenta como fallo del trabajo.
+fn copied(r: std::result::Result<Result<u64>, JoinError>) -> Result<u64> {
+    r.unwrap_or_else(|e| Err(Error::Protocol(e.to_string())))
+}
+
 struct Inner {
     local: Arc<dyn RemoteFs>,
     remote: Mutex<Arc<dyn RemoteFs>>,
     reconnect: Mutex<Option<Reconnect>>,
+    /// Una sola reconexión a la vez: varias copias ven caer la misma conexión.
+    reconnecting: tokio::sync::Mutex<()>,
     opts: QueueOptions,
     events: UnboundedSender<QueueEvent>,
     paused: AtomicBool,
@@ -140,6 +150,8 @@ pub struct Queue {
 struct Ctx {
     id: JobId,
     cancel: Arc<AtomicBool>,
+    /// Un fichero del trabajo ha fallado: los que van a la vez paran también.
+    stop: AtomicBool,
 }
 
 impl Inner {
@@ -150,7 +162,7 @@ impl Inner {
     /// Punto de control entre bloques: cancelación y pausa.
     async fn gate(&self, ctx: &Ctx) -> Result<()> {
         loop {
-            if ctx.cancel.load(SeqCst) {
+            if ctx.cancel.load(SeqCst) || ctx.stop.load(SeqCst) {
                 return Err(Error::Cancelled);
             }
             if !self.paused.load(SeqCst) {
@@ -177,6 +189,7 @@ impl Inner {
         let Some(f) = lock(&self.reconnect).clone() else {
             return Ok(());
         };
+        let _one = self.reconnecting.lock().await;
         if Arc::ptr_eq(used, &self.remote()) {
             let new = f().await?;
             *lock(&self.remote) = new;
@@ -251,15 +264,19 @@ impl Inner {
         };
         let mut offset = 0;
         if job.resume == Resume::Auto {
-            if let Some(d) = dfs.stat(dst).await?.filter(|d| d.kind == Kind::File)
+            let (d, p) = if direct {
+                (dfs.stat(dst).await?, None)
+            } else {
+                tokio::try_join!(dfs.stat(dst), dfs.stat(&part))?
+            };
+            if let Some(d) = d.filter(|d| d.kind == Kind::File)
                 && d.size == s.size
                 && s.mtime.is_some()
                 && d.mtime == s.mtime
             {
                 return Ok(0);
             }
-            if !direct
-                && let Some(p) = dfs.stat(&part).await?.filter(|p| p.kind == Kind::File)
+            if let Some(p) = p.filter(|p| p.kind == Kind::File)
                 && p.size < s.size
             {
                 offset = p.size;
@@ -310,13 +327,20 @@ impl Inner {
             file: src.to_string(),
             done,
         });
-        if let (true, Some(m)) = (job.preserve_mtime, s.mtime) {
-            dfs.set_mtime(&part, m).await?;
-        }
-        if let Some(mode) = s.mode {
-            // Sin escritura para grupo/otros ni setuid/setgid/sticky.
-            dfs.set_mode(&part, mode & 0o755).await?;
-        }
+        let mtime = async {
+            match s.mtime.filter(|_| job.preserve_mtime) {
+                Some(m) => dfs.set_mtime(&part, m).await,
+                None => Ok(()),
+            }
+        };
+        let mode = async {
+            match s.mode {
+                // Sin escritura para grupo/otros ni setuid/setgid/sticky.
+                Some(m) => dfs.set_mode(&part, m & 0o755).await,
+                None => Ok(()),
+            }
+        };
+        tokio::try_join!(mtime, mode)?;
         if !direct && let Err(e) = dfs.rename(&part, dst).await {
             // Solo un rechazo del servidor con el destino presente (SFTP no sobrescribe) borra
             // el anterior; un fallo de red o E/S deja el destino intacto.
@@ -329,22 +353,81 @@ impl Inner {
         Ok(done - offset)
     }
 
-    async fn exec(&self, ctx: &Ctx, job: &Job) -> Result<u64> {
+    /// Copia un fichero con reintentos. `st` es `None` si solo se conoce por el listado.
+    async fn copy_with_retry(
+        self: Arc<Self>,
+        ctx: Arc<Ctx>,
+        job: Arc<Job>,
+        (s, d): (String, String),
+        st: Option<Entry>,
+    ) -> Result<u64> {
         let dir = job.direction;
-        let mut bytes = 0;
-        let mut stack = vec![(job.src.clone(), job.dst.clone())];
-        while let Some((s, d)) = stack.pop() {
-            let mut st = self
-                .retry(ctx, || async { self.ends(dir).0.stat(&s).await })
+        let st = match st {
+            Some(st) => st,
+            None => self
+                .retry(&ctx, || async { self.ends(dir).0.stat(&s).await })
                 .await?
-                .ok_or_else(|| Error::NotFound(s.clone()))?;
-            // Un enlace pedido expresamente se sigue; los de dentro de un árbol no (bucles).
-            if st.kind == Kind::Symlink && s == job.src {
-                st = self
-                    .retry(ctx, || async { self.ends(dir).0.target(&s).await })
-                    .await?
-                    .ok_or_else(|| Error::NotFound(s.clone()))?;
+                .ok_or_else(|| Error::NotFound(s.clone()))?,
+        };
+        if st.kind != Kind::File {
+            return Ok(0); // Ha cambiado desde el listado.
+        }
+        let res = self
+            .retry(&ctx, || self.copy_file(&ctx, &job, &s, &d, &st))
+            .await;
+        if res.is_err() {
+            // Cancelado o sin reintentos: el parcial no se deja huérfano.
+            let _ = self
+                .ends(dir)
+                .1
+                .remove_file(&format!("{d}{PART_SUFFIX}"))
+                .await;
+        }
+        res
+    }
+
+    async fn exec(self: &Arc<Self>, ctx: &Arc<Ctx>, job: &Arc<Job>) -> Result<u64> {
+        let mut copies = JoinSet::new();
+        let mut bytes = 0;
+        let mut res = self.walk(ctx, job, &mut copies, &mut bytes).await;
+        // Se espera a todas aunque algo falle, para que cada una borre su parcial.
+        loop {
+            if res.is_err() {
+                ctx.stop.store(true, SeqCst);
             }
+            let Some(r) = copies.join_next().await else {
+                return res.map(|()| bytes);
+            };
+            match copied(r) {
+                Ok(n) => bytes += n,
+                Err(e) => res = res.and(Err(e)),
+            }
+        }
+    }
+
+    /// Recorre el origen creando carpetas y lanza en `copies` la copia de cada fichero.
+    async fn walk(
+        self: &Arc<Self>,
+        ctx: &Arc<Ctx>,
+        job: &Arc<Job>,
+        copies: &mut JoinSet<Result<u64>>,
+        bytes: &mut u64,
+    ) -> Result<()> {
+        let dir = job.direction;
+        let mut root = self
+            .retry(ctx, || async { self.ends(dir).0.stat(&job.src).await })
+            .await?
+            .ok_or_else(|| Error::NotFound(job.src.clone()))?;
+        // Un enlace pedido expresamente se sigue; los de dentro de un árbol no (bucles).
+        if root.kind == Kind::Symlink {
+            root = self
+                .retry(ctx, || async { self.ends(dir).0.target(&job.src).await })
+                .await?
+                .ok_or_else(|| Error::NotFound(job.src.clone()))?;
+        }
+        let parallel = self.remote().parallel_files().max(1);
+        let mut stack = vec![(job.src.clone(), job.dst.clone(), root, true)];
+        while let Some((s, d, st, is_root)) = stack.pop() {
             match st.kind {
                 Kind::Dir => {
                     if !job.recursive {
@@ -364,34 +447,32 @@ impl Inner {
                     list.sort_by(|a, b| b.name.cmp(&a.name)); // pop → orden alfabético
                     for e in list {
                         if safe_name(&e.name) && matches!(e.kind, Kind::File | Kind::Dir) {
-                            stack.push((join(&s, &e.name), join(&d, &e.name)));
+                            stack.push((join(&s, &e.name), join(&d, &e.name), e, false));
                         }
                     }
                 }
                 Kind::File => {
-                    match self
-                        .retry(ctx, || self.copy_file(ctx, job, &s, &d, &st))
-                        .await
-                    {
-                        Ok(n) => bytes += n,
-                        Err(e) => {
-                            // Cancelado o sin reintentos: el parcial no se deja huérfano.
-                            let _ = self
-                                .ends(dir)
-                                .1
-                                .remove_file(&format!("{d}{PART_SUFFIX}"))
-                                .await;
-                            return Err(e);
+                    let room = if st.size > BIG { 1 } else { parallel };
+                    while copies.len() >= room {
+                        if let Some(r) = copies.join_next().await {
+                            *bytes += copied(r)?;
                         }
                     }
+                    copies.spawn(self.clone().copy_with_retry(
+                        ctx.clone(),
+                        job.clone(),
+                        (s, d),
+                        is_root.then_some(st),
+                    ));
                 }
                 _ => {} // enlaces y especiales no se transfieren
             }
         }
-        Ok(bytes)
+        Ok(())
     }
 
     async fn run(self: Arc<Self>, ctx: Ctx, job: Job) {
+        let (ctx, job) = (Arc::new(ctx), Arc::new(job));
         let res = match self.slots.acquire().await {
             Ok(_permit) => match self.gate(&ctx).await {
                 Ok(()) => self.exec(&ctx, &job).await,
@@ -433,6 +514,7 @@ impl Queue {
                 local,
                 remote: Mutex::new(remote),
                 reconnect: Mutex::new(None),
+                reconnecting: tokio::sync::Mutex::new(()),
                 slots: Semaphore::new(opts.parallel.max(1)),
                 opts,
                 events,
@@ -460,7 +542,14 @@ impl Queue {
         let cancel = Arc::new(AtomicBool::new(false));
         lock(&i.cancels).insert(id, cancel.clone());
         i.pending.send_modify(|n| *n += 1);
-        tokio::spawn(i.clone().run(Ctx { id, cancel }, job));
+        tokio::spawn(i.clone().run(
+            Ctx {
+                id,
+                cancel,
+                stop: AtomicBool::new(false),
+            },
+            job,
+        ));
         id
     }
 

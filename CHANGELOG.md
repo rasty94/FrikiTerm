@@ -1,5 +1,13 @@
 # Cambios
 
+## v0.1.8 (sin publicar) — SFTP más rápido
+
+- **SFTP más rápido con servidores que no están al lado.** Una carpeta con muchos ficheros pequeños se copia de ocho en ocho en vez de uno a uno (los de más de 1 MB siguen yendo de uno en uno), se subsana una espera de unos 40 ms por petición y al subir se aprovecha la misma ventana que usa `sftp`. Vale para Desktop y para `friki get/put/cp`.
+- **Corregido**: al bajar un fichero de varios MB por una línea lenta (por debajo de unos 400 KB/s), la copia podía cortarse por tiempo agotado y reintentarse.
+- Si se cae la conexión con varias copias en marcha, se reconecta una sola vez.
+
+**In English:** SFTP is faster on servers that are not next door: folders with many small files copy eight at a time, a delay of about 40 ms per request is gone, and uploads keep as much data in flight as `sftp` does. Downloads over slow links no longer time out and retry.
+
 ## v0.1.7 (2026-12-27) — SFTP completo, contraseñas de host, botones desde la terminal y RDP con sonido y carpeta
 
 - **SFTP en Desktop: subir y descargar** con botones, con el clic derecho y arrastrando filas de un panel a otro. «Subir ficheros…» abre el selector del sistema (no en Android). Al terminar, los paneles se actualizan solos.
