@@ -242,3 +242,11 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 
 - `desktop.toml`: `sshTimeout`, `sshKeepalive`, `sshKeepaliveMax`, `sshReconnect`, `sftpJobs`, `sftpFiles`, `sftpRetries` y `sftpLimit` (KB/s). Se aplican en terminal, SFTP y bastión RDP (`DesktopSettings::apply_ssh`), y al crear cada cola (`queue_options`). La CLI y la TUI no los leen.
 - Límite conocido: los TOML de sesión siempre escriben el plazo y el keepalive, así que un host puesto a mano al valor de fábrica (15 s, 30 s) también toma el general.
+
+## Herramientas de host (2026-12-27, sin publicar)
+
+- Diseño en `docs/disenos/2026-12-27-herramientas-de-host.md`. Menú del host: comprobar (`host_check`, TCP con 5 s), encender por red (`host_wake`, campo `mac` de la sesión), copiar dirección y comando `ssh`, instalar clave.
+- **Ficha** (`HostInfoView`, `host_info`): `cmd/host_info.sh` por la entrada estándar de `sh -s`, solo lectura y sin `sudo`; conexión propia (`conn_open` con `tool`), sin redirecciones ni contar como reciente. No llama a Podman si el usuario no tiene almacén, porque `podman ps` lo crearía.
+- **Acciones**: el comando se escribe en una pestaña nueva cuando el servidor lleva 300 ms callado (`whenQuiet`); si en 10 s no ocurre, no se escribe y se ofrece copiarlo. Lo que cambia algo se confirma antes. En Proxmox se actualiza con `apt full-upgrade`.
+- «Comandos típicos» en Snippets (`snippet-presets.ts`) y SFTP en la carpeta personal (`RemoteFs::home`).
+- **Comprobado**: la consulta en contenedores de Alpine 3.25, Debian 13, Rocky 10.3 y Ubuntu 24.04 con systemd (un servicio fallido a propósito), y por SSH contra `docker/sshd-test` (Debian 12), igual que el SFTP; el resto, con pruebas y el backend simulado. **Sin comprobar**: encender un equipo real, Proxmox, Podman y las acciones en la app real.

@@ -8,13 +8,14 @@
   import "@xterm/xterm/css/xterm.css";
   import { openUrl, termOpen, termWrite, termResize, termClose, termLogStart, termLogStop, revealPath } from "../lib/api";
   import type { TermEvent, TermId } from "../lib/types";
-  import { app, askConfirm, paneInputs, paneWriters, patchLeaf, setActiveLeaf, tabById, toast, type Leaf } from "../lib/state.svelte";
+  import { app, askConfirm, paneInputs, paneWriters, patchLeaf, pendingRuns, setActiveLeaf, tabById, toast, type Leaf } from "../lib/state.svelte";
   import { broadcastTargets, leavesOf } from "../lib/layout";
   import { ctrlChar, urlAt } from "../lib/extrakeys";
   import Icon from "./Icon.svelte";
   import { effectiveFontSize } from "../lib/settings";
   import { needsPasteConfirm } from "../lib/paste";
   import { isAndroid, isMac } from "../lib/shortcuts";
+  import { whenQuiet } from "../lib/host-tools";
   import FindBar from "./FindBar.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import { errMsg } from "../lib/session";
@@ -122,6 +123,12 @@
       cursor: v("--term-cursor"),
       selectionBackground: v("--term-selection"),
     };
+  }
+
+  async function runGaveUp(command: string) {
+    if (await askConfirm(t("cmpTerminalPane.runGaveUp", { command }), t("cmpContextMenu.copy"))) {
+      navigator.clipboard.writeText(command).catch(() => toast(t("cmpTerminalPane.copyFailed")));
+    }
   }
 
   function onEvent(ev: TermEvent) {
@@ -260,8 +267,20 @@
     let closed = false;
     // Sesión terminada: se deja de enviar y la pestaña sale de sessions (SnippetRunner, etc.).
     let dead = false;
+    const run = pendingRuns.get(leaf.id);
+    pendingRuns.delete(leaf.id);
+    const typer = run
+      ? whenQuiet(
+          () => {
+            if (id === null) void runGaveUp(run);
+            else termWrite(id, new TextEncoder().encode(`${run}\r`)).catch((e) => toast(errMsg(e)));
+          },
+          () => void runGaveUp(run),
+        )
+      : null;
     const endSession = () => {
       dead = true;
+      typer?.stop();
       if (id !== null) removeTerm(id);
       id = null;
       patchLeaf(leaf, { log: null });
@@ -294,8 +313,12 @@
       leaf.target,
       t.cols,
       t.rows,
-      (buf) => t.write(new Uint8Array(buf)),
+      (buf) => {
+        t.write(new Uint8Array(buf));
+        typer?.output();
+      },
       (ev) => {
+        if (ev.type === "opened") typer?.opened();
         if (ev.type === "exit" || ev.type === "closed" || ev.type === "lost" || ev.type === "failed") endSession();
         onEvent(ev);
       },

@@ -38,5 +38,18 @@
   "noResults": "Sin resultados",
   "emptyFolder": "Carpeta vacía",
   "noMatch": "Ningún host coincide con «{query}».",
-  "folderNone": "No hay hosts en esta carpeta."
+  "folderNone": "No hay hosts en esta carpeta.",
+  "check": "Comprobar si responde",
+  "checkOk": "{name} responde: {ip}, puerto {port}, {ms} ms",
+  "checkFail": "{name} no responde: {error}",
+  "wake": "Encender por red",
+  "wakeSent": "Paquete de encendido enviado a {name}. Puede tardar un poco en arrancar.",
+  "copyAddress": "Copiar dirección",
+  "copySsh": "Copiar comando SSH",
+  "copied": "Copiado: {text}",
+  "installKey": "Instalar mi clave…",
+  "installKeyTitle": "Instalar una clave en «{name}»",
+  "installKeyHint": "Se añade la clave pública a authorized_keys del usuario del host. Si ya estaba, no cambia nada.",
+  "installing": "Instalando…",
+  "info": "Ficha del host"
 }

@@ -671,12 +671,22 @@ fn send(state: &AppState, id: TermId, cmd: TermCmd) -> Result<(), CmdError> {
 }
 
 #[tauri::command]
-pub async fn conn_open(state: State<'_, AppState>, host: String) -> Result<ConnId, CmdError> {
-    open_conn(&state, &paths::sessions_dir(), &host).await
+pub async fn conn_open(
+    state: State<'_, AppState>,
+    host: String,
+    tool: Option<bool>,
+) -> Result<ConnId, CmdError> {
+    open_conn(&state, &paths::sessions_dir(), &host, tool.unwrap_or(false)).await
 }
 
 /// SSH a un host guardado. Sus redirecciones se activan al conectar (estado por `AppEvent::Forward`).
-pub async fn open_conn(state: &AppState, dir: &Path, host: &str) -> Result<ConnId, CmdError> {
+/// Con `tool` (ficha, instalar clave) no activa las redirecciones ni cuenta como conexión reciente.
+pub async fn open_conn(
+    state: &AppState,
+    dir: &Path,
+    host: &str,
+    tool: bool,
+) -> Result<ConnId, CmdError> {
     let cfg = find_in(dir, host)?;
     if cfg.protocol != Protocol::Ssh {
         return Err(CmdError::invalid(t!("term.ssh_only")));
@@ -687,6 +697,9 @@ pub async fn open_conn(state: &AppState, dir: &Path, host: &str) -> Result<ConnI
         Arc::new(friki_session::connect_ssh(asker.clone(), &cfg, paths::known_hosts_file()).await?);
     asker.commit();
     let id = state.conns.insert(ConnHandle { conn: conn.clone() });
+    if tool {
+        return Ok(id);
+    }
     super::meta::on_connected(&cfg, Some(&conn));
     for f in &cfg.forwards {
         let r = conn.start_forward(f).await.map_err(|e| e.to_string());

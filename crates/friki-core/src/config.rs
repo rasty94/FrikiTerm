@@ -123,6 +123,9 @@ pub struct SessionConfig {
     /// Barra de botones que muestra Desktop al abrir esta sesión (por nombre; la TUI la ignora).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub button_bar: Option<String>,
+    /// Dirección MAC para encender el equipo por red (Wake-on-LAN).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<String>,
     /// Solo con `Protocol::Rdp`: perfil de rendimiento (`auto` por defecto).
     #[serde(default, skip_serializing_if = "is_default")]
     pub rdp_quality: RdpQuality,
@@ -379,6 +382,7 @@ impl Default for SessionConfig {
             gssapi_delegate: false,
             otp: None,
             button_bar: None,
+            mac: None,
             rdp_quality: RdpQuality::Auto,
             rdp_last_profile: None,
             rdp_clipboard: true,

@@ -1,6 +1,6 @@
 # Herramientas de host (v0.1.8, escritorio)
 
-Estado: **pendiente de aprobar**. Escrito el 27/12/2026.
+Estado: aprobado y hecho el 27/12/2026, salvo el punto 6 (LAN), que lleva diseño propio.
 
 ## Para qué
 

@@ -114,5 +114,6 @@
   "passwordHint": "Stored in the system keychain, not in the host file.",
   "forgetPassword": "Forget the stored password",
   "passwordForgotten": "Password forgotten",
-  "passwordFailed": "Host saved, but the password was not: {error}"
+  "passwordFailed": "Host saved, but the password was not: {error}",
+  "mac": "MAC address (for Wake-on-LAN)"
 }

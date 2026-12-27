@@ -196,6 +196,12 @@ pub fn validate(h: &SessionConfig) -> Result<(), CmdError> {
     if red && h.host.trim().is_empty() {
         return Err(CmdError::invalid(t!("hosts.missing_host")));
     }
+    if h.mac
+        .as_deref()
+        .is_some_and(|m| super::tools::parse_mac(m).is_none())
+    {
+        return Err(CmdError::invalid(t!("hosts.bad_mac")));
+    }
     if !friki_core::config::charset_valido(&h.encoding) {
         return Err(CmdError::invalid(t!(
             "hosts.bad_charset",

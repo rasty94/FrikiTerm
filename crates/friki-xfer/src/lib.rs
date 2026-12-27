@@ -112,6 +112,10 @@ pub trait RemoteFs: Send + Sync {
     async fn target(&self, path: &str) -> Result<Option<Entry>> {
         self.stat(path).await
     }
+    /// Carpeta en la que empieza la sesión (la personal del usuario en SFTP).
+    async fn home(&self) -> Result<String> {
+        Ok("/".into())
+    }
     async fn mkdir(&self, path: &str) -> Result<()>;
     async fn remove_file(&self, path: &str) -> Result<()>;
     async fn remove_dir(&self, path: &str) -> Result<()>;

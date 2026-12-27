@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { hostDelete, hostSave, hostsImport, hostsImportSshConfig, hostsList, hostsMeta } from "../lib/api";
+  import { hostCheck, hostDelete, hostSave, hostWake, hostsImport, hostsImportSshConfig, hostsList, hostsMeta } from "../lib/api";
   import type { SessionConfig } from "../lib/types";
   import { navTarget, recentHosts, sortHosts, type MetaMap, type SortMode, type ViewMode } from "../lib/hostMeta";
   import { t } from "../lib/i18n.svelte";
@@ -8,9 +8,11 @@
   import { errMsg } from "../lib/session";
   import { buildFolderTree, hostsInFolder } from "../lib/folderTree";
   import { filterHosts } from "../lib/search";
+  import { sshCommand } from "../lib/host-tools";
   import FolderTree from "../components/FolderTree.svelte";
   import HostRow from "../components/HostRow.svelte";
   import HostCard from "../components/HostCard.svelte";
+  import KeyInstallModal from "../components/KeyInstallModal.svelte";
   import HostForm from "../components/HostForm.svelte";
   import SearchBox from "../components/SearchBox.svelte";
   import ContextMenu, { type MenuItem } from "../components/ContextMenu.svelte";
@@ -23,6 +25,7 @@
   let query = $state("");
   let editor = $state<{ host: SessionConfig | null } | null>(null);
   let menu = $state<{ x: number; y: number; host: SessionConfig } | null>(null);
+  let installFor = $state<string | null>(null);
   let loaded = $state(false);
   let meta = $state<MetaMap>({});
   let searchEl = $state<HTMLInputElement>();
@@ -80,7 +83,7 @@
       searchEl?.focus();
       return;
     }
-    if (editor || menu || !itemsEl) return;
+    if (editor || installFor || menu || !itemsEl) return;
     const items = [...itemsEl.querySelectorAll<HTMLElement>("[data-nav]")];
     const i = items.indexOf(document.activeElement as HTMLElement);
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "e" && i >= 0) {
@@ -108,6 +111,34 @@
   function openSftp(h: SessionConfig) {
     app.sftpHost = h.name;
     app.view = "sftp";
+  }
+
+  async function check(h: SessionConfig) {
+    try {
+      const r = await hostCheck(h.name);
+      toast(t("hosts.checkOk", { name: h.name, ip: r.ip, port: h.port, ms: r.ms }), "info");
+    } catch (e) {
+      // "invalid" no es un fallo del host: por un salto o un proxy no se puede comprobar desde aquí.
+      toast((e as { kind?: string })?.kind === "invalid" ? errMsg(e) : t("hosts.checkFail", { name: h.name, error: errMsg(e) }));
+    }
+  }
+
+  async function wake(h: SessionConfig) {
+    try {
+      await hostWake(h.name);
+      toast(t("hosts.wakeSent", { name: h.name }), "info");
+    } catch (e) {
+      toast(errMsg(e));
+    }
+  }
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(t("hosts.copied", { text }), "info");
+    } catch (e) {
+      toast(errMsg(e));
+    }
   }
 
   async function duplicate(h: SessionConfig) {
@@ -167,9 +198,17 @@
 
   // Función y no `items` en línea: el menú se cierra (menu = null) antes de ejecutar la acción.
   function menuItems(h: SessionConfig): MenuItem[] {
+    const ssh = h.protocol === "ssh";
+    const net = h.protocol !== "serial" && h.protocol !== "local-shell";
     return [
       { label: t("cmpContextMenu.connect"), run: () => connect(h) },
-      ...(h.protocol === "ssh" ? [{ label: t("cmpContextMenu.openSftp"), run: () => openSftp(h) }] : []),
+      ...(ssh ? [{ label: t("cmpContextMenu.openSftp"), run: () => openSftp(h) }] : []),
+      ...(ssh ? [{ label: t("hosts.info"), icon: "server" as const, run: () => (app.hostInfo = h.name) }] : []),
+      ...(net ? [{ label: t("hosts.check"), icon: "zap" as const, run: () => void check(h) }] : []),
+      ...(net && h.mac ? [{ label: t("hosts.wake"), icon: "power" as const, run: () => void wake(h) }] : []),
+      ...(net ? [{ label: t("hosts.copyAddress"), icon: "copy" as const, run: () => void copy(h.host) }] : []),
+      ...(ssh ? [{ label: t("hosts.copySsh"), icon: "copy" as const, run: () => void copy(sshCommand(h)) }] : []),
+      ...(ssh ? [{ label: t("hosts.installKey"), icon: "key" as const, run: () => (installFor = h.name) }] : []),
       { label: t("cmpContextMenu.duplicate"), run: () => void duplicate(h) },
       { label: t("cmpContextMenu.edit"), run: () => (editor = { host: h }) },
       { label: t("cmpContextMenu.delete"), danger: true, run: () => void remove(h) },
@@ -275,6 +314,10 @@
 
   {#if menu}
     <ContextMenu x={menu.x} y={menu.y} onclose={() => (menu = null)} items={menuItems(menu.host)} />
+  {/if}
+
+  {#if installFor}
+    <KeyInstallModal host={installFor} onclose={() => (installFor = null)} />
   {/if}
 
   {#if editor}

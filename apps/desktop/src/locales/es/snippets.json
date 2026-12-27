@@ -12,5 +12,23 @@
   "delete": "Eliminar",
   "command": "Comando",
   "noneSelected": "Ningún snippet seleccionado",
-  "noneHint": "Crea uno con <strong>Nuevo</strong> y guárdalo para tenerlo siempre a mano."
+  "noneHint": "Crea uno con <strong>Nuevo</strong> y guárdalo para tenerlo siempre a mano.",
+  "presets": "Comandos típicos",
+  "presetsTitle": "Añadir comandos típicos",
+  "presetsHint": "Son de consulta y no cambian nada en el servidor. Se copian a tus snippets, donde puedes editarlos. Pensados para Linux.",
+  "presetsAll": "Ya los tienes todos.",
+  "presetsAdd": "Añadir ({n})",
+  "preset": {
+    "disk": "Espacio en disco",
+    "folders": "Carpetas que más ocupan (aquí)",
+    "memory": "Memoria",
+    "cpu": "Procesos por CPU",
+    "ports": "Puertos a la escucha",
+    "failed": "Servicios fallidos",
+    "errors": "Errores de hoy",
+    "live": "Registro en vivo",
+    "logins": "Últimos accesos",
+    "network": "IP y rutas",
+    "containers": "Contenedores"
+  }
 }

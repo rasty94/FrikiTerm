@@ -48,7 +48,8 @@
     "crl": "Con revocación activada, indica al menos un fichero CRL",
     "int0off": "Entero de 0 o más (0 desactiva)",
     "int1": "Entero de 1 o más",
-    "forward": "Redirección {n}: {msg}"
+    "forward": "Redirección {n}: {msg}",
+    "mac": "MAC no válida (ejemplo: 00:11:22:33:44:55)"
   },
   "shortcuts": {
     "newTab": "Nueva pestaña (conexión rápida)",

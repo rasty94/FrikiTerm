@@ -1,5 +1,6 @@
 // Validación pura del formulario de hosts (sin DOM ni IPC). El backend valida lo mismo en `hosts::validate`.
 import type { Forward, SessionConfig } from "./types";
+import { isMac } from "./host-tools";
 import { t } from "./i18n.svelte";
 
 /** Velocidades habituales; el formulario acepta además cualquier entero positivo. */
@@ -11,6 +12,7 @@ export type HostField =
   | "name"
   | "host"
   | "port"
+  | "mac"
   | "device"
   | "baud"
   | "dataBits"
@@ -63,6 +65,7 @@ export function validateSession(s: SessionConfig): HostErrors {
 
   if (!s.host.trim()) e.host = t("lib.hostForm.host");
   if (!isPort(s.port)) e.port = t("lib.hostForm.port");
+  if (s.mac && !isMac(s.mac)) e.mac = t("lib.hostForm.mac");
   // El backend también lo rechaza al conectar; aquí se avisa antes de guardar.
   if (s.protocol === "telnet-tls" && s.tls_revocation && s.tls_revocation.mode !== "off" && s.tls_revocation.crl_files.length === 0) {
     e.crl = t("lib.hostForm.crl");

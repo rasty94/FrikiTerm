@@ -343,8 +343,8 @@ test("formulario: host SSH con archivo de identidad elegido y validación del pu
 test("menú contextual: iconos, teclado y peligro; tema rápido sincronizado", async ({ page }) => {
   await page.getByTitle("Conectar a web-01").click({ button: "right" });
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveCount(5);
-  await expect(menu.locator(".ico svg")).toHaveCount(5);
+  await expect(menu.getByRole("menuitem")).toHaveCount(11);
+  await expect(menu.locator(".ico svg")).toHaveCount(11);
   await expect(menu.getByRole("menuitem", { name: "Conectar" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "Abrir SFTP" })).toBeFocused();
@@ -363,6 +363,117 @@ test("menú contextual: iconos, teclado y peligro; tema rápido sincronizado", a
   expect((await calls(page, "settings_save")).at(-1)!.args.settings.theme).toBe("dark");
   await nav(page, "Ajustes").click();
   await expect(page.getByRole("radio", { name: "Oscuro" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("hosts: comprobar, encender, copiar e instalar la clave desde el menú", async ({ page }, info) => {
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (s: string) => { (window as any).__clip = s; } } }));
+  const pick = async (host: string, item: string) => {
+    await page.getByTitle(`Conectar a ${host}`).click({ button: "right" });
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  await pick("web-01", "Comprobar si responde");
+  await expect(page.getByText("web-01 responde: 192.0.2.10, puerto 22, 12 ms")).toBeVisible();
+  await pick("db-01", "Comprobar si responde");
+  await expect(page.getByText("db-01 no responde: sin respuesta en 5 s")).toBeVisible();
+  await pick("web-01", "Encender por red");
+  expect((await calls(page, "host_wake"))[0].args).toEqual({ name: "web-01" });
+  await pick("db-01", "Copiar comando SSH");
+  expect(await page.evaluate(() => (window as any).__clip)).toBe("ssh -p 2222 admin@db-01.example.com");
+
+  // Sin MAC no se ofrece encenderlo.
+  await page.getByTitle("Conectar a db-01").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Encender por red" })).toHaveCount(0);
+  await shot(page, "host-menu", info.project.name);
+  await page.keyboard.press("Escape");
+
+  await pick("db-01", "Instalar mi clave…");
+  const dlg = page.getByRole("dialog", { name: "Instalar una clave en «db-01»" });
+  await shot(page, "host-key", info.project.name);
+  await dlg.getByRole("button", { name: "Instalar" }).click();
+  await expect(dlg).toHaveCount(0);
+  expect((await calls(page, "conn_open"))[0].args).toEqual({ host: "db-01", tool: true });
+  expect((await calls(page, "key_install"))[0].args).toEqual({ conn: 1, keyPath: "/home/e2e/.ssh/id_ed25519.pub" });
+  expect(await calls(page, "conn_close")).toHaveLength(1);
+});
+
+test("hosts: la MAC se valida en el formulario", async ({ page }) => {
+  await page.getByTitle("Conectar a db-01").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Editar" }).click();
+  const mac = page.getByLabel(/Dirección MAC/);
+  await mac.fill("00:11");
+  await expect(mac).toHaveAttribute("aria-invalid", "true");
+  await mac.fill("00-11-22-33-44-55");
+  await expect(mac).not.toHaveAttribute("aria-invalid", "true");
+});
+
+const typed = async (page: import("@playwright/test").Page) =>
+  (await calls(page, "term_write")).map((c) => String.fromCharCode(...c.args.data));
+
+test("ficha: estado del host y acciones en una pestaña nueva", async ({ page }, info) => {
+  await page.getByTitle("Conectar a web-01").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Ficha del host" }).click();
+  await expect(page.getByText("Rocky Linux 10.3 (Red Quartz) · encendido hace 41 días")).toBeVisible();
+  expect((await calls(page, "conn_open"))[0].args).toEqual({ host: "web-01", tool: true });
+  await expect(page.getByText("Fallidos: 2")).toBeVisible();
+  await expect(page.getByText("22, 80, 443")).toBeVisible();
+  await expect(page.getByText("sshd.service")).toHaveCount(0);
+  await page.getByLabel("Buscar servicio").fill("openssh");
+  await expect(page.getByText("sshd.service")).toBeVisible();
+  await page.getByLabel("Buscar servicio").fill("");
+  // Un nombre hostil se enseña sin botones.
+  await expect(page.getByRole("listitem").filter({ hasText: "malo" }).getByRole("button")).toHaveCount(0);
+  await shot(page, "host-info", info.project.name);
+  await page.getByRole("button", { name: "Apagar equipo" }).scrollIntoViewIfNeeded();
+  await shot(page, "host-info-system", info.project.name);
+
+  // Lo que cambia algo pide confirmación; cancelar no abre nada.
+  const nginx = page.getByRole("listitem").filter({ hasText: "nginx.service" });
+  await nginx.getByRole("button", { name: "Reiniciar" }).click();
+  const ask = page.getByRole("alertdialog");
+  await expect(ask).toContainText("web-01");
+  await expect(ask).toContainText("sudo systemctl restart 'nginx.service'");
+  await shot(page, "host-info-confirm", info.project.name);
+  await ask.getByRole("button", { name: "Cancelar" }).click();
+  expect(await calls(page, "term_open")).toHaveLength(0);
+
+  await nginx.getByRole("button", { name: "Reiniciar" }).click();
+  await ask.getByRole("button", { name: "Reiniciar nginx.service" }).click();
+  await expect.poll(() => typed(page)).toEqual(["sudo systemctl restart 'nginx.service'; systemctl --no-pager status 'nginx.service'\r"]);
+  expect((await calls(page, "term_open"))[0].args.target).toEqual({ kind: "saved", name: "web-01" });
+  // Al salir de la ficha se cierra su conexión, y al volver sigue ahí.
+  expect(await calls(page, "conn_close")).toHaveLength(1);
+  await nav(page, "Hosts").click();
+  await expect(page.getByRole("heading", { name: "web-01" })).toBeVisible();
+  // Volver a la terminal no repite el comando.
+  await nav(page, "Terminal").click();
+  await page.waitForTimeout(600);
+  expect(await typed(page)).toHaveLength(1);
+  await nav(page, "Hosts").click();
+  await page.getByRole("button", { name: "Volver a los hosts" }).click();
+  await expect(page.getByRole("heading", { name: "Hosts", exact: true })).toBeVisible();
+});
+
+test("snippets: añade comandos típicos sin pisar los que hay", async ({ page }, info) => {
+  await nav(page, "Snippets").click();
+  await page.getByRole("button", { name: "Comandos típicos" }).click();
+  const dlg = page.getByRole("dialog", { name: "Añadir comandos típicos" });
+  await expect(dlg.getByRole("checkbox")).toHaveCount(11);
+  await dlg.getByLabel(/^Memoria/).check();
+  await dlg.getByLabel(/^Puertos a la escucha/).check();
+  await shot(page, "snippet-presets", info.project.name);
+  await dlg.getByRole("button", { name: "Añadir (2)" }).click();
+  await expect(dlg).toHaveCount(0);
+  expect((await calls(page, "snippets_save"))[0].args.snippets.map((s: any) => s.name)).toEqual(["uptime", "disco", "Memoria", "Puertos a la escucha"]);
+  await page.getByRole("button", { name: "Comandos típicos" }).click();
+  await expect(dlg.getByRole("checkbox")).toHaveCount(9);
+});
+
+test("sftp: se abre en la carpeta personal", async ({ page }) => {
+  await page.evaluate(() => { (window as any).__sftpHome = "/var"; });
+  await page.getByTitle("Conectar a web-01").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Abrir SFTP" }).click();
+  await expect(page.getByText("log", { exact: true })).toBeVisible();
+  expect((await calls(page, "fs_list")).at(-1)!.args).toMatchObject({ fs: { kind: "remote" }, path: "/var" });
 });
 
 test("ajustes: parámetros generales de SSH y SFTP", async ({ page }) => {

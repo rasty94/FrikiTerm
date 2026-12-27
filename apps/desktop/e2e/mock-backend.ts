@@ -24,7 +24,7 @@ export function installBackend(): void {
     pkcs11_provider: null, gssapi: false, gssapi_delegate: false, ...extra,
   });
   let hosts: any[] = [
-    { ...cfg("web-01", "produccion/web"), button_bar: "red" },
+    { ...cfg("web-01", "produccion/web"), button_bar: "red", mac: "00:11:22:33:44:55" },
     cfg("web-02", "produccion/web"),
     cfg("db-01", "produccion/db", { port: 2222, user: "admin" }),
     cfg("router-casa", ""),
@@ -105,6 +105,21 @@ export function installBackend(): void {
     conn_open: () => 1,
     conn_close: () => null,
     sftp_open: () => 7,
+    sftp_home: () => w.__sftpHome ?? "/",
+    key_install: () => true,
+    host_check: ({ name }) => { if (name === "db-01") throw { kind: "network", message: "sin respuesta en 5 s" }; return { ip: "192.0.2.10", ms: 12 }; },
+    host_wake: () => null,
+    host_info: () => ({
+      os: "Rocky Linux 10.3 (Red Quartz)", root: false, privilege: "sudo", uptimeSecs: 3542400, load: 0.42, cpus: 4, memPct: 61,
+      disks: [{ mount: "/", pct: 83, totalKb: 52428800 }, { mount: "/var", pct: 95, totalKb: 104857600 }], pkg: "dnf",
+      services: [
+        { name: "nginx.service", failed: true, description: "A high performance web server" },
+        { name: "sshd.service", failed: false, description: "OpenSSH server daemon" },
+        { name: "malo';reboot.service", failed: true, description: "nombre hostil" },
+      ],
+      ports: [22, 80, 443], engine: "docker", engineError: null,
+      containers: [{ name: "web", state: "running", image: "nginx:1.27" }, { name: "viejo", state: "exited", image: "debian:13" }],
+    }),
     local_root: () => "/home/e2e/Documents",
     local_pick_root: () => null,
     // Cambio hecho por otro en el servidor, sin que la app lo sepa.

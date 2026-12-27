@@ -89,6 +89,6 @@ Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Deskto
 
 - [ ] **Descubrir equipos de la red local al añadir un host** (pedido por Antonio): buscar en la LAN y rellenar el formulario con el elegido.
 - [ ] **Reordenar pestañas arrastrando**: `TabBar.svelte` usa el arrastre HTML5, que Tauri captura en la app; en SFTP hubo que pasarlo a eventos de puntero. Comprobarlo en la app.
-- [ ] **SFTP se abre en `/`**: debería abrirse en la carpeta personal del usuario remoto.
+- [ ] **Herramientas de host en servidores reales** (hechas el 2026-12-27, ver `docs/disenos/2026-12-27-herramientas-de-host.md`): encender por red un equipo de verdad; la ficha en Proxmox y con Podman; las acciones escritas en la app real.
 - [ ] **Prueba RDP intermitente** (visto el 2026-12-27): `nla_rectangulo_y_tecla_remotefx` (`crates/friki-rdp/tests/servidor_falso.rs`) falla a menudo con «se reenvió demasiado: 307200 px». Ya pasaba en la 0.1.7 (13 de 25 ejecuciones del binario de pruebas en el Mac). Hipótesis sin comprobar: la pantalla inicial y el rectángulo rojo se juntan en un lote.
 - [ ] **Velocidad del SFTP en un servidor real**: lo medido es contra OpenSSH local con latencia simulada.

@@ -115,6 +115,10 @@ impl RemoteFs for Sftp {
         found(path, self.session.metadata(path).await)
     }
 
+    async fn home(&self) -> Result<String> {
+        self.session.canonicalize(".").await.map_err(map_err)
+    }
+
     async fn mkdir(&self, path: &str) -> Result<()> {
         self.session.create_dir(path).await.map_err(map_err)
     }

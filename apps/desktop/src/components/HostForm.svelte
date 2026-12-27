@@ -166,6 +166,7 @@
       forwards: isSsh ? fwd.map(fromRow) : [],
       log: logPath.trim() ? { path: logPath.trim(), append: logAppend, log_input: logInput } : null,
       button_bar: d.button_bar || null,
+      mac: isNet ? d.mac?.trim() || null : null,
       tls_revocation: isTelnetTls
         ? { mode: revMode, crl_files: parseIdentityText(crlText) }
         : { mode: "off", crl_files: [] },
@@ -179,7 +180,7 @@
 
   // Pestañas con algún campo inválido (para marcarlas aunque no estén activas).
   const bad: Record<Section, boolean> = $derived({
-    general: !!(errors.name || errors.host || errors.port || errors.crl),
+    general: !!(errors.name || errors.host || errors.port || errors.mac || errors.crl),
     auth: false,
     terminal: false,
     forwards: !!errors.forwards,
@@ -326,6 +327,13 @@
               <label>{t("cmpHostForm.port")} <input type="number" min="1" max="65535" bind:value={draft.port} aria-invalid={errors.port ? "true" : undefined} /></label>
               {@render fe(errors.port)}
             </div>
+          </div>
+        {/if}
+
+        {#if isNet}
+          <div class="f">
+            <label>{t("cmpHostForm.mac")} <input bind:value={draft.mac} placeholder="00:11:22:33:44:55" autocomplete="off" spellcheck="false" aria-invalid={errors.mac ? "true" : undefined} /></label>
+            {@render fe(errors.mac)}
           </div>
         {/if}
 

@@ -181,6 +181,20 @@ pub async fn sftp_open_op(state: &AppState, conn: ConnId) -> Result<SftpId, CmdE
     }))
 }
 
+/// Carpeta en la que empieza el panel remoto: la personal, o `/` si el servidor no la da.
+#[tauri::command]
+pub async fn sftp_home(state: State<'_, AppState>, sftp: SftpId) -> Result<String, CmdError> {
+    sftp_home_op(&state, sftp).await
+}
+
+pub async fn sftp_home_op(state: &AppState, sftp: SftpId) -> Result<String, CmdError> {
+    let home = remote_fs(state, sftp)?.home().await;
+    Ok(home
+        .ok()
+        .filter(|h| h.starts_with('/') && check_path(h).is_ok())
+        .unwrap_or_else(|| "/".into()))
+}
+
 /// Raíz inicial del panel local. En Android, `FrikiTerm/` dentro de la carpeta de descargas de la app
 /// (`Android/data/<app>/files/Download`, sin permisos); en escritorio, el directorio personal.
 #[tauri::command]

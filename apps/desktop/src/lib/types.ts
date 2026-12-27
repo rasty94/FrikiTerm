@@ -95,6 +95,8 @@ export interface SessionConfig {
   otp?: OtpLink | null;
   /** Barra de botones por defecto al abrir la sesión (ausente = la última usada). */
   button_bar?: string | null;
+  /** Dirección MAC para encender el equipo por red (ausente = no se ofrece). */
+  mac?: string | null;
   /** Solo con RDP: perfil de rendimiento (ausente = `auto`). */
   rdp_quality?: RdpQuality;
   /** Último perfil negociado en `auto` (lo escribe la app). */
@@ -376,4 +378,24 @@ export interface SerialPortInfo {
   name: string;
   /** Orientativa (USB, Bluetooth...); puede estar vacía. */
   description: string;
+}
+
+/** Ficha del host (`host_info`): lo que falte en el servidor llega a null o vacío. */
+export interface HostInfo {
+  os: string;
+  root: boolean;
+  /** `sudo`, `doas` o vacío. */
+  privilege: string;
+  uptimeSecs: number | null;
+  load: number | null;
+  cpus: number | null;
+  memPct: number | null;
+  disks: { mount: string; pct: number; totalKb: number }[];
+  pkg: string | null;
+  /** null = sin systemd. */
+  services: { name: string; failed: boolean; description: string }[] | null;
+  ports: number[];
+  engine: "docker" | "podman" | null;
+  engineError: string | null;
+  containers: { name: string; state: string; image: string }[];
 }

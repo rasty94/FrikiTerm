@@ -10,7 +10,7 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
-use crate::cmd::{fwd, hosts, keys, sftp, term};
+use crate::cmd::{fwd, hosts, info, keys, sftp, term};
 use crate::dto::{AppEvent, Direction, FsRef, TermEvent, TermTarget, XferJob};
 use crate::state::AppState;
 
@@ -83,7 +83,9 @@ fn fake_ui(state: &AppState) -> mpsc::UnboundedReceiver<Value> {
 async fn conn(state: &AppState, e: &Env) -> u64 {
     let dir = tempfile::tempdir().unwrap();
     hosts::save_in(dir.path(), cfg(e), None).unwrap();
-    term::open_conn(state, dir.path(), "it").await.unwrap()
+    term::open_conn(state, dir.path(), "it", false)
+        .await
+        .unwrap()
 }
 
 async fn recv_until(rx: &mut mpsc::UnboundedReceiver<InvokeResponseBody>, needle: &str) -> String {
@@ -215,6 +217,8 @@ async fn conexion_sftp_cola_llavero_y_redirecciones() {
 
     // SFTP: listar y subir/bajar por la cola.
     let s = sftp::sftp_open_op(&state, c).await.unwrap();
+    let home = sftp::sftp_home_op(&state, s).await.unwrap();
+    assert!(home.starts_with('/') && home.len() > 1, "{home}");
     let root = sftp::fs_list_op(&state, &FsRef::Remote { sftp: s }, "/")
         .await
         .unwrap();
@@ -318,7 +322,9 @@ async fn redirecciones_de_la_sesion_se_registran() {
     }];
     let dir = tempfile::tempdir().unwrap();
     hosts::save_in(dir.path(), c, None).unwrap();
-    let id = term::open_conn(&state, dir.path(), "it").await.unwrap();
+    let id = term::open_conn(&state, dir.path(), "it", false)
+        .await
+        .unwrap();
     let l = fwd::fwd_list_op(&state, id).unwrap();
     assert_eq!(l.len(), 1);
     assert!(l[0].active);
@@ -351,4 +357,16 @@ async fn detecta_so_y_anota_metadatos() {
     let m = crate::cmd::meta::load(&path);
     assert!(m["it"].connect_count >= 1 && m["it"].last_connected.is_some());
     term::close_conn(&state, id, None).await;
+}
+
+#[tokio::test]
+async fn ficha_del_host() {
+    let Some(e) = env() else { return };
+    let state = AppState::default();
+    let _ui = fake_ui(&state);
+    let c = conn(&state, &e).await;
+    let i = info::host_info_op(&state.conn(c).unwrap()).await.unwrap();
+    println!("{i:#?}");
+    assert!(!i.os.is_empty() && !i.disks.is_empty());
+    assert!(i.uptime_secs.is_some() && i.mem_pct.is_some() && i.cpus.is_some());
 }

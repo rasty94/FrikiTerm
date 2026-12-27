@@ -16,6 +16,7 @@
     localPickRoot,
     localRoot,
     pickUploadFiles,
+    sftpHome,
     sftpOpen,
     xferEnqueue,
     xferUploadPaths,
@@ -171,7 +172,7 @@
       const sftp = sessions.conns.find((c) => c.id === id)?.sftp;
       if (sftp == null) return;
       remote.fs = { kind: "remote", sftp };
-      remote.path = "/";
+      remote.path = await sftpHome(sftp);
       remote.selected = null;
       await load(remote);
     } catch (e) {
