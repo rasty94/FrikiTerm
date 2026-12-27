@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
 import type { EntryDto } from "./types";
-import { breadcrumb, formatMtime, formatSize, joinPath, parentPath, pickLocalHint, relBreadcrumb, relParent, rootLabel, sortEntries } from "./sftp-logic";
+import { dropPoint, isDir, breadcrumb, formatMtime, formatSize, joinPath, parentPath, pickLocalHint, relBreadcrumb, relParent, rootLabel, sortEntries } from "./sftp-logic";
 
 const e = (name: string, kind: EntryDto["kind"], size = 0, mtime: number | null = null): EntryDto => ({
   name,
   path: `/x/${name}`,
   kind,
+  target: null,
   size,
   mtime,
   mode: null,
@@ -105,4 +106,16 @@ describe("pickLocalHint", () => {
   test("en Android explica dónde se guardan los ficheros", () => {
     expect(pickLocalHint(true, "/data/FrikiTerm")).toBe("En Android los ficheros se guardan en /data/FrikiTerm");
   });
+});
+
+test("dropPoint: solo Windows da píxeles físicos", () => {
+  expect(dropPoint({ x: 900, y: 300 }, 2, false)).toEqual({ x: 900, y: 300 });
+  expect(dropPoint({ x: 900, y: 300 }, 1.5, true)).toEqual({ x: 600, y: 200 });
+});
+
+test("un enlace a carpeta se ordena y se abre como carpeta", () => {
+  const link = { ...e("z", "symlink"), target: "dir" as const };
+  expect(isDir(link)).toBe(true);
+  expect(isDir(e("roto", "symlink"))).toBe(false);
+  expect(sortEntries([e("a.txt", "file"), link], { key: "name", dir: "asc" }).map((x) => x.name)).toEqual(["z", "a.txt"]);
 });

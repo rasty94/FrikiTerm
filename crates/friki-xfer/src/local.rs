@@ -136,6 +136,19 @@ impl RemoteFs for LocalFs {
         }
     }
 
+    /// Un enlace que sale de la raíz se rechaza, igual que al leerlo.
+    async fn target(&self, path: &str) -> Result<Option<Entry>> {
+        let p = self.resolve(path, true)?;
+        match tokio::fs::metadata(&p).await {
+            Ok(md) => {
+                let name = path.rsplit('/').next().unwrap_or(path).to_string();
+                Ok(Some(entry(name, path.to_string(), &md)))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(map_err(e, path)),
+        }
+    }
+
     async fn mkdir(&self, path: &str) -> Result<()> {
         let p = self.resolve(path, false)?;
         tokio::fs::create_dir(&p)

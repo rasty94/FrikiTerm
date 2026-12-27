@@ -12,5 +12,6 @@
   "bad_folder": "carpeta no válida: '{folder}'",
   "exists": "la sesión '{name}' ya existe",
   "skipped": "{count} omitidas por existir",
-  "rdp_filter": "Escritorio remoto (.rdp)"
+  "rdp_filter": "Escritorio remoto (.rdp)",
+  "no_password": "este protocolo no usa una contraseña guardada"
 }

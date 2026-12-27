@@ -5,5 +5,10 @@
   "sendEnter": "Enviar «{what}» y pulsar Enter",
   "send": "Enviar «{what}»",
   "label": "Barra de botones",
-  "empty": "Esta barra no tiene botones. Añádelos en Snippets."
+  "empty": "Esta barra no tiene botones.",
+  "add": "Añadir botón…",
+  "edit": "Editar botones…",
+  "editOne": "Editar…",
+  "remove": "Quitar",
+  "confirmRemove": "¿Quitar el botón «{label}» de la barra?"
 }

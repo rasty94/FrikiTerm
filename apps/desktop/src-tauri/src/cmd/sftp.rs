@@ -24,6 +24,8 @@ use crate::state::{AppState, QueueHandle, SftpHandle};
 /// Tope de trabajos por llamada y de longitud de ruta (IPC no confiable).
 const MAX_BATCH: usize = 1000;
 const MAX_PATH: usize = 4096;
+/// Enlaces que se consultan a la vez al listar.
+const MAX_LINKS: usize = 64;
 
 fn queues(state: &AppState) -> MutexGuard<'_, HashMap<(SftpId, String), QueueHandle>> {
     state.queues.lock().unwrap_or_else(PoisonError::into_inner)
@@ -117,19 +119,48 @@ fn fs_for(state: &AppState, fs: &FsRef) -> Result<Arc<dyn RemoteFs>, CmdError> {
     }
 }
 
+fn kind_dto(k: Kind) -> EntryKind {
+    match k {
+        Kind::File => EntryKind::File,
+        Kind::Dir => EntryKind::Dir,
+        Kind::Symlink => EntryKind::Symlink,
+        Kind::Other => EntryKind::Other,
+    }
+}
+
 fn entry_dto(e: Entry) -> EntryDto {
     EntryDto {
         name: e.name,
         path: e.path,
-        kind: match e.kind {
-            Kind::File => EntryKind::File,
-            Kind::Dir => EntryKind::Dir,
-            Kind::Symlink => EntryKind::Symlink,
-            Kind::Other => EntryKind::Other,
-        },
+        kind: kind_dto(e.kind),
+        target: None,
         size: e.size,
         mtime: e.mtime,
         mode: e.mode,
+    }
+}
+
+/// Averigua a qué apuntan los enlaces de un listado, por tandas en paralelo: en SFTP cada uno
+/// cuesta un viaje al servidor.
+async fn resolve_links(fs: &Arc<dyn RemoteFs>, list: &mut [EntryDto]) {
+    let mut links: Vec<&mut EntryDto> = list
+        .iter_mut()
+        .filter(|e| e.kind == EntryKind::Symlink)
+        .collect();
+    for batch in links.chunks_mut(MAX_LINKS) {
+        let mut set = tokio::task::JoinSet::new();
+        for (i, e) in batch.iter().enumerate() {
+            let (fs, path) = (fs.clone(), e.path.clone());
+            set.spawn(async move { (i, fs.target(&path).await) });
+        }
+        while let Some(r) = set.join_next().await {
+            if let Ok((i, Ok(Some(t)))) = r {
+                batch[i].target = Some(kind_dto(t.kind));
+                if t.kind == Kind::File {
+                    batch[i].size = t.size;
+                }
+            }
+        }
     }
 }
 
@@ -191,7 +222,9 @@ pub async fn fs_list_op(
     check_path(path)?;
     check_fs_path(fs, path, false)?;
     let r = fs_for(state, fs)?;
-    Ok(r.list(path).await?.into_iter().map(entry_dto).collect())
+    let mut list: Vec<_> = r.list(path).await?.into_iter().map(entry_dto).collect();
+    resolve_links(&r, &mut list).await;
+    Ok(list)
 }
 
 pub async fn fs_mkdir_op(state: &AppState, fs: &FsRef, path: &str) -> Result<(), CmdError> {
@@ -294,10 +327,16 @@ fn gid(seq: u64, local: JobId) -> JobId {
 
 fn map_event(seq: u64, ev: QueueEvent) -> TransferEvent {
     match ev {
-        QueueEvent::Started { id, file, total } => TransferEvent::Started {
+        QueueEvent::Started {
+            id,
+            file,
+            total,
+            offset,
+        } => TransferEvent::Started {
             id: gid(seq, id),
             file,
             total,
+            offset,
         },
         QueueEvent::Progress { id, file, done } => TransferEvent::Progress {
             id: gid(seq, id),
@@ -471,7 +510,7 @@ pub fn xfer_upload_paths_op(
     let mut out = Vec::new();
     for p in paths {
         let abs = Path::new(p);
-        let (Some(parent), Some(name)) = (abs.parent(), abs.file_name()) else {
+        let Some(name) = abs.file_name() else {
             return Err(CmdError::invalid(t!("sftp.bad_path")));
         };
         let name = name
@@ -481,12 +520,23 @@ pub fn xfer_upload_paths_op(
         if !abs.is_absolute() || !abs.exists() {
             return Err(CmdError::invalid(t!("sftp.not_absolute")));
         }
-        let root = parent
-            .to_str()
-            .ok_or_else(|| CmdError::invalid(t!("sftp.not_utf8")))?;
+        // Un enlace elegido por el usuario se sube con su nombre y el contenido de su destino,
+        // que suele estar en otra carpeta: la raíz es la del destino.
+        let real = if abs.is_symlink() {
+            abs.canonicalize()
+                .map_err(|_| CmdError::invalid(t!("sftp.not_absolute")))?
+        } else {
+            abs.to_path_buf()
+        };
+        let (Some(parent), Some(src)) = (real.parent(), real.file_name()) else {
+            return Err(CmdError::invalid(t!("sftp.bad_path")));
+        };
+        let (Some(root), Some(src)) = (parent.to_str(), src.to_str()) else {
+            return Err(CmdError::invalid(t!("sftp.not_utf8")));
+        };
         let job = Job {
             direction: QDir::Upload,
-            src: name.to_string(),
+            src: src.to_string(),
             dst: join(remote_dir, name),
             recursive: abs.is_dir(),
             resume: Resume::Auto,
@@ -528,6 +578,20 @@ pub async fn xfer_enqueue(
     jobs: Vec<XferJob>,
 ) -> Result<Vec<JobId>, CmdError> {
     xfer_enqueue_op(&state, sftp, &local_root, jobs)
+}
+
+/// Diálogo nativo para elegir ficheros que subir. Vacío = cancelado.
+#[tauri::command]
+pub async fn pick_upload_files(app: AppHandle) -> Vec<String> {
+    let (tx, rx) = oneshot::channel();
+    app.dialog().file().pick_files(move |p| {
+        let _ = tx.send(p.unwrap_or_default());
+    });
+    rx.await
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|p| p.into_path().ok()?.into_os_string().into_string().ok())
+        .collect()
 }
 
 #[tauri::command]
@@ -692,6 +756,29 @@ mod tests {
         assert_eq!(gid(3, 7), (3 << 32) | 7);
         assert_eq!(gid(3, 7) >> 32, 3);
         assert!(gid(1 << 20, 1) < (1u64 << 53));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn listado_dice_a_que_apunta_cada_enlace() {
+        use std::os::unix::fs::symlink;
+        let (dir, fuera) = (Tmp::new("links"), Tmp::new("fuera"));
+        std::fs::create_dir(dir.0.join("d")).unwrap();
+        std::fs::write(dir.0.join("f"), b"1234").unwrap();
+        for (to, name) in [("d", "a-dir"), ("f", "a-file"), ("nada", "roto")] {
+            symlink(to, dir.0.join(name)).unwrap();
+        }
+        symlink(&fuera.0, dir.0.join("fuera")).unwrap();
+        let fs = FsRef::Local { root: dir.s() };
+        let list = fs_list_op(&AppState::default(), &fs, "").await.unwrap();
+        let get = |n: &str| list.iter().find(|e| e.name == n).unwrap();
+        assert_eq!(get("a-dir").target, Some(EntryKind::Dir));
+        assert_eq!(get("a-file").target, Some(EntryKind::File));
+        assert_eq!(get("a-file").size, 4);
+        // Roto, o fuera de la carpeta elegida: no se sigue.
+        assert_eq!(get("roto").target, None);
+        assert_eq!(get("fuera").target, None);
+        assert_eq!(get("d").target, None);
     }
 
     /// Cola de extremo a extremo con LocalFs como «remoto»: sube un fichero y comprueba el destino.

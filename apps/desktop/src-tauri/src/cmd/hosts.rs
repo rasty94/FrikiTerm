@@ -53,6 +53,29 @@ pub async fn host_delete(name: String) -> Result<(), CmdError> {
     Ok(())
 }
 
+/// Cuenta del llavero que usará la conexión a este host. `None` = el protocolo no la pide.
+fn host_account(h: &SessionConfig) -> Option<String> {
+    let user = match h.protocol {
+        Protocol::Ssh => h.user.clone().or_else(friki_ssh::default_user)?,
+        Protocol::Rdp => h.user.clone().unwrap_or_default(),
+        _ => return None,
+    };
+    Some(super::term::password_account(&user, &h.host, h.port))
+}
+
+/// Guarda en el llavero la contraseña de un host ya guardado; sin contraseña, la olvida.
+#[tauri::command]
+pub async fn host_password_set(name: String, password: Option<String>) -> Result<(), CmdError> {
+    let password = password.map(friki_ssh::Zeroizing::new);
+    let host = find_in(&paths::sessions_dir(), &name)?;
+    let account = host_account(&host).ok_or_else(|| CmdError::invalid(t!("hosts.no_password")))?;
+    match password.as_deref().filter(|p| !p.is_empty()) {
+        Some(p) => friki_core::secrets::set(&account, p),
+        None => friki_core::secrets::delete(&account),
+    }
+    .map_err(|e| CmdError::new(ErrorKind::Other, e.to_string()))
+}
+
 #[tauri::command]
 pub async fn hosts_import_ssh_config() -> Result<ImportReport, CmdError> {
     if cfg!(target_os = "android") {
@@ -259,6 +282,23 @@ fn guardar_y_resumir(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn la_cuenta_del_host_es_la_que_pide_la_conexion() {
+        let mut h = SessionConfig {
+            host: "h".into(),
+            port: 2222,
+            user: Some("u".into()),
+            protocol: Protocol::Ssh,
+            ..Default::default()
+        };
+        assert_eq!(host_account(&h).as_deref(), Some("password:u@h:2222"));
+        h.protocol = Protocol::Rdp;
+        h.user = None;
+        assert_eq!(host_account(&h).as_deref(), Some("password:@h:2222"));
+        h.protocol = Protocol::Telnet;
+        assert_eq!(host_account(&h), None);
+    }
 
     fn host(name: &str) -> SessionConfig {
         SessionConfig {

@@ -13,5 +13,7 @@
   "job": "Trabajo {id}",
   "cancel": "Cancelar",
   "cancelNamed": "Cancelar {file}",
-  "empty": "Arrastra archivos entre paneles para transferirlos."
+  "empty": "Arrastra archivos entre paneles para transferirlos.",
+  "speed": "Velocidad",
+  "avgSpeed": "Velocidad media"
 }

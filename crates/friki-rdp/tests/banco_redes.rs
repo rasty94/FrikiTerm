@@ -395,6 +395,8 @@ async fn sesion(fases: Vec<Fase>, dur_s: u32) -> Vec<Muestra> {
         // A 600 ms de RTT el acuerdo de NLA tarda varios segundos.
         connect_timeout: Duration::from_secs(120),
         clipboard: false,
+        audio: false,
+        drive: None,
     };
     let sesion = tokio::spawn(async move {
         let mut in_rx = in_rx;

@@ -254,6 +254,35 @@ impl<A: Asker> AuthPrompter for Prompter<A> {
         };
         merge_answers(&matched, &code, asked)
     }
+
+    /// Muchos servidores (PAM) piden la contraseña por keyboard-interactive. Se pregunta como
+    /// contraseña para que se pueda recordar y salga del llavero, igual que con `password`.
+    async fn keyboard_interactive_on(
+        &self,
+        user: &str,
+        host: &str,
+        port: u16,
+        name: &str,
+        instructions: &str,
+        prompts: &[(String, bool)],
+    ) -> Option<Vec<Zeroizing<String>>> {
+        // Con OTP pendiente manda el texto que el usuario vinculó, aunque diga «password».
+        if let [(text, false)] = prompts
+            && is_password_prompt(text)
+            && !self.otp_applies(host)
+        {
+            return Some(vec![self.password_on(user, host, port).await?]);
+        }
+        self.keyboard_interactive_for(host, name, instructions, prompts)
+            .await
+    }
+}
+
+/// El prompt pide la contraseña de la cuenta. Exacto a propósito: «One-time password:» o
+/// «New password:» no deben recibir la contraseña guardada.
+fn is_password_prompt(text: &str) -> bool {
+    let t = text.trim().trim_end_matches(':').trim().to_lowercase();
+    t == "password" || t == "contraseña" || t.starts_with("password for ")
 }
 
 type Ask = Pin<Box<dyn std::future::Future<Output = HostKeyDecision> + Send>>;

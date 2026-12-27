@@ -137,3 +137,58 @@ async fn sftp_permiso_denegado() {
     std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o700)).expect("chmod");
     assert!(matches!(r, Err(Error::PermissionDenied(_))), "{r:?}");
 }
+
+/// Un enlace pedido se sigue; dentro de una carpeta copiada, no (aquí sería un bucle).
+#[tokio::test]
+async fn enlaces_se_siguen_solo_si_se_piden() {
+    use friki_xfer::local::LocalFs;
+    use friki_xfer::queue::{Direction, Job, Queue, QueueOptions, Resume};
+    use std::os::unix::fs::symlink;
+    use std::sync::Arc;
+
+    let Some((fs, _child)) = start().await else {
+        return;
+    };
+    let (srv, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let r = srv.path();
+    std::fs::create_dir(r.join("v2")).unwrap();
+    std::fs::write(r.join("v2/f.txt"), b"hola").unwrap();
+    symlink("v2", r.join("actual")).unwrap();
+    symlink("v2/f.txt", r.join("fichero")).unwrap();
+    symlink("no-existe", r.join("roto")).unwrap();
+    symlink("..", r.join("v2/bucle")).unwrap();
+    let p = |n: &str| format!("{}/{n}", r.display());
+
+    let kind = async |n: &str| fs.target(&p(n)).await.unwrap().map(|e| (e.kind, e.size));
+    assert_eq!(kind("actual").await.unwrap().0, Kind::Dir);
+    assert_eq!(kind("fichero").await, Some((Kind::File, 4)));
+    assert_eq!(kind("roto").await, None);
+    let st = fs.stat(&p("actual")).await.unwrap().unwrap();
+    assert_eq!(st.kind, Kind::Symlink);
+
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let q = Queue::new(
+        Arc::new(LocalFs::new(out.path())),
+        Arc::from(fs),
+        QueueOptions::default(),
+        tx,
+    );
+    for n in ["actual", "fichero", "roto"] {
+        q.push(Job {
+            direction: Direction::Download,
+            src: p(n),
+            dst: n.into(),
+            recursive: true,
+            resume: Resume::Auto,
+            preserve_mtime: true,
+        });
+    }
+    assert_eq!(q.wait().await, (2, 1)); // el roto falla, no se da por hecho
+    assert_eq!(
+        std::fs::read(out.path().join("actual/f.txt")).unwrap(),
+        b"hola"
+    );
+    assert!(!out.path().join("actual/bucle").exists());
+    assert_eq!(std::fs::read(out.path().join("fichero")).unwrap(), b"hola");
+    assert!(!out.path().join("roto").exists());
+}

@@ -76,6 +76,8 @@ pub enum QueueEvent {
         id: JobId,
         file: String,
         total: Option<u64>,
+        /// Bytes que ya estaban en el destino (reanudación): `done` empieza aquí.
+        offset: u64,
     },
     Progress {
         id: JobId,
@@ -269,6 +271,7 @@ impl Inner {
             id: ctx.id,
             file: src.to_string(),
             total: Some(s.size),
+            offset,
         });
         let mut done = offset;
         let mut last = Instant::now();
@@ -331,10 +334,17 @@ impl Inner {
         let mut bytes = 0;
         let mut stack = vec![(job.src.clone(), job.dst.clone())];
         while let Some((s, d)) = stack.pop() {
-            let st = self
+            let mut st = self
                 .retry(ctx, || async { self.ends(dir).0.stat(&s).await })
                 .await?
                 .ok_or_else(|| Error::NotFound(s.clone()))?;
+            // Un enlace pedido expresamente se sigue; los de dentro de un árbol no (bucles).
+            if st.kind == Kind::Symlink && s == job.src {
+                st = self
+                    .retry(ctx, || async { self.ends(dir).0.target(&s).await })
+                    .await?
+                    .ok_or_else(|| Error::NotFound(s.clone()))?;
+            }
             match st.kind {
                 Kind::Dir => {
                     if !job.recursive {

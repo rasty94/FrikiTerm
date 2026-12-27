@@ -6,6 +6,7 @@
     "protocol": "RDP protocol error: {e}"
   },
   "bad_desktop": "the server announced an unsupported desktop size ({w}x{h})",
+  "error.drive": "cannot share folder {path}: it must be an existing folder with a full path",
   "timeout": "timed out",
   "timeout_negotiation": "timed out during negotiation",
   "cert_no_key": "the certificate has no public key",

@@ -3,7 +3,7 @@
   import { appSubscribe, appToBack } from "./lib/api";
   import { onBackButtonPress } from "@tauri-apps/api/app";
   import { backAction } from "./lib/back";
-  import { app, cycleTab, focusNextPane, loadButtonBars, loadSettings, requestCloseTab, splitPane, tabById } from "./lib/state.svelte";
+  import { app, cycleTab, focusNextPane, loadButtonBars, loadSettings, requestCloseTab, splitPane, tabById, toast } from "./lib/state.svelte";
   import { FONT_MAX, FONT_MIN } from "./lib/settings";
   import { isAndroid, isMac, matchShortcut, type ShortcutAction } from "./lib/shortcuts";
   import { handleAppEvent } from "./lib/sessions.svelte";
@@ -83,6 +83,7 @@
         // Timeout o conexión cancelada: el backend ya no espera respuesta.
         app.prompts = app.prompts.filter((p) => p.id !== done.id);
       } else if (e.type === "prompt") app.prompts.push({ id: e.id, prompt: e.prompt });
+      else if (e.type === "notice") toast(e.message);
       else handleAppEvent(e);
     }).catch(() => {});
     // Android: el botón atrás cierra el diálogo abierto, o vuelve a Hosts, o manda la app al fondo (sin cortar las sesiones). Los diálogos ya cierran con Escape.

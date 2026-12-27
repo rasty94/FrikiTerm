@@ -8,11 +8,14 @@ export interface SortState {
   dir: "asc" | "desc";
 }
 
+/** Se puede entrar en ella: carpeta, o enlace a una carpeta. */
+export const isDir = (e: Pick<EntryDto, "kind" | "target">): boolean => e.kind === "dir" || e.target === "dir";
+
 /** Carpetas primero siempre; el orden de columna se aplica dentro de cada grupo. */
 export function sortEntries(entries: EntryDto[], s: SortState): EntryDto[] {
   const sign = s.dir === "asc" ? 1 : -1;
   return [...entries].sort((a, b) => {
-    const group = (a.kind === "dir" ? 0 : 1) - (b.kind === "dir" ? 0 : 1);
+    const group = (isDir(a) ? 0 : 1) - (isDir(b) ? 0 : 1);
     if (group !== 0) return group;
     let c: number;
     if (s.key === "size") c = a.size - b.size;
@@ -103,4 +106,13 @@ export function formatMtime(secs: number | null): string {
 /** Aviso del botón «Elegir carpeta local»: en Android no se elige carpeta, los ficheros van al directorio de la app. */
 export function pickLocalHint(android: boolean, root: string): string | null {
   return android ? t("lib.sftp.androidHint", { root }) : null;
+}
+
+/**
+ * Punto CSS de un arrastre nativo. Tauri lo llama `PhysicalPosition`, pero wry solo da píxeles
+ * físicos en Windows: en macOS y Linux ya son lógicos.
+ */
+export function dropPoint(pos: { x: number; y: number }, dpr: number, windows: boolean): { x: number; y: number } {
+  const k = windows ? dpr || 1 : 1;
+  return { x: pos.x / k, y: pos.y / k };
 }

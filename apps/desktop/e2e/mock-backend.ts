@@ -49,13 +49,14 @@ export function installBackend(): void {
     { path: "/home/e2e/.ssh/id_rsa.pub", algorithm: "ssh-rsa", comment: "", fingerprint: "SHA256:rsaFingerprintE2E", encrypted: true },
   ];
   const fwd = { id: 1, spec: { kind: "local", bind: "127.0.0.1", port: 8080, host: "intranet", host_port: 80 }, listen: "127.0.0.1:8080", active: true, error: null };
-  const e = (name: string, kind: string, size = 0, p?: string) => ({ name, path: p ?? `./${name}`, kind, size, mtime: 1700000000, mode: 0o644 });
+  const e = (name: string, kind: string, size = 0, p?: string) => ({ name, path: p ?? `./${name}`, kind, target: null as string | null, size, mtime: 1700000000, mode: 0o644 });
   const localFs: Record<string, any[]> = {
     "": [e("docs", "dir"), e("notas.txt", "file", 1234), e("foto.png", "file", 204800)],
     docs: [e("informe.pdf", "file", 99999, "./informe.pdf")],
   };
   const remoteFs: Record<string, any[]> = {
-    "/": [e("var", "dir", 0, "/var"), e("etc", "dir", 0, "/etc"), e("leeme.md", "file", 42, "/leeme.md")],
+    "/": [{ ...e("actual", "symlink", 0, "/actual"), target: "dir" }, e("roto", "symlink", 9, "/roto"), e("var", "dir", 0, "/var"), e("etc", "dir", 0, "/etc"), e("leeme.md", "file", 42, "/leeme.md")],
+    "/actual": [e("release.txt", "file", 5, "/actual/release.txt")],
     "/var": [e("log", "dir", 0, "/var/log")],
   };
 
@@ -73,6 +74,7 @@ export function installBackend(): void {
       hosts = hosts.filter((h) => h.name !== (previousName ?? host.name));
       hosts.push(host);
     },
+    host_password_set: () => null,
     host_delete: ({ name }) => { hosts = hosts.filter((h) => h.name !== name); },
     hosts_import_ssh_config: () => ({ added: 0, warnings: [] }),
     hosts_import: () => ({ added: 0, warnings: [] }),
@@ -89,11 +91,23 @@ export function installBackend(): void {
     },
     rdp_open: () => 9, rdp_input: () => null, rdp_close: () => null,
   term_write: () => null, term_resize: () => null, term_close: () => null,
+    pick_upload_files: () => ["/home/e2e/Desktop/copia.tar"],
+    // Terminan al momento y dejan el fichero en el destino, como haría el servidor.
+    xfer_upload_paths: ({ sftp, paths, remoteDir }) => paths.map((p: string) => {
+      const id = nextId++;
+      const name = p.split("/").pop()!;
+      remoteFs[remoteDir].push(e(name, "file", 7, `${remoteDir}${name}`));
+      setTimeout(() => push(appChannel, { type: "transfer", sftp, ev: { type: "finished", id, bytes: 7 } }), 50);
+      return id;
+    }),
+    xfer_enqueue: ({ jobs }) => jobs.map(() => nextId++),
     conn_open: () => 1,
     conn_close: () => null,
     sftp_open: () => 7,
     local_root: () => "/home/e2e/Documents",
     local_pick_root: () => null,
+    // Cambio hecho por otro en el servidor, sin que la app lo sepa.
+    e2e_remote_add: ({ path, name }) => { remoteFs[path].push(e(name, "file", 1, `${path}/${name}`)); },
     fs_list: ({ fs, path }) => (fs.kind === "local" ? localFs[path] : remoteFs[path]) ?? [],
     keys_list: () => keys,
     snippets_list: () => snippets,
@@ -148,6 +162,7 @@ export function installBackend(): void {
       { name: "/dev/ttyS0", description: "" },
     ],
     pick_identity_file: () => "/home/e2e/.ssh/id_ed25519",
+    pick_rdp_folder: () => "/home/e2e/compartida",
     term_log_start: ({ id }) => `/home/e2e/.config/friki/logs/sesion-${id}-2026-01-01.log`,
     term_log_stop: () => null,
     reveal_path: () => null,

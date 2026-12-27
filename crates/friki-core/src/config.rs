@@ -133,6 +133,16 @@ pub struct SessionConfig {
     /// defecto). Es un canal por el que pueden salir datos: se puede desactivar por host.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub rdp_clipboard: bool,
+    /// Solo con `Protocol::Rdp`: reproducir aquí el sonido del equipo remoto (desactivado).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub rdp_audio: bool,
+    /// Solo con `Protocol::Rdp`: carpeta local que el servidor ve como unidad (ninguna por
+    /// defecto). El servidor no es de confianza: no puede salir de ella.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rdp_drive: Option<PathBuf>,
+    /// Permite al servidor escribir y borrar en `rdp_drive`; sin esto es de solo lectura.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub rdp_drive_write: bool,
     /// Solo con `Protocol::Rdp`: nombre de una sesión SSH guardada que sirve de bastión. El RDP
     /// se abre por un canal `direct-tcpip` de esa sesión, sin exponer el 3389 (la verificación de
     /// la clave del bastión es la de cualquier sesión SSH).
@@ -372,6 +382,9 @@ impl Default for SessionConfig {
             rdp_quality: RdpQuality::Auto,
             rdp_last_profile: None,
             rdp_clipboard: true,
+            rdp_audio: false,
+            rdp_drive: None,
+            rdp_drive_write: false,
             rdp_via: None,
             tls_revocation: TlsRevocation::default(),
         }
@@ -1505,6 +1518,23 @@ mod tests {
             toml::to_string_pretty(&via)
                 .unwrap()
                 .contains("rdp_via = \"bastion\"")
+        );
+    }
+
+    #[test]
+    fn rdp_audio_and_drive_are_off_by_default_and_only_written_when_on() {
+        let s: SessionConfig = toml::from_str("name = \"a\"\nprotocol = \"rdp\"\n").unwrap();
+        assert!(!s.rdp_audio && s.rdp_drive.is_none() && !s.rdp_drive_write);
+        let text = toml::to_string(&s).unwrap();
+        assert!(!text.contains("rdp_audio") && !text.contains("rdp_drive"));
+        let on: SessionConfig = toml::from_str(
+            "name = \"a\"\nprotocol = \"rdp\"\nrdp_audio = true\nrdp_drive = \"/tmp/x\"\n",
+        )
+        .unwrap();
+        assert!(on.rdp_audio && !on.rdp_drive_write);
+        assert_eq!(
+            on.rdp_drive.as_deref(),
+            Some(std::path::Path::new("/tmp/x"))
         );
     }
 

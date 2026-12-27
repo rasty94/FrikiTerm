@@ -23,6 +23,7 @@ use friki_i18n::t;
 pub use zeroize::Zeroizing;
 
 pub use errors::Error;
+pub use session::default_user;
 pub use verifier::KnownHostsVerifier;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -73,7 +74,7 @@ pub trait AuthPrompter: Send + Sync {
         prompts: &[(String, bool)],
     ) -> Option<Vec<Zeroizing<String>>>;
     /// Igual que `keyboard_interactive` indicando qué servidor pregunta (el salto de
-    /// ProxyJump o el destino). friki-ssh llama siempre a esta; por defecto delega.
+    /// ProxyJump o el destino). Por defecto delega.
     async fn keyboard_interactive_for(
         &self,
         host: &str,
@@ -83,6 +84,20 @@ pub trait AuthPrompter: Send + Sync {
     ) -> Option<Vec<Zeroizing<String>>> {
         let _ = host;
         self.keyboard_interactive(name, instructions, prompts).await
+    }
+    /// Como `keyboard_interactive_for`, con el usuario y el puerto: permite reconocer que el
+    /// servidor solo pide la contraseña de la cuenta. friki-ssh llama siempre a esta.
+    async fn keyboard_interactive_on(
+        &self,
+        _user: &str,
+        host: &str,
+        _port: u16,
+        name: &str,
+        instructions: &str,
+        prompts: &[(String, bool)],
+    ) -> Option<Vec<Zeroizing<String>>> {
+        self.keyboard_interactive_for(host, name, instructions, prompts)
+            .await
     }
 }
 

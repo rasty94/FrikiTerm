@@ -101,6 +101,12 @@ export interface SessionConfig {
   rdp_last_profile?: RdpQuality | null;
   /** Solo con RDP: portapapeles de texto compartido con el servidor (ausente = activado). */
   rdp_clipboard?: boolean;
+  /** Solo con RDP: reproducir el sonido del equipo remoto (ausente = desactivado). */
+  rdp_audio?: boolean;
+  /** Solo con RDP: carpeta local compartida como unidad (ausente o null = ninguna). */
+  rdp_drive?: string | null;
+  /** El servidor puede escribir en `rdp_drive` (ausente = solo lectura). */
+  rdp_drive_write?: boolean;
   /** Solo con RDP: nombre de una sesión SSH guardada que sirve de bastión (ausente o null = directo). */
   rdp_via?: string | null;
   /** Keepalives sin respuesta tras los que se da la conexión por perdida (ausente = 3). */
@@ -177,7 +183,7 @@ export type PromptAnswer =
   | { kind: "multi"; values: string[] | null };
 
 export type TransferEvent =
-  | { type: "started"; id: JobId; file: string; total: number | null }
+  | { type: "started"; id: JobId; file: string; total: number | null; offset: number }
   | { type: "progress"; id: JobId; file: string; done: number }
   | { type: "retrying"; id: JobId; attempt: number; error: string }
   | { type: "finished"; id: JobId; bytes: number }
@@ -197,7 +203,8 @@ export type AppEvent =
   | { type: "transfer"; sftp: SftpId; ev: TransferEvent }
   | { type: "forward"; conn: ConnId; status: ForwardStatus }
   | { type: "connClosed"; conn: ConnId; reason: string | null }
-  | { type: "promptDone"; id: PromptId };
+  | { type: "promptDone"; id: PromptId }
+  | { type: "notice"; message: string };
 
 // ---- Terminal ----
 
@@ -236,6 +243,8 @@ export interface EntryDto {
   name: string;
   path: string;
   kind: EntryKind;
+  /** En un enlace, a qué apunta. `null` = roto, o fuera de la carpeta local. */
+  target: EntryKind | null;
   size: number;
   mtime: number | null;
   mode: number | null;

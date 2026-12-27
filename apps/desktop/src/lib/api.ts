@@ -24,6 +24,9 @@ export const promptAnswer = (id: PromptId, answer: PromptAnswer): Promise<void> 
 export const hostsList = (): Promise<SessionConfig[]> => invoke("hosts_list");
 export const hostSave = (host: SessionConfig, previousName: string | null): Promise<void> =>
   invoke("host_save", { host, previousName });
+/** Contraseña de un host guardado, en el llavero del sistema. `null` la olvida. */
+export const hostPasswordSet = (name: string, password: string | null): Promise<void> =>
+  invoke("host_password_set", { name, password });
 export const hostDelete = (name: string): Promise<void> => invoke("host_delete", { name });
 export const hostsImportSshConfig = (): Promise<ImportReport> => invoke("hosts_import_ssh_config");
 /** Importa de PuTTY, SecureCRT, Escritorio remoto (.rdp), mRemoteNG o Remmina. Sin `path` abre el diálogo nativo (carpeta para SecureCRT y Remmina, `.xml` para mRemoteNG). */
@@ -102,6 +105,8 @@ export const xferEnqueue = (sftp: SftpId, localRoot: string, jobs: XferJob[]): P
   invoke("xfer_enqueue", { sftp, localRoot, jobs });
 export const xferUploadPaths = (sftp: SftpId, paths: string[], remoteDir: string): Promise<JobId[]> =>
   invoke("xfer_upload_paths", { sftp, paths, remoteDir });
+/** Diálogo nativo para elegir ficheros que subir. Vacío = cancelado. */
+export const pickUploadFiles = (): Promise<string[]> => invoke("pick_upload_files");
 export const xferCancel = (sftp: SftpId, job: JobId): Promise<void> =>
   invoke("xfer_cancel", { sftp, job });
 export const xferPause = (sftp: SftpId, paused: boolean): Promise<void> =>
@@ -159,3 +164,4 @@ export const openUrl = (url: string): Promise<void> => invoke("open_url", { url 
 export const serialPorts = (): Promise<SerialPortInfo[]> => invoke("serial_ports");
 /** Diálogo nativo en Rust, empezando en ~/.ssh. `null` si se cancela. */
 export const pickIdentityFile = (): Promise<string | null> => invoke("pick_identity_file");
+export const pickRdpFolder = (): Promise<string | null> => invoke("pick_rdp_folder");

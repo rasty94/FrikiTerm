@@ -13,7 +13,7 @@
   import HostCard from "../components/HostCard.svelte";
   import HostForm from "../components/HostForm.svelte";
   import SearchBox from "../components/SearchBox.svelte";
-  import ContextMenu from "../components/ContextMenu.svelte";
+  import ContextMenu, { type MenuItem } from "../components/ContextMenu.svelte";
   import Icon from "../components/Icon.svelte";
   import { isAndroid } from "../lib/shortcuts";
 
@@ -164,6 +164,17 @@
   onMount(() => {
     refresh();
   });
+
+  // Función y no `items` en línea: el menú se cierra (menu = null) antes de ejecutar la acción.
+  function menuItems(h: SessionConfig): MenuItem[] {
+    return [
+      { label: t("cmpContextMenu.connect"), run: () => connect(h) },
+      ...(h.protocol === "ssh" ? [{ label: t("cmpContextMenu.openSftp"), run: () => openSftp(h) }] : []),
+      { label: t("cmpContextMenu.duplicate"), run: () => void duplicate(h) },
+      { label: t("cmpContextMenu.edit"), run: () => (editor = { host: h }) },
+      { label: t("cmpContextMenu.delete"), danger: true, run: () => void remove(h) },
+    ];
+  }
 </script>
 
 <svelte:window {onkeydown} />
@@ -263,19 +274,7 @@
   {/if}
 
   {#if menu}
-    {@const h = menu.host}
-    <ContextMenu
-      x={menu.x}
-      y={menu.y}
-      onclose={() => (menu = null)}
-      items={[
-        { label: t("cmpContextMenu.connect"), run: () => connect(h) },
-        ...(h.protocol === "ssh" ? [{ label: t("cmpContextMenu.openSftp"), run: () => openSftp(h) }] : []),
-        { label: t("cmpContextMenu.duplicate"), run: () => void duplicate(h) },
-        { label: t("cmpContextMenu.edit"), run: () => (editor = { host: h }) },
-        { label: t("cmpContextMenu.delete"), danger: true, run: () => void remove(h) },
-      ]}
-    />
+    <ContextMenu x={menu.x} y={menu.y} onclose={() => (menu = null)} items={menuItems(menu.host)} />
   {/if}
 
   {#if editor}

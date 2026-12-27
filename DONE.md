@@ -222,3 +222,10 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - **Importar `.rdp`, mRemoteNG y Remmina** (2026-12-19): `--from rdp|mremoteng|remmina` en la CLI y en «Importar de…» de Desktop, con avisos para lo no traducible y sin contraseñas. Nombres de campos contrastados con fuentes públicas: «Supported RDP properties» de Microsoft (allí se corrigió `audiomode`: solo 0 es redirección), el serializador XML de mRemoteNG y `remmina_file.c`/plugins SSH y RDP de Remmina. Fixtures inventados; sin probar con exportaciones reales.
 
 - [x] Publicada v0.1.6 (2026-12-19 18:09 UTC, ejecución 50506765427): 36 ficheros con firma sigstore y SHA256SUMS; las notas llevan el aviso en inglés y el APK. Comprobado: suma del CLI macOS aarch64 correcta y `friki --version` = 0.1.6.
+
+## Versión 0.1.7 (2026-12-27)
+
+- **SFTP en Desktop**: subir y descargar con botones, clic derecho y arrastre; velocidad; enlaces simbólicos (probados contra el `sftp-server` de OpenSSH, con uno roto y uno en bucle); recargar.
+- **Contraseñas**: campo en el formulario (SSH y RDP), en el llavero; `keyboard-interactive` que solo pide la contraseña se trata como `password`; la reconexión vuelve a mirar el llavero; aviso si no se puede guardar.
+- **Botones** editables desde la terminal. **Menú de Hosts**: sus acciones no hacían nada; corregido, con prueba.
+- **RDP**: sonido y carpeta compartida, apagados por defecto y probados solo contra `ironrdp-server`.

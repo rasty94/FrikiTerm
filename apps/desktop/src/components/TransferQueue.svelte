@@ -20,6 +20,22 @@
   const active = $derived(sessions.jobs.filter((j) => j.status === "queued" || j.status === "running" || j.status === "retrying"));
   const hasFinished = $derived(sessions.jobs.some((j) => !active.includes(j)));
 
+  // Sin avances no llegan eventos: el reloj retira la velocidad de una transferencia parada.
+  const STALE_MS = 5000;
+  let now = $state(Date.now());
+  const busy = $derived(active.length > 0);
+  $effect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(timer);
+  });
+
+  function speedOf(j: Job): string | null {
+    if (j.speed === null) return null;
+    const live = j.status === "running" && !paused && now - j.winAt < STALE_MS;
+    return live || j.status === "done" ? `${formatSize(Math.round(j.speed))}/s` : null;
+  }
+
   function pct(j: Job): number | null {
     if (!j.total || j.total <= 0) return null;
     return Math.min(100, Math.round((j.done / j.total) * 100));
@@ -68,6 +84,9 @@
           <div class="row">
             <span class="fico"><Icon name="file" size={15} /></span>
             <span class="file" title={j.file}>{j.file || t("cmpTransferQueue.job", { id: j.id })}</span>
+            {#if speedOf(j)}
+              <span class="meta speed" title={j.status === "done" ? t("cmpTransferQueue.avgSpeed") : t("cmpTransferQueue.speed")}>{speedOf(j)}</span>
+            {/if}
             <span class="meta">
               {formatSize(j.done)}{j.total ? ` / ${formatSize(j.total)}` : ""}
               {#if j.error}<span class="err"> · {j.error}</span>{/if}
@@ -104,6 +123,7 @@
   .fico { display: flex; color: var(--fg-faint); }
   .file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; }
   .meta { font-size: 11.5px; color: var(--fg-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .speed { color: var(--fg); }
   .err { color: var(--danger); }
   .bar { height: 3px; background: var(--bg-active); border-radius: 2px; overflow: hidden; margin: 7px 0 0 25px; }
   .bar > div { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.2s var(--ease-out); }

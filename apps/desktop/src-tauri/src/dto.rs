@@ -127,6 +127,8 @@ pub enum TransferEvent {
         id: JobId,
         file: String,
         total: Option<u64>,
+        /// Bytes que ya estaban en el destino (reanudación).
+        offset: u64,
     },
     Progress {
         id: JobId,
@@ -187,6 +189,10 @@ pub enum AppEvent {
     /// El prompt ya no espera respuesta (plazo vencido o cancelado): la UI debe cerrar su modal.
     PromptDone {
         id: PromptId,
+    },
+    /// Aviso para mostrar tal cual (ya traducido).
+    Notice {
+        message: String,
     },
 }
 
@@ -349,6 +355,9 @@ pub struct EntryDto {
     pub name: String,
     pub path: String,
     pub kind: EntryKind,
+    /// En un enlace, a qué apunta. `None` = roto, o fuera de la carpeta local.
+    pub target: Option<EntryKind>,
+    /// En un enlace a un fichero, el tamaño del fichero.
     pub size: u64,
     pub mtime: Option<i64>,
     pub mode: Option<u32>,

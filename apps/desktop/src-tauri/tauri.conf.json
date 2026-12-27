@@ -46,8 +46,11 @@
       "signingIdentity": "-"
     },
     "linux": {
+      "deb": {
+        "depends": ["libasound2"]
+      },
       "rpm": {
-        "depends": ["webkit2gtk4.1", "dbus-libs"]
+        "depends": ["webkit2gtk4.1", "dbus-libs", "alsa-lib"]
       }
     }
   }

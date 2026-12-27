@@ -73,6 +73,17 @@ fn entry(name: String, path: String, a: &FileAttributes) -> Entry {
     }
 }
 
+fn found(path: &str, r: std::result::Result<FileAttributes, SftpError>) -> Result<Option<Entry>> {
+    match r {
+        Ok(a) => {
+            let name = path.rsplit('/').next().unwrap_or(path).to_string();
+            Ok(Some(entry(name, path.to_string(), &a)))
+        }
+        Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => Ok(None),
+        Err(e) => Err(map_err(e)),
+    }
+}
+
 #[async_trait::async_trait]
 impl RemoteFs for Sftp {
     async fn list(&self, path: &str) -> Result<Vec<Entry>> {
@@ -87,14 +98,11 @@ impl RemoteFs for Sftp {
     }
 
     async fn stat(&self, path: &str) -> Result<Option<Entry>> {
-        match self.session.symlink_metadata(path).await {
-            Ok(a) => {
-                let name = path.rsplit('/').next().unwrap_or(path).to_string();
-                Ok(Some(entry(name, path.to_string(), &a)))
-            }
-            Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => Ok(None),
-            Err(e) => Err(map_err(e)),
-        }
+        found(path, self.session.symlink_metadata(path).await)
+    }
+
+    async fn target(&self, path: &str) -> Result<Option<Entry>> {
+        found(path, self.session.metadata(path).await)
     }
 
     async fn mkdir(&self, path: &str) -> Result<()> {

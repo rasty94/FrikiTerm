@@ -13,5 +13,7 @@
   "job": "Job {id}",
   "cancel": "Cancel",
   "cancelNamed": "Cancel {file}",
-  "empty": "Drag files between panes to transfer them."
+  "empty": "Drag files between panes to transfer them.",
+  "speed": "Speed",
+  "avgSpeed": "Average speed"
 }

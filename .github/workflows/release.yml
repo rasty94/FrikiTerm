@@ -42,7 +42,7 @@ jobs:
       - name: Dependencias de sistema (Linux, keyring/dbus)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev libasound2-dev pkg-config
 
       - name: Caché de Rust (solo lectura)
         # Restaura la que guarda CI en main (job check, Ubuntu); la release no guarda nada.
@@ -286,7 +286,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev pkg-config
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev libasound2-dev pkg-config
 
       - name: Node 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

@@ -25,6 +25,12 @@
   "userRdpPh": "user, DOMAIN\\user or user@domain",
   "performance": "Performance",
   "shareClipboard": "Share the text clipboard with the server",
+  "playAudio": "Play the remote computer's sound here",
+  "sharedFolder": "Shared folder",
+  "sharedFolderPh": "None",
+  "pickSharedFolder": "Choose folder…",
+  "sharedWrite": "Let the remote computer create, change and delete in it",
+  "sharedHint": "The remote computer sees this folder as a drive and can read everything in it. It cannot get out of it. Share only what you need.",
   "via": "Connect via (SSH bastion)",
   "direct": "Direct (no bastion)",
   "notFound": "(not found)",
@@ -101,5 +107,12 @@
   "flow": "Flow control",
   "delete": "Delete",
   "invalid": "Valid data required",
-  "save": "Save"
+  "save": "Save",
+  "password": "Password",
+  "passwordPh": "Optional: if empty, you are asked on connect",
+  "passwordKeepPh": "Empty: the stored one is kept",
+  "passwordHint": "Stored in the system keychain, not in the host file.",
+  "forgetPassword": "Forget the stored password",
+  "passwordForgotten": "Password forgotten",
+  "passwordFailed": "Host saved, but the password was not: {error}"
 }

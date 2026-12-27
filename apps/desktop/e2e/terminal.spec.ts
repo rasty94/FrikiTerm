@@ -182,3 +182,38 @@ test("enlaces: un clic de ratón en una URL del terminal la abre una vez", async
   await page.mouse.click(x, box.y + 6);
   await expect.poll(async () => (await calls(page, "open_url")).map((c) => c.args.url)).toEqual(["https://example.com/doc"]);
 });
+
+test("barra de botones: añadir, editar y quitar sin salir de la terminal", async ({ page }, info) => {
+  await openWeb(page);
+  const bar = page.getByRole("toolbar", { name: "Barra de botones" });
+  await bar.getByRole("combobox").selectOption("sistema");
+  const dlg = page.getByRole("dialog", { name: "Editar botones…" });
+
+  await bar.getByRole("button", { name: "Añadir botón…" }).click();
+  const label = dlg.getByLabel("Etiqueta").last();
+  await expect(label).toBeFocused();
+  await label.fill("Memoria");
+  await dlg.getByLabel("Envía").last().selectOption("");
+  await dlg.getByLabel("Texto", { exact: true }).last().fill("free -h");
+  await shot(page, "buttonbar-editor", info.project.name);
+  await dlg.getByRole("button", { name: "Aplicar cambios" }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(bar.getByRole("combobox")).toHaveValue("sistema");
+  await bar.getByRole("button", { name: "Memoria" }).click();
+  expect((await calls(page, "term_write")).at(-1)!.args.data).toEqual([...new TextEncoder().encode("free -h\r")]);
+
+  // Escape descarta lo que se haya tocado.
+  await bar.getByRole("button", { name: "Memoria" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Editar…" }).click();
+  await expect(dlg.getByLabel("Etiqueta").last()).toBeFocused();
+  await dlg.getByLabel("Etiqueta").last().fill("Otra");
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Otra" })).toHaveCount(0);
+
+  await bar.getByRole("button", { name: "Memoria" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Quitar" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Quitar" }).click();
+  await expect(bar.getByRole("button", { name: "Memoria" })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Uptime" })).toBeVisible();
+});
