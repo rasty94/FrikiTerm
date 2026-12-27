@@ -1,6 +1,6 @@
 # Cambios
 
-## v0.1.8 (sin publicar) — SFTP más rápido, herramientas de host y parámetros de SSH y SFTP en Ajustes
+## v0.1.8 (2026-12-27) — SFTP más rápido, herramientas de host y parámetros de SSH y SFTP en Ajustes
 
 - **SFTP más rápido con servidores que no están al lado.** Una carpeta con muchos ficheros pequeños se copia de ocho en ocho en vez de uno a uno (los de más de 1 MB siguen yendo de uno en uno), se subsana una espera de unos 40 ms por petición y al subir se aprovecha la misma ventana que usa `sftp`. Vale para Desktop y para `friki get/put/cp`.
 - **Corregido**: al bajar un fichero de varios MB por una línea lenta (por debajo de unos 400 KB/s), la copia podía cortarse por tiempo agotado y reintentarse.
@@ -11,6 +11,7 @@
 - **Buscar equipos en la red al añadir un host** (Desktop, no en Android): «Buscar en la red», en el formulario, prueba los puertos de SSH y RDP en la red local y rellena el formulario con el equipo elegido, también la MAC si el sistema la conoce. La red y los puertos se pueden cambiar. Solo redes privadas, hasta /22, y sin intentar entrar en ningún equipo.
 - **Comandos típicos** en Snippets: once comandos de consulta para Linux que se añaden a los tuyos y se pueden editar.
 - **El SFTP se abre en tu carpeta personal** del servidor, no en `/`.
+- Dependencias al día y auditadas.
 
 **In English:** SFTP is faster on servers that are not next door: folders with many small files copy eight at a time, a delay of about 40 ms per request is gone, and uploads keep as much data in flight as `sftp` does. Downloads over slow links no longer time out and retry. The desktop settings now include general SSH and SFTP parameters: timeouts, keepalive, reconnection, simultaneous transfers, retries and a speed limit. New host status page (system, load, memory, disks, services, containers, ports) with actions that type the command in a new, visible tab; new host menu actions (check, Wake-on-LAN, copy, install key); a set of common query commands for Snippets; and SFTP now opens in your home folder. The host form can search your local network for SSH and RDP servers, with editable network and ports.
 
