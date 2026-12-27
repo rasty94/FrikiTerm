@@ -1,5 +1,12 @@
 # Cambios
 
+## Sin publicar
+
+- **SFTP en Desktop: subir y descargar** con botones, con el clic derecho y arrastrando filas de un panel a otro. «Subir ficheros…» abre el selector del sistema (no en Android). Al terminar, los paneles se actualizan solos.
+- **Corregido**: soltar ficheros del sistema sobre el panel remoto no funcionaba en pantallas Retina, y arrastrar filas entre paneles no funcionaba en la app.
+- **Contraseña en el formulario del host** (SSH y RDP): se guarda en el llavero del sistema y se puede olvidar desde ahí.
+- **Corregido: «Recordar» no aparecía** en los servidores que piden la contraseña por `keyboard-interactive`, y al reconectar se volvía a pedir una contraseña ya guardada. Si el llavero falla al guardar, ahora se avisa.
+
 ## v0.1.6 (2026-12-19) — Multi-idioma (español e inglés) e importar de .rdp, mRemoteNG y Remmina
 
 - **Multi-idioma (español e inglés)** en todo el programa: Desktop (interfaz y mensajes del backend), TUI, CLI (también toda la ayuda de `--help`) y los mensajes de error y avisos de todos los crates. Por defecto, el idioma del sistema (español si empieza por `es`, si no inglés); se cambia en Ajustes de Desktop, con `language = "es"|"en"` en `config.toml`, con `FRIKI_LANG` o con `friki --lang es|en`. En inglés, las confirmaciones aceptan `y` además de `s`. Los textos propios de clap (`Usage:`, `Print help`) siguen en inglés. Detalles en `docs/I18N.md`.

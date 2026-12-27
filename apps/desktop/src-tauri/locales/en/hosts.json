@@ -12,5 +12,6 @@
   "bad_folder": "invalid folder: '{folder}'",
   "exists": "session '{name}' already exists",
   "skipped": "{count} skipped because they already exist",
-  "rdp_filter": "Remote Desktop (.rdp)"
+  "rdp_filter": "Remote Desktop (.rdp)",
+  "no_password": "this protocol does not use a stored password"
 }

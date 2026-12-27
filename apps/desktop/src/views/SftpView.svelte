@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { t } from "../lib/i18n.svelte";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import FilePane, { type DragPayload } from "../components/FilePane.svelte";
   import TransferQueue from "../components/TransferQueue.svelte";
+  import ContextMenu, { type MenuItem } from "../components/ContextMenu.svelte";
   import Icon from "../components/Icon.svelte";
   import {
     connClose,
@@ -14,6 +15,7 @@
     fsRename,
     localPickRoot,
     localRoot,
+    pickUploadFiles,
     sftpOpen,
     xferEnqueue,
     xferUploadPaths,
@@ -22,8 +24,8 @@
   import { addConn, queueJobs, removeConn, sessions, setConnSftp } from "../lib/sessions.svelte";
   import { app } from "../lib/state.svelte";
   import type { ConnId, EntryDto, FsRef } from "../lib/types";
-  import { joinPath, pickLocalHint, rootLabel, type SortKey, type SortState } from "../lib/sftp-logic";
-  import { isAndroid } from "../lib/shortcuts";
+  import { dropPoint, joinPath, pickLocalHint, rootLabel, type SortKey, type SortState } from "../lib/sftp-logic";
+  import { isAndroid, isWindows } from "../lib/shortcuts";
 
   type Side = "local" | "remote";
   interface Pane {
@@ -56,13 +58,17 @@
   let op = $state<{ side: Side; op: Op } | null>(null);
   let opName = $state("");
   let remoteEl = $state<HTMLElement>();
-  let overRemote = $state(false);
+  /** Panel resaltado como destino del arrastre en curso. */
+  let over = $state<Side | null>(null);
+  let menu = $state<{ x: number; y: number; side: Side; entry: EntryDto | null } | null>(null);
 
   const sshHosts = $derived(app.hosts.filter((h) => h.protocol === "ssh"));
   /** Nombre de la raíz local; su ruta (`local.path`) es relativa a ella ("" = la raíz). */
   const localName = $derived(local.fs?.kind === "local" ? rootLabel(local.fs.root) : t("sftp.local"));
   /** En Android no se elige carpeta local: el panel trabaja en el directorio de la app (`local_root`). */
   const pickHint = $derived(pickLocalHint(isAndroid(), local.fs?.kind === "local" ? local.fs.root : t("sftp.appDir")));
+  /** En Android el selector da `content://`, no rutas: allí se sube desde el panel local. */
+  const canPick = !isAndroid();
   const activeInfo = $derived(sessions.conns.find((c) => c.id === activeConn) ?? null);
   /** Valor del selector del panel remoto: "c:<id>" conexión abierta, "h:<nombre>" host guardado. */
   const remoteValue = $derived(activeConn !== null ? `c:${activeConn}` : "");
@@ -89,8 +95,10 @@
     if (!p.fs) return;
     p.loading = true;
     p.error = null;
+    const path = p.path;
     try {
-      const list = await fsList(p.fs, p.path);
+      const list = await fsList(p.fs, path);
+      if (p.path !== path) return; // Se ha navegado a otra carpeta mientras tanto.
       // LocalFs devuelve "./nombre"; el panel local trabaja con rutas relativas a su raíz.
       p.entries = p.fs.kind === "local" ? list.map((e) => ({ ...e, path: joinPath(p.path, e.name) })) : list;
     } catch (e) {
@@ -203,15 +211,51 @@
     }
   }
 
-  /** Arrastrar una fila: de local a remoto es subida, de remoto a local es descarga. */
-  function onRowTransfer(to: Side, src: DragPayload) {
-    const target = paneOf(to);
-    const dst = joinPath(target.path, src.name);
-    if (to === "remote") {
-      void enqueue([{ direction: "upload", src: src.path, dst, recursive: src.kind === "dir", name: src.name }]);
-    } else {
-      void enqueue([{ direction: "download", src: src.path, dst, recursive: src.kind === "dir", name: src.name }]);
+  /** Pasa una entrada al otro panel: de local a remoto es subida, de remoto a local es descarga. */
+  function transfer(src: Pick<DragPayload, "side" | "name" | "path" | "kind">) {
+    const up = src.side === "local";
+    const dst = joinPath((up ? remote : local).path, src.name);
+    void enqueue([{ direction: up ? "upload" : "download", src: src.path, dst, recursive: src.kind === "dir", name: src.name }]);
+  }
+
+  async function pickAndUpload() {
+    try {
+      const paths = await pickUploadFiles();
+      if (paths.length > 0) await uploadOsPaths(paths);
+    } catch (e) {
+      topError = errorMessage(e);
     }
+  }
+
+  // Al terminar una transferencia, los paneles enseñan lo que ha llegado.
+  const finished = $derived(sessions.jobs.filter((j) => j.status === "done").length);
+  let seen = untrack(() => finished);
+  let refresh: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    if (finished > seen) {
+      clearTimeout(refresh); // Muchos ficheros seguidos: un solo refresco.
+      refresh = setTimeout(() => void Promise.all([load(local), load(remote)]), 250);
+    }
+    seen = finished;
+  });
+
+  function menuItems(side: Side, entry: EntryDto | null): MenuItem[] {
+    const items: MenuItem[] = [];
+    if (entry && remote.fs) {
+      items.push({ label: t(side === "local" ? "sftp.upload" : "sftp.download"), icon: side === "local" ? "upload" : "download", run: () => transfer({ side, ...entry }) });
+    }
+    if (side === "remote" && canPick) items.push({ label: t("sftp.uploadFiles"), icon: "upload", run: () => void pickAndUpload() });
+    items.push({ label: t("sftp.newFolder"), icon: "folderPlus", run: () => openOp(side, { kind: "mkdir" }) });
+    if (entry) {
+      items.push({ label: t("sftp.rename"), icon: "pencil", run: () => openOp(side, { kind: "rename", entry }) });
+      items.push({ label: t("sftp.delete"), icon: "trash", danger: true, run: () => openOp(side, { kind: "delete", entry }) });
+    }
+    return items;
+  }
+
+  function openMenu(e: MouseEvent, side: Side, entry: EntryDto | null) {
+    e.preventDefault();
+    if (paneOf(side).fs) menu = { x: e.clientX, y: e.clientY, side, entry };
   }
 
   async function uploadOsPaths(paths: string[]) {
@@ -232,10 +276,8 @@
   function insideRemote(x: number, y: number): boolean {
     if (!remoteEl) return false;
     const r = remoteEl.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const px = x / dpr;
-    const py = y / dpr;
-    return px >= r.left && px <= r.right && py >= r.top && py <= r.bottom;
+    const p = dropPoint({ x, y }, window.devicePixelRatio, isWindows());
+    return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
   }
 
   onMount(() => {
@@ -252,13 +294,13 @@
       .onDragDropEvent((ev) => {
         const p = ev.payload;
         if (p.type === "enter" || p.type === "over") {
-          overRemote = insideRemote(p.position.x, p.position.y);
+          over = insideRemote(p.position.x, p.position.y) ? "remote" : null;
         } else if (p.type === "drop") {
           const hit = insideRemote(p.position.x, p.position.y);
-          overRemote = false;
+          over = null;
           if (hit && p.paths.length > 0) void uploadOsPaths(p.paths);
         } else {
-          overRemote = false;
+          over = null;
         }
       })
       .then((u) => (unlisten = u))
@@ -316,6 +358,11 @@
 {#snippet fileOps(side: Side)}
   {@const p = paneOf(side)}
   {@const sel = selectedEntry(p)}
+  {@const label = t(side === "local" ? "sftp.upload" : "sftp.download")}
+  {#if side === "remote" && canPick}
+    <button class="icon-btn" title={t("sftp.uploadFiles")} aria-label={t("sftp.uploadFiles")} onclick={pickAndUpload} disabled={!p.fs}><Icon name="upload" /></button>
+  {/if}
+  <button class="icon-btn" title={label} aria-label={label} onclick={() => sel && transfer({ side, ...sel })} disabled={!sel || !remote.fs}><Icon name={side === "local" ? "upload" : "download"} /></button>
   <button class="icon-btn" title={t("sftp.newFolder")} aria-label={t("sftp.newFolder")} onclick={() => openOp(side, { kind: "mkdir" })} disabled={!p.fs}><Icon name="folderPlus" /></button>
   <button class="icon-btn" title={t("sftp.rename")} aria-label={t("sftp.rename")} onclick={() => sel && openOp(side, { kind: "rename", entry: sel })} disabled={!sel}><Icon name="pencil" /></button>
   <button class="icon-btn danger-hover" title={t("sftp.delete")} aria-label={t("sftp.delete")} onclick={() => sel && openOp(side, { kind: "delete", entry: sel })} disabled={!sel}><Icon name="trash" /></button>
@@ -350,10 +397,13 @@
       error={local.error}
       sort={local.sort}
       selected={local.selected}
+      dropHighlight={over === "local"}
       onnavigate={(path) => navigate(local, path)}
       onsort={(key) => setSort("local", key)}
       onselect={(path) => (local.selected = path)}
-      ontransfer={(src) => onRowTransfer("local", src)}
+      ontransfer={transfer}
+      ondragover={(s) => (over = s)}
+      onmenu={(e, entry) => openMenu(e, "local", entry)}
     >
       {#snippet headerExtra()}
         <button class="icon-btn" title={pickHint ?? t("sftp.pickFolderTitle")} aria-label={t("sftp.pickFolder")} onclick={pickLocalRoot} disabled={pickHint !== null}><Icon name="folder" /></button>
@@ -371,13 +421,15 @@
       error={remote.error}
       sort={remote.sort}
       selected={remote.selected}
-      dropHighlight={overRemote}
+      dropHighlight={over === "remote"}
       placeholder={remote.fs ? undefined : noConn}
       bind:rootEl={remoteEl}
       onnavigate={(path) => navigate(remote, path)}
       onsort={(key) => setSort("remote", key)}
       onselect={(path) => (remote.selected = path)}
-      ontransfer={(src) => onRowTransfer("remote", src)}
+      ontransfer={transfer}
+      ondragover={(s) => (over = s)}
+      onmenu={(e, entry) => openMenu(e, "remote", entry)}
     >
       {#snippet heading()}
         <span class="host-pick">
@@ -404,6 +456,10 @@
   </div>
 
   <TransferQueue />
+
+  {#if menu}
+    <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.side, menu.entry)} onclose={() => (menu = null)} />
+  {/if}
 
   {#if op}
     <button class="scrim" aria-label={t("sftp.close")} onclick={() => (op = null)}></button>

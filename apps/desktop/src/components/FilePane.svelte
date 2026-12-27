@@ -1,7 +1,5 @@
 <script lang="ts" module>
   import type { EntryKind } from "../lib/types";
-  /** Tipo MIME propio para arrastrar filas entre paneles (HTML5 DnD dentro de la webview). */
-  export const DRAG_MIME = "application/x-friki-entry";
   export interface DragPayload {
     side: "local" | "remote";
     name: string;
@@ -40,7 +38,12 @@
     onnavigate: (path: string) => void;
     onsort: (key: SortKey) => void;
     onselect: (path: string) => void;
+    /** Una fila de este panel se ha soltado sobre el otro. */
     ontransfer: (src: DragPayload) => void;
+    /** Panel que recibiría la fila que se está arrastrando. */
+    ondragover: (side: "local" | "remote" | null) => void;
+    /** Clic derecho: sobre una fila o, con `null`, en el hueco de la tabla. */
+    onmenu: (e: MouseEvent, entry: EntryDto | null) => void;
   }
 
   let {
@@ -63,6 +66,8 @@
     onsort,
     onselect,
     ontransfer,
+    ondragover,
+    onmenu,
   }: Props = $props();
 
   const sorted = $derived(sortEntries(entries, sort));
@@ -71,33 +76,36 @@
   const atTop = $derived(relative ? path === "" : path === "/");
 
 
-  function onDragStart(e: DragEvent, entry: EntryDto) {
-    if (!e.dataTransfer) return;
-    const payload: DragPayload = { side, name: entry.name, path: entry.path, kind: entry.kind };
-    e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
-    e.dataTransfer.effectAllowed = "copy";
+  // Con eventos de puntero y no con HTML5 DnD: Tauri captura los arrastres nativos (para recibir
+  // ficheros del sistema) y a la página no le llegan los suyos.
+  let press: { x: number; y: number; src: DragPayload } | null = null;
+  let dragging = $state(false);
+
+  function onRowDown(e: PointerEvent, entry: EntryDto) {
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    press = { x: e.clientX, y: e.clientY, src: { side, name: entry.name, path: entry.path, kind: entry.kind } };
   }
 
-  function hasOwnPayload(e: DragEvent): boolean {
-    return !!e.dataTransfer && Array.from(e.dataTransfer.types).includes(DRAG_MIME);
+  /** El otro panel, si el puntero está encima. */
+  function otherAt(e: PointerEvent): "local" | "remote" | null {
+    const s = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-side]")?.dataset.side;
+    return (s === "local" || s === "remote") && s !== side ? s : null;
   }
 
-  function onDragOver(e: DragEvent) {
-    if (!hasOwnPayload(e)) return;
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  function onMove(e: PointerEvent) {
+    if (!press) return;
+    if (!dragging && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) return;
+    dragging = true;
+    ondragover(otherAt(e));
   }
 
-  function onDrop(e: DragEvent) {
-    if (!e.dataTransfer || !hasOwnPayload(e)) return;
-    e.preventDefault();
-    const raw = e.dataTransfer.getData(DRAG_MIME);
-    try {
-      const payload = JSON.parse(raw) as DragPayload;
-      if (payload.side !== side) ontransfer(payload);
-    } catch {
-      // Payload inválido: se ignora.
-    }
+  function endDrag(e?: PointerEvent) {
+    const src = dragging ? press?.src : undefined;
+    press = null;
+    if (!dragging) return;
+    dragging = false;
+    ondragover(null);
+    if (src && e && otherAt(e)) ontransfer(src);
   }
 
   function formatKind(kind: EntryKind): string {
@@ -113,12 +121,14 @@
   </th>
 {/snippet}
 
+<svelte:window onpointermove={onMove} onpointerup={endDrag} onpointercancel={() => endDrag()} onkeydown={(e) => e.key === "Escape" && endDrag()} />
+
 <section
   class="pane panel"
   class:drop={dropHighlight}
+  class:dragging
+  data-side={side}
   bind:this={rootEl}
-  ondragover={onDragOver}
-  ondrop={onDrop}
   aria-label={title}
 >
   <header class="panel-head">
@@ -144,7 +154,8 @@
       <p class="alert"><Icon name="alert" size={15} />{error}</p>
     {/if}
 
-    <div class="table-wrap">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="table-wrap" oncontextmenu={(e) => onmenu(e, null)}>
       <table class="table">
         <thead>
           <tr>
@@ -157,8 +168,8 @@
           {#each sorted as entry (entry.path)}
             <tr
               class:selected={selected === entry.path}
-              draggable="true"
-              ondragstart={(e) => onDragStart(e, entry)}
+              onpointerdown={(e) => onRowDown(e, entry)}
+              oncontextmenu={(e) => { e.stopPropagation(); onselect(entry.path); onmenu(e, entry); }}
               onclick={() => onselect(entry.path)}
               ondblclick={() => entry.kind === "dir" && onnavigate(entry.path)}
               onkeydown={(e) => {
@@ -186,6 +197,8 @@
 <style>
   .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; transition: box-shadow 120ms var(--ease-out); }
   .pane.drop { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+  .pane tbody tr { user-select: none; -webkit-user-select: none; }
+  .pane.dragging, .pane.dragging :global(*) { cursor: grabbing; }
   .panel-head { padding: 0 8px 0 14px; gap: 10px; }
   .title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--fg); }
   .title :global(svg) { color: var(--fg-dim); }

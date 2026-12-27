@@ -407,7 +407,8 @@ impl client::Handler for Handler {
     }
 }
 
-pub(crate) fn default_user() -> Option<String> {
+/// Usuario con el que se conecta un host SSH que no indica ninguno.
+pub fn default_user() -> Option<String> {
     ["USER", "USERNAME", "LOGNAME"]
         .iter()
         .find_map(|v| std::env::var(v).ok())

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { hostSave, otpList, pickIdentityFile, serialPorts } from "../lib/api";
+  import { hostPasswordSet, hostSave, otpList, pickIdentityFile, serialPorts } from "../lib/api";
   import type {
     BackspaceMode, Emulation, FlowControl, Forward, Parity, Protocol, RdpQuality, RevocationMode, SerialPortInfo,
     SessionConfig,
@@ -111,6 +111,7 @@
   let logInput = $state(start.log?.log_input ?? false);
   let error = $state("");
   let saving = $state(false);
+  let password = $state("");
   let ports = $state<SerialPortInfo[]>([]);
   let portsError = $state("");
   // OTP (MFA): entradas sin secretos y el enlace del host. Una entrada borrada sigue visible para no perderla.
@@ -215,6 +216,17 @@
     }
   }
 
+  async function forgetPassword() {
+    if (!originalName) return;
+    try {
+      await hostPasswordSet(originalName, null);
+      password = "";
+      toast(t("cmpHostForm.passwordForgotten"), "info");
+    } catch (e) {
+      toast(errMsg(e));
+    }
+  }
+
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (!valid || saving) return;
@@ -222,7 +234,10 @@
     error = "";
     try {
       await hostSave(candidate, originalName);
-      toast(t("cmpHostForm.saved"), "info");
+      // El host ya está guardado: si falla el llavero se avisa, pero no se repite el alta.
+      const failed = password && (isSsh || isRdp) ? await hostPasswordSet(candidate.name, password).then(() => "", errMsg) : "";
+      if (failed) toast(t("cmpHostForm.passwordFailed", { error: failed }));
+      else toast(t("cmpHostForm.saved"), "info");
       onsaved();
     } catch (err) {
       error = errMsg(err);
@@ -236,6 +251,14 @@
 
 {#snippet fe(msg: string | undefined)}
   {#if msg}<span class="fe">{msg}</span>{/if}
+{/snippet}
+
+{#snippet passwordField()}
+  <label>{t("cmpHostForm.password")} <input type="password" bind:value={password} autocomplete="new-password" placeholder={originalName ? t("cmpHostForm.passwordKeepPh") : t("cmpHostForm.passwordPh")} /></label>
+  <p class="hint">{t("cmpHostForm.passwordHint")}</p>
+  {#if originalName}
+    <div class="actions-row"><button type="button" class="add" onclick={forgetPassword}><Icon name="trash" />{t("cmpHostForm.forgetPassword")}</button></div>
+  {/if}
 {/snippet}
 
 <div class="scrim" onclick={onclose} role="presentation"></div>
@@ -293,6 +316,7 @@
 
         {#if isRdp}
           <label>{t("cmpHostForm.user")} <input bind:value={draft.user} autocomplete="off" placeholder={t("cmpHostForm.userRdpPh")} /></label>
+          {@render passwordField()}
           <label>{t("cmpHostForm.performance")}
             <select bind:value={draft.rdp_quality}>
               {#each RDP_QUALITIES as [q, label] (q)}<option value={q}>{label}</option>{/each}
@@ -383,6 +407,7 @@
         {/if}
       {:else if current === "auth"}
         <label>{t("cmpHostForm.user")} <input bind:value={draft.user} autocomplete="off" placeholder={t("cmpHostForm.userAuthPh")} /></label>
+        {@render passwordField()}
 
         <div class="f" role="group" aria-label={t("cmpHostForm.idFiles")}>
           <span class="lbl">{t("cmpHostForm.idFiles")}</span>

@@ -104,3 +104,12 @@ export function formatMtime(secs: number | null): string {
 export function pickLocalHint(android: boolean, root: string): string | null {
   return android ? t("lib.sftp.androidHint", { root }) : null;
 }
+
+/**
+ * Punto CSS de un arrastre nativo. Tauri lo llama `PhysicalPosition`, pero wry solo da píxeles
+ * físicos en Windows: en macOS y Linux ya son lógicos.
+ */
+export function dropPoint(pos: { x: number; y: number }, dpr: number, windows: boolean): { x: number; y: number } {
+  const k = windows ? dpr || 1 : 1;
+  return { x: pos.x / k, y: pos.y / k };
+}

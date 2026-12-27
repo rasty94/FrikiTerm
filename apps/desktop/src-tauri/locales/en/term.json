@@ -8,5 +8,6 @@
   "reveal_scope": "only files in the logs directory can be shown",
   "reveal_what": "Show the log folder",
   "file_manager": "could not open the file manager: {e}",
-  "ssh_only": "can only connect over SSH"
+  "ssh_only": "can only connect over SSH",
+  "not_remembered": "The password could not be saved to the keychain: {error}"
 }

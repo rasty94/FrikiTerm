@@ -325,3 +325,51 @@ fn otp_only_for_the_session_destination() {
     assert!(!p.otp_applies("destino"));
     assert!(!Prompter::new(Fake::with(vec![]), "destino").otp_applies("destino"));
 }
+
+#[tokio::test]
+async fn kbd_que_solo_pide_la_contrasena_se_pregunta_como_contrasena() {
+    let f = Fake::with(vec![secret("pw")]);
+    let p = Prompter::new(f.clone(), "h");
+    let r = p
+        .keyboard_interactive_on("u", "h", 2222, "", "", &[("Password: ".into(), false)])
+        .await;
+    assert_eq!(values(r), Some(vec!["pw".into()]));
+    assert_eq!(
+        f.asked(),
+        vec![Prompt::Password {
+            user: "u".into(),
+            host: "h".into(),
+            port: 2222
+        }]
+    );
+}
+
+#[tokio::test]
+async fn kbd_que_pide_otra_cosa_no_recibe_la_contrasena() {
+    let raros: [&[(String, bool)]; 5] = [
+        &[("One-time password: ".into(), false)],
+        &[("New password: ".into(), false)],
+        &[("Verification code: ".into(), false)],
+        &[("Password: ".into(), true)],
+        &[("Password: ".into(), false), ("Code: ".into(), false)],
+    ];
+    for prompts in raros {
+        let f = Fake::with(vec![]);
+        let p = Prompter::new(f.clone(), "h");
+        p.keyboard_interactive_on("u", "h", 22, "", "", prompts)
+            .await;
+        assert!(
+            matches!(f.asked()[0], Prompt::KbdInteractive { .. }),
+            "{prompts:?}"
+        );
+    }
+    // OTP vinculado con el texto «password»: sigue el camino del código.
+    let f = Fake::with(vec![]);
+    let p = Prompter::new(f.clone(), "h").with_otp(Some(OtpLink {
+        entry: "no-existe".into(),
+        prompt: "password".into(),
+    }));
+    p.keyboard_interactive_on("u", "h", 22, "", "", &[("Password: ".into(), false)])
+        .await;
+    assert!(matches!(f.asked()[0], Prompt::KbdInteractive { .. }));
+}

@@ -101,5 +101,12 @@
   "flow": "Control de flujo",
   "delete": "Eliminar",
   "invalid": "Faltan datos válidos",
-  "save": "Guardar"
+  "save": "Guardar",
+  "password": "Contraseña",
+  "passwordPh": "Opcional: si falta, se pide al conectar",
+  "passwordKeepPh": "Vacía: no se cambia la guardada",
+  "passwordHint": "Se guarda en el llavero del sistema, no en el fichero del host.",
+  "forgetPassword": "Olvidar la contraseña guardada",
+  "passwordForgotten": "Contraseña olvidada",
+  "passwordFailed": "Host guardado, pero la contraseña no: {error}"
 }

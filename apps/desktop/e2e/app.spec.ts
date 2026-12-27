@@ -106,6 +106,63 @@ test("sftp: panel local relativo a la raíz y panel remoto", async ({ page }, in
   await shot(page, "sftp", info.project.name);
 });
 
+test("sftp: subir y descargar con botón, clic derecho y arrastrando", async ({ page }, info) => {
+  await nav(page, "SFTP").click();
+  const local = page.getByRole("region", { name: "Local" });
+  const subir = local.getByRole("button", { name: "Subir al host" });
+  await local.getByRole("row", { name: /notas\.txt/ }).click();
+  await expect(subir).toBeDisabled(); // sin conexión
+  await page.getByRole("combobox", { name: "Host remoto" }).selectOption("web-01");
+  const remote = page.getByRole("region", { name: "Remoto · web-01" });
+  await expect(remote.getByRole("row", { name: /leeme\.md/ })).toBeVisible();
+
+  // Selector de ficheros; al terminar, el panel remoto se actualiza solo.
+  await remote.getByRole("button", { name: "Subir ficheros…" }).click();
+  expect((await calls(page, "xfer_upload_paths"))[0].args).toMatchObject({ sftp: 7, paths: ["/home/e2e/Desktop/copia.tar"], remoteDir: "/" });
+  await expect(remote.getByRole("row", { name: /copia\.tar/ })).toBeVisible();
+
+  const last = async () => (await calls(page, "xfer_enqueue")).at(-1)!.args.jobs[0];
+  await subir.click();
+  expect(await last()).toMatchObject({ direction: "upload", src: "notas.txt", dst: "/notas.txt", recursive: false });
+
+  await local.getByRole("row", { name: /docs/ }).click({ button: "right" });
+  await shot(page, "sftp-menu", info.project.name);
+  await page.getByRole("menuitem", { name: "Subir al host" }).click();
+  expect(await last()).toMatchObject({ direction: "upload", src: "docs", dst: "/docs", recursive: true });
+
+  await remote.getByRole("row", { name: /leeme\.md/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Descargar a la carpeta local" }).click();
+  expect(await last()).toMatchObject({ direction: "download", src: "/leeme.md", dst: "leeme.md" });
+
+  // Arrastre con el ratón, de un panel a otro; soltar en el mismo panel no hace nada.
+  const drag = async (from: any, to: any) => {
+    await from.hover();
+    await page.mouse.down();
+    await to.hover({ force: true });
+    await page.mouse.up();
+  };
+  const n = (await calls(page, "xfer_enqueue")).length;
+  await drag(local.getByRole("row", { name: /foto\.png/ }), local.getByRole("row", { name: /docs/ }));
+  expect(await calls(page, "xfer_enqueue")).toHaveLength(n);
+  await drag(local.getByRole("row", { name: /foto\.png/ }), remote.getByRole("row", { name: /etc/ }));
+  expect(await calls(page, "xfer_enqueue")).toHaveLength(n + 1);
+  expect(await last()).toMatchObject({ direction: "upload", src: "foto.png", dst: "/foto.png" });
+});
+
+test("host: la contraseña va al llavero y no al fichero del host", async ({ page }, info) => {
+  await page.getByRole("button", { name: "Nuevo host" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByLabel("Nombre", { exact: true }).fill("con-clave");
+  await dlg.getByLabel("Host", { exact: true }).fill("10.0.0.9");
+  await dlg.getByRole("tab", { name: "Autenticación" }).click();
+  await dlg.getByLabel("Contraseña", { exact: true }).fill("s3creta");
+  await shot(page, "host-password", info.project.name);
+  await dlg.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByTitle("Conectar a con-clave")).toBeVisible();
+  expect((await calls(page, "host_password_set"))[0].args).toEqual({ name: "con-clave", password: "s3creta" });
+  expect(JSON.stringify((await calls(page, "host_save")).map((c: any) => c.args))).not.toContain("s3creta");
+});
+
 test("llavero, snippets y redirecciones muestran los datos", async ({ page }, info) => {
   await nav(page, "Llavero").click();
   await expect(page.getByText("SHA256:keyFingerprintE2E")).toBeVisible();

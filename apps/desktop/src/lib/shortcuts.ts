@@ -46,6 +46,7 @@ export interface KeyLike {
 
 /** Android: sin `~/.ssh`, sin puertos serie ni gestor de ficheros al que mandar una ruta. */
 export const isAndroid = (): boolean => typeof navigator !== "undefined" && /Android/.test(navigator.userAgent);
+export const isWindows = (): boolean => typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
 export const isMac = (): boolean => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 function matches(combo: string, e: KeyLike): boolean {

@@ -530,6 +530,20 @@ pub async fn xfer_enqueue(
     xfer_enqueue_op(&state, sftp, &local_root, jobs)
 }
 
+/// Diálogo nativo para elegir ficheros que subir. Vacío = cancelado.
+#[tauri::command]
+pub async fn pick_upload_files(app: AppHandle) -> Vec<String> {
+    let (tx, rx) = oneshot::channel();
+    app.dialog().file().pick_files(move |p| {
+        let _ = tx.send(p.unwrap_or_default());
+    });
+    rx.await
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|p| p.into_path().ok()?.into_os_string().into_string().ok())
+        .collect()
+}
+
 #[tauri::command]
 pub async fn xfer_upload_paths(
     state: State<'_, AppState>,

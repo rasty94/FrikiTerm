@@ -188,6 +188,10 @@ pub enum AppEvent {
     PromptDone {
         id: PromptId,
     },
+    /// Aviso para mostrar tal cual (ya traducido).
+    Notice {
+        message: String,
+    },
 }
 
 // ---- Terminal ----

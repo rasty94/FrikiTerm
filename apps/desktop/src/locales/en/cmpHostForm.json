@@ -101,5 +101,12 @@
   "flow": "Flow control",
   "delete": "Delete",
   "invalid": "Valid data required",
-  "save": "Save"
+  "save": "Save",
+  "password": "Password",
+  "passwordPh": "Optional: if empty, you are asked on connect",
+  "passwordKeepPh": "Empty: the stored one is kept",
+  "passwordHint": "Stored in the system keychain, not in the host file.",
+  "forgetPassword": "Forget the stored password",
+  "passwordForgotten": "Password forgotten",
+  "passwordFailed": "Host saved, but the password was not: {error}"
 }

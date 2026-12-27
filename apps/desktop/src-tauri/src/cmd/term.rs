@@ -59,20 +59,31 @@ impl DeskAsker {
         }
     }
 
-    /// La conexión autenticó: guarda los secretos marcados para recordar.
+    /// La conexión autenticó: guarda los secretos marcados para recordar. Los que salieron del
+    /// llavero han valido, así que una reconexión puede volver a usarlos.
     pub fn commit(&self) {
         let pending = std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner()));
         for (account, value) in pending {
-            // Si el llavero falla, la conexión sigue; solo no se recuerda.
-            let _ = friki_core::secrets::set(&account, &value);
+            // Si el llavero falla, la conexión sigue; solo no se recuerda, y se avisa.
+            if let Err(e) = friki_core::secrets::set(&account, &value) {
+                self.state.emit(AppEvent::Notice {
+                    message: t!("term.not_remembered", error = e),
+                });
+            }
         }
+        self.tried.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
+}
+
+/// Cuenta del llavero de la contraseña de un servidor.
+pub(crate) fn password_account(user: &str, host: &str, port: u16) -> String {
+    format!("password:{user}@{host}:{port}")
 }
 
 fn secret_account(p: &friki_session::Prompt) -> Option<String> {
     match p {
         friki_session::Prompt::Password { user, host, port } => {
-            Some(format!("password:{user}@{host}:{port}"))
+            Some(password_account(user, host, *port))
         }
         friki_session::Prompt::Passphrase { key_path } => Some(format!("passphrase:{key_path}")),
         _ => None,
@@ -795,6 +806,14 @@ mod tests {
         let pending = asker.pending.lock().unwrap();
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].0, "password:u@h:2222");
+    }
+
+    #[test]
+    fn tras_autenticar_la_reconexion_vuelve_a_mirar_el_llavero() {
+        let asker = DeskAsker::new(AppState::default());
+        asker.tried.lock().unwrap().insert("password:u@h:22".into());
+        asker.commit();
+        assert!(asker.tried.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

@@ -197,7 +197,8 @@ export type AppEvent =
   | { type: "transfer"; sftp: SftpId; ev: TransferEvent }
   | { type: "forward"; conn: ConnId; status: ForwardStatus }
   | { type: "connClosed"; conn: ConnId; reason: string | null }
-  | { type: "promptDone"; id: PromptId };
+  | { type: "promptDone"; id: PromptId }
+  | { type: "notice"; message: string };
 
 // ---- Terminal ----
 

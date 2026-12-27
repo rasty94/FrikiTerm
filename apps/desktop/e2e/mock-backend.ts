@@ -73,6 +73,7 @@ export function installBackend(): void {
       hosts = hosts.filter((h) => h.name !== (previousName ?? host.name));
       hosts.push(host);
     },
+    host_password_set: () => null,
     host_delete: ({ name }) => { hosts = hosts.filter((h) => h.name !== name); },
     hosts_import_ssh_config: () => ({ added: 0, warnings: [] }),
     hosts_import: () => ({ added: 0, warnings: [] }),
@@ -89,6 +90,16 @@ export function installBackend(): void {
     },
     rdp_open: () => 9, rdp_input: () => null, rdp_close: () => null,
   term_write: () => null, term_resize: () => null, term_close: () => null,
+    pick_upload_files: () => ["/home/e2e/Desktop/copia.tar"],
+    // Terminan al momento y dejan el fichero en el destino, como haría el servidor.
+    xfer_upload_paths: ({ sftp, paths, remoteDir }) => paths.map((p: string) => {
+      const id = nextId++;
+      const name = p.split("/").pop()!;
+      remoteFs[remoteDir].push(e(name, "file", 7, `${remoteDir}${name}`));
+      setTimeout(() => push(appChannel, { type: "transfer", sftp, ev: { type: "finished", id, bytes: 7 } }), 50);
+      return id;
+    }),
+    xfer_enqueue: ({ jobs }) => jobs.map(() => nextId++),
     conn_open: () => 1,
     conn_close: () => null,
     sftp_open: () => 7,

@@ -8,5 +8,6 @@
   "reveal_scope": "solo se pueden mostrar ficheros del directorio de registros",
   "reveal_what": "Mostrar la carpeta del registro",
   "file_manager": "no se pudo abrir el gestor de archivos: {e}",
-  "ssh_only": "solo se puede conectar por SSH"
+  "ssh_only": "solo se puede conectar por SSH",
+  "not_remembered": "No se ha podido guardar la contraseña en el llavero: {error}"
 }
