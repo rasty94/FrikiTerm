@@ -230,6 +230,8 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - **Botones** editables desde la terminal. **Menú de Hosts**: sus acciones no hacían nada; corregido, con prueba.
 - **RDP**: sonido y carpeta compartida, apagados por defecto y probados solo contra `ironrdp-server`.
 
+- [x] Publicada v0.1.7 (2026-12-27 13:55 UTC, ejecución 52104393784): 36 ficheros; sumas y procedencia verificadas, CLI y app de macOS ARM arrancadas.
+
 ## SFTP más rápido (2026-12-27, sin publicar)
 
 - `TCP_NODELAY` en la conexión SSH (directa y por proxy), 64 escrituras y 8 lecturas en vuelo por fichero (2 MB, como la ventana SSH), plazo por petición de 10 a 60 s, y hasta 8 ficheros de una carpeta a la vez (`RemoteFs::parallel_files`; solo SFTP; los de más de 1 MB, de uno en uno). Desktop y la CLI llevan la cuenta por fichero.
