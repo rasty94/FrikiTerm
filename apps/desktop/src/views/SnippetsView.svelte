@@ -7,6 +7,7 @@
   import { snippetsList, snippetsSave } from "../lib/api";
   import { errorMessage } from "../lib/errors";
   import { validateSnippets } from "../lib/snippet-logic";
+  import SnippetPresets from "../components/SnippetPresets.svelte";
   import type { Snippet } from "../lib/types";
   import Icon from "../components/Icon.svelte";
 
@@ -15,6 +16,7 @@
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let loading = $state(false);
+  let presets = $state(false);
 
   const current = $derived(sel === null ? null : (list[sel] ?? null));
 
@@ -35,6 +37,13 @@
     list.push({ name: `snippet-${list.length + 1}`, command: "" });
     sel = list.length - 1;
     notice = null;
+  }
+
+  async function addPresets(add: Snippet[]) {
+    presets = false;
+    list.push(...add);
+    sel = list.length - add.length;
+    await save();
   }
 
   function remove() {
@@ -73,6 +82,7 @@
       <span class="sub">{t("snippets.subtitle")}</span>
     </div>
     <div class="actions">
+      <button onclick={() => (presets = true)} disabled={loading}><Icon name="download" />{t("snippets.presets")}</button>
       <button onclick={add}><Icon name="plus" />{t("snippets.new")}</button>
       <button class="primary" onclick={save} disabled={loading}><Icon name="save" />{t("snippets.save")}</button>
     </div>
@@ -116,6 +126,7 @@
   </div>
 
   <ButtonBarEditor />
+  {#if presets}<SnippetPresets have={list} onadd={addPresets} onclose={() => (presets = false)} />{/if}
 </section>
 
 <style>

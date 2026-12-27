@@ -174,7 +174,8 @@ async fn progress(
     json: bool,
 ) -> Option<(String, ErrorKind)> {
     let tty = !json && std::io::stderr().is_terminal();
-    let mut totals: HashMap<u64, Option<u64>> = HashMap::new();
+    // Una carpeta puede llevar varios ficheros a la vez en el mismo trabajo.
+    let mut totals: HashMap<(u64, String), Option<u64>> = HashMap::new();
     let mut first = None;
     while let Some(ev) = rx.recv().await {
         match ev {
@@ -184,14 +185,15 @@ async fn progress(
                 if json {
                     println!("{}", json!({"event":"started","file":file,"total":total}));
                 }
-                totals.insert(id, total);
+                totals.insert((id, file), total);
             }
             QueueEvent::Progress { id, file, done } => {
                 if json {
                     println!("{}", json!({"event":"progress","file":file,"done":done}));
                 } else if tty {
-                    let total = totals.get(&id).copied().flatten();
-                    eprint!("\r\x1b[K{}", bar(&file, done, total));
+                    let key = (id, file);
+                    let total = totals.get(&key).copied().flatten();
+                    eprint!("\r\x1b[K{}", bar(&key.1, done, total));
                 }
             }
             QueueEvent::Retrying { attempt, error, .. } => {
@@ -212,7 +214,7 @@ async fn progress(
                 }
             }
             QueueEvent::Finished { id, bytes } => {
-                totals.remove(&id);
+                totals.retain(|k, _| k.0 != id);
                 if json {
                     println!("{}", json!({"event":"finished","bytes":bytes}));
                 } else if tty {
@@ -220,7 +222,7 @@ async fn progress(
                 }
             }
             QueueEvent::Failed { id, error, kind } => {
-                totals.remove(&id);
+                totals.retain(|k, _| k.0 != id);
                 if json {
                     println!("{}", json!({"event":"failed","error":error}));
                 } else {

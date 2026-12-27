@@ -12,5 +12,23 @@
   "delete": "Delete",
   "command": "Command",
   "noneSelected": "No snippet selected",
-  "noneHint": "Create one with <strong>New</strong> and save it to keep it always at hand."
+  "noneHint": "Create one with <strong>New</strong> and save it to keep it always at hand.",
+  "presets": "Common commands",
+  "presetsTitle": "Add common commands",
+  "presetsHint": "They only query and change nothing on the server. They are copied to your snippets, where you can edit them. Meant for Linux.",
+  "presetsAll": "You already have them all.",
+  "presetsAdd": "Add ({n})",
+  "preset": {
+    "disk": "Disk space",
+    "folders": "Largest folders (here)",
+    "memory": "Memory",
+    "cpu": "Processes by CPU",
+    "ports": "Listening ports",
+    "failed": "Failed services",
+    "errors": "Today's errors",
+    "live": "Live log",
+    "logins": "Latest logins",
+    "network": "IP and routes",
+    "containers": "Containers"
+  }
 }

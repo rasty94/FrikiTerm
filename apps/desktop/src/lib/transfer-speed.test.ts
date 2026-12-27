@@ -34,3 +34,21 @@ test("lo reanudado no cuenta, y una carpeta suma sus ficheros", () => {
   send({ type: "progress", id: 1, file: "b", done: MB });
   expect(job().speed).toBe(4 * MB);
 });
+
+test("ficheros a la vez: la fila no salta de uno a otro y la velocidad los suma", () => {
+  send({ type: "started", id: 1, file: "a", total: 4 * MB, offset: 0 });
+  send({ type: "started", id: 1, file: "b", total: 2 * MB, offset: 0 });
+  vi.advanceTimersByTime(200);
+  send({ type: "progress", id: 1, file: "a", done: MB });
+  send({ type: "progress", id: 1, file: "b", done: MB });
+  expect(job()).toMatchObject({ file: "a", done: MB, total: 4 * MB });
+  vi.advanceTimersByTime(300);
+  send({ type: "progress", id: 1, file: "a", done: 4 * MB });
+  expect(job().speed).toBe(10 * MB); // 5 MB en medio segundo
+  send({ type: "progress", id: 1, file: "a", done: 4 * MB }); // aviso final repetido
+  send({ type: "progress", id: 1, file: "b", done: 1.5 * MB });
+  expect(job()).toMatchObject({ file: "b", done: 1.5 * MB, total: 2 * MB });
+  vi.advanceTimersByTime(500);
+  send({ type: "progress", id: 1, file: "b", done: 2 * MB });
+  expect(job().speed).toBe((10 * MB + 2 * MB) / 2);
+});

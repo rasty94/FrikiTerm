@@ -12,6 +12,10 @@ describe("normalizeSettings", () => {
     expect(s.scrollback).toBe(0);
     expect(normalizeSettings({ fontSize: 12.6 }).fontSize).toBe(13);
   });
+  it("acota los parámetros de SSH y SFTP", () => {
+    const s = normalizeSettings({ sshTimeout: 0, sshKeepalive: 0, sftpFiles: 99, sftpLimit: NaN });
+    expect(s).toEqual({ ...DEFAULT_SETTINGS, sshTimeout: 1, sshKeepalive: 0, sftpFiles: 16 });
+  });
   it("descarta enums y tipos inválidos", () => {
     const s = normalizeSettings({ theme: "neon", cursorStyle: 3, fontSize: "x", cursorBlink: "sí" });
     expect(s).toEqual(DEFAULT_SETTINGS);

@@ -13,5 +13,17 @@
   "exists": "la sesión '{name}' ya existe",
   "skipped": "{count} omitidas por existir",
   "rdp_filter": "Escritorio remoto (.rdp)",
-  "no_password": "este protocolo no usa una contraseña guardada"
+  "no_password": "este protocolo no usa una contraseña guardada",
+  "bad_mac": "dirección MAC no válida (ejemplo: 00:11:22:33:44:55)",
+  "no_mac": "el host no tiene dirección MAC",
+  "check_indirect": "el host se alcanza por un salto o un proxy: desde aquí no se puede comprobar directamente",
+  "check_timeout": "sin respuesta en {s} s",
+  "check_no_address": "el nombre no tiene ninguna dirección",
+  "check_no_network": "este protocolo no usa la red",
+  "info_unsupported": "este equipo no permite consultar su estado: hace falta un sistema tipo Unix con «sh»",
+  "lan_bad_network": "escribe la red con su máscara (ejemplo: 192.168.1.0/24)",
+  "lan_not_private": "solo se puede buscar en redes privadas",
+  "lan_too_big": "la red es demasiado grande: como mucho /{prefix}",
+  "lan_bad_ports": "indica entre 1 y {n} puertos válidos",
+  "bad_chars": "la dirección, el usuario o el salto tienen caracteres no válidos"
 }

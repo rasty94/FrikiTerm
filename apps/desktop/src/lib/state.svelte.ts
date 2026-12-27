@@ -102,6 +102,8 @@ export const app = $state({
   confirm: null as { text: string; ok: string; resolve: (v: boolean) => void } | null,
   /** Host a conectar por SFTP al entrar en la vista (lo consume SftpView). */
   sftpHost: null as string | null,
+  /** Host cuya ficha se enseña en lugar de la lista. */
+  hostInfo: null as string | null,
   /** Espacio de trabajo guardado de la sesión anterior, pendiente de que el usuario lo restaure. */
   restore: loadWorkspace(),
   /** Barras de botones (`buttonbars_list`); las usa la barra bajo el terminal y el editor de Snippets. */
@@ -204,8 +206,13 @@ export const paneInputs = new Map<number, PaneInput>();
 
 export const tabById = (id: number) => app.tabs.find((t) => t.id === id);
 
-export function openTab(target: TermTarget, title: string): void {
+/** Comando que un panel recién creado escribe al abrirse (hoja -> comando). Se consume al montar el
+ *  panel y no se guarda con la pestaña: reabrirla o reconectar no lo repite. */
+export const pendingRuns = new Map<number, string>();
+
+export function openTab(target: TermTarget, title: string, run?: string): void {
   const root = newLeaf(target, title);
+  if (run) pendingRuns.set(root.id, run);
   addTab(root, title, false);
 }
 

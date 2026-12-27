@@ -22,5 +22,6 @@
   "startRec": "Grabar sesión",
   "recording": "Grabando la sesión",
   "broadcastTitle": "Lo que escribas se envía a todos los paneles abiertos de la pestaña",
-  "dimsLabel": "Tamaño en columnas por filas"
+  "dimsLabel": "Tamaño en columnas por filas",
+  "runGaveUp": "No se ha escrito el comando porque el servidor no ha llegado a quedar listo. Puedes copiarlo y pegarlo tú:\n\n{command}"
 }

@@ -95,6 +95,8 @@ export interface SessionConfig {
   otp?: OtpLink | null;
   /** Barra de botones por defecto al abrir la sesión (ausente = la última usada). */
   button_bar?: string | null;
+  /** Dirección MAC para encender el equipo por red (ausente = no se ofrece). */
+  mac?: string | null;
   /** Solo con RDP: perfil de rendimiento (ausente = `auto`). */
   rdp_quality?: RdpQuality;
   /** Último perfil negociado en `auto` (lo escribe la app). */
@@ -350,6 +352,16 @@ export interface DesktopSettings {
   restoreQuick: boolean;
   /** Idioma de la interfaz: "auto" = el del sistema. */
   language: "auto" | "es" | "en";
+  /** Valores generales de SSH (segundos e intentos): para los hosts que conservan el de fábrica. */
+  sshTimeout: number;
+  sshKeepalive: number;
+  sshKeepaliveMax: number;
+  sshReconnect: number;
+  sftpJobs: number;
+  sftpFiles: number;
+  sftpRetries: number;
+  /** KB/s; 0 = sin límite. */
+  sftpLimit: number;
 }
 
 /** Metadatos de un host (no secretos); los escribe el backend. `hosts_meta()` -> Record<nombre, HostMeta>. */
@@ -367,3 +379,29 @@ export interface SerialPortInfo {
   /** Orientativa (USB, Bluetooth...); puede estar vacía. */
   description: string;
 }
+
+/** Ficha del host (`host_info`): lo que falte en el servidor llega a null o vacío. */
+export interface HostInfo {
+  os: string;
+  root: boolean;
+  /** `sudo`, `doas` o vacío. */
+  privilege: string;
+  uptimeSecs: number | null;
+  load: number | null;
+  cpus: number | null;
+  memPct: number | null;
+  disks: { mount: string; pct: number; totalKb: number }[];
+  pkg: string | null;
+  /** null = sin systemd. */
+  services: { name: string; failed: boolean; description: string }[] | null;
+  ports: number[];
+  engine: "docker" | "podman" | null;
+  engineError: string | null;
+  containers: { name: string; state: string; image: string }[];
+}
+
+// ---- Búsqueda en la LAN ----
+
+export interface LanNetwork { name: string; network: string }
+export interface LanFound { ip: string; port: number; protocol: "ssh" | "rdp"; name: string | null; software: string | null }
+export type LanEvent = { type: "progress"; done: number; total: number } | ({ type: "found" } & LanFound);

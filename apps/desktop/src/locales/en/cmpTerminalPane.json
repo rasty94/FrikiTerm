@@ -22,5 +22,6 @@
   "startRec": "Record session",
   "recording": "Recording the session",
   "broadcastTitle": "What you type is sent to all open panes in the tab",
-  "dimsLabel": "Size in columns by rows"
+  "dimsLabel": "Size in columns by rows",
+  "runGaveUp": "The command was not typed because the server did not become ready. You can copy it and paste it yourself:\n\n{command}"
 }

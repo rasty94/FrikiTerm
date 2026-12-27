@@ -1,10 +1,11 @@
 // Único sitio que llama a `invoke`. Un envoltorio tipado por comando de Rust.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
-  AppEvent, ConnId, DesktopSettings, EntryDto, Forward, ForwardId, ForwardStatus, FsRef, HostMeta, ImportReport, JobId,
+  AppEvent, ConnId, DesktopSettings, EntryDto, Forward, ForwardId, ForwardStatus, FsRef, HostInfo, HostMeta, ImportReport, JobId,
   ButtonBar, KeyInfo, PromptAnswer, PromptId, RdpEvent, RdpId, RdpInput, SessionConfig, SftpId, Snippet, TermEvent, TermId, TermTarget,
   XferJob,
 } from "./types";
+import type { LanEvent, LanNetwork } from "./types";
 import type { SerialPortInfo } from "./types";
 import type { OtpAddReq, OtpCode, OtpEntry } from "./types";
 
@@ -28,6 +29,22 @@ export const hostSave = (host: SessionConfig, previousName: string | null): Prom
 export const hostPasswordSet = (name: string, password: string | null): Promise<void> =>
   invoke("host_password_set", { name, password });
 export const hostDelete = (name: string): Promise<void> => invoke("host_delete", { name });
+/** Abre un TCP al puerto del host, sin identificarse. */
+export const hostCheck = (name: string): Promise<{ ip: string; ms: number }> => invoke("host_check", { name });
+/** Envía el paquete de encendido por red (Wake-on-LAN). No hay respuesta que esperar. */
+export const hostWake = (name: string): Promise<void> => invoke("host_wake", { name });
+/** Redes privadas de este equipo, para buscar en ellas. */
+export const lanNetworks = (): Promise<LanNetwork[]> => invoke("lan_networks");
+/** Prueba los puertos en toda la red. Termina al acabar o con `lanStop`. */
+export function lanScan(network: string, sshPorts: number[], rdpPorts: number[], onEvent: (e: LanEvent) => void): Promise<void> {
+  const events = new Channel<LanEvent>();
+  events.onmessage = onEvent;
+  return invoke("lan_scan", { network, sshPorts, rdpPorts, events });
+}
+export const lanStop = (): Promise<void> => invoke("lan_stop");
+export const lanMac = (ip: string): Promise<string | null> => invoke("lan_mac", { ip });
+/** Estado del servidor, sin cambiar nada en él. */
+export const hostInfo = (conn: ConnId): Promise<HostInfo> => invoke("host_info", { conn });
 export const hostsImportSshConfig = (): Promise<ImportReport> => invoke("hosts_import_ssh_config");
 /** Importa de PuTTY, SecureCRT, Escritorio remoto (.rdp), mRemoteNG o Remmina. Sin `path` abre el diálogo nativo (carpeta para SecureCRT y Remmina, `.xml` para mRemoteNG). */
 export const hostsImport = (source: "putty" | "securecrt" | "rdp" | "mremoteng" | "remmina", path?: string): Promise<ImportReport> =>
@@ -86,12 +103,15 @@ export const rdpClose = (id: RdpId): Promise<void> => invoke("rdp_close", { id }
 
 // ---- Conexiones (solo SSH) ----
 
-export const connOpen = (host: string): Promise<ConnId> => invoke("conn_open", { host });
+/** Con `tool` no activa las redirecciones del host ni cuenta como conexión reciente. */
+export const connOpen = (host: string, tool = false): Promise<ConnId> => invoke("conn_open", { host, tool });
 export const connClose = (conn: ConnId): Promise<void> => invoke("conn_close", { conn });
 
 // ---- SFTP y transferencias ----
 
 export const sftpOpen = (conn: ConnId): Promise<SftpId> => invoke("sftp_open", { conn });
+/** Carpeta personal en el servidor (`/` si no la da). */
+export const sftpHome = (sftp: SftpId): Promise<string> => invoke("sftp_home", { sftp });
 export const localRoot = (): Promise<string> => invoke("local_root");
 export const localPickRoot = (): Promise<string | null> => invoke("local_pick_root");
 export const fsList = (fs: FsRef, path: string): Promise<EntryDto[]> =>

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, MutexGuard, PoisonError};
 
 use friki_xfer::local::LocalFs;
-use friki_xfer::queue::{Direction as QDir, Job, Queue, QueueEvent, QueueOptions, Resume};
+use friki_xfer::queue::{Direction as QDir, Job, Queue, QueueEvent, Resume};
 use friki_xfer::{Entry, Kind, RemoteFs, join, safe_name};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
@@ -179,6 +179,20 @@ pub async fn sftp_open_op(state: &AppState, conn: ConnId) -> Result<SftpId, CmdE
         paused: AtomicBool::new(false),
         conn: Some(conn),
     }))
+}
+
+/// Carpeta en la que empieza el panel remoto: la personal, o `/` si el servidor no la da.
+#[tauri::command]
+pub async fn sftp_home(state: State<'_, AppState>, sftp: SftpId) -> Result<String, CmdError> {
+    sftp_home_op(&state, sftp).await
+}
+
+pub async fn sftp_home_op(state: &AppState, sftp: SftpId) -> Result<String, CmdError> {
+    let home = remote_fs(state, sftp)?.home().await;
+    Ok(home
+        .ok()
+        .filter(|h| h.starts_with('/') && check_path(h).is_ok())
+        .unwrap_or_else(|| "/".into()))
 }
 
 /// Raíz inicial del panel local. En Android, `FrikiTerm/` dentro de la carpeta de descargas de la app
@@ -416,7 +430,12 @@ fn ensure_queue(state: &AppState, sftp: SftpId, root: &str) -> Result<(), CmdErr
     let local: Arc<dyn RemoteFs> = Arc::new(local_fs(root)?);
     let seq = state.queue_seq.fetch_add(1, Relaxed) + 1;
     let (tx, rx) = mpsc::unbounded_channel();
-    let mut queue = Queue::new(local, handle.0, QueueOptions::default(), tx);
+    let mut queue = Queue::new(
+        local,
+        handle.0,
+        super::settings::current().queue_options(),
+        tx,
+    );
     if let Some(conn) = handle.2 {
         // Tras un corte de red reabre SFTP sobre la misma conexión (si ya no existe, el trabajo falla).
         let st = state.clone();

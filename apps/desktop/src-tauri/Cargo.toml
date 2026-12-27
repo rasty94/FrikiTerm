@@ -1,6 +1,6 @@
 [package]
 name = "friki-desktop"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -35,7 +35,10 @@ toml = "1.2.2"
 directories = "6.0.0"
 # Misma spec que friki-ssh: parsear claves (`keys_list`, `key_import`).
 russh = { version = "0.65", default-features = false, features = ["aws-lc-rs", "rsa"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util"] }
+# Búsqueda en la LAN: redes del equipo y nombre de cada IP.
+if-addrs = "0.16"
+dns-lookup = "4"
 zeroize = { version = "1", features = ["serde"] }
 thiserror = "2"
 anyhow = "1"

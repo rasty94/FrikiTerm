@@ -229,3 +229,33 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - **Contraseñas**: campo en el formulario (SSH y RDP), en el llavero; `keyboard-interactive` que solo pide la contraseña se trata como `password`; la reconexión vuelve a mirar el llavero; aviso si no se puede guardar.
 - **Botones** editables desde la terminal. **Menú de Hosts**: sus acciones no hacían nada; corregido, con prueba.
 - **RDP**: sonido y carpeta compartida, apagados por defecto y probados solo contra `ironrdp-server`.
+
+- [x] Publicada v0.1.7 (2026-12-27 13:55 UTC, ejecución 52104393784): 36 ficheros; sumas y procedencia verificadas, CLI y app de macOS ARM arrancadas.
+
+## SFTP más rápido (2026-12-27, sin publicar)
+
+- `TCP_NODELAY` en la conexión SSH (directa y por proxy), 64 escrituras y 8 lecturas en vuelo por fichero (2 MB, como la ventana SSH), plazo por petición de 10 a 60 s, y hasta 8 ficheros de una carpeta a la vez (`RemoteFs::parallel_files`; solo SFTP; los de más de 1 MB, de uno en uno). Desktop y la CLI llevan la cuenta por fichero.
+- **Medido** contra el sshd de OpenSSH del Mac con 20 ms de ida y vuelta simulados (antes → ahora; `sftp` del sistema): subir 100 MB 11,6 → 3,1 s (2,4); bajar 100 MB 2,4 → 2,5 s (2,9); subir 200 ficheros de 4 KB 45,7 → 4,4 s (15,7); bajarlos 21,1 → 3,2 s (21,2). Contenido idéntico en todas. Los tiempos de `sftp` incluyen conectar (0,6 s).
+- Con la línea a 250 KB/s, bajar 5 MB daba un `Timeout` y un reintento (30,2 s); ahora ninguno (20,5 s).
+
+## Parámetros generales de SSH y SFTP en Ajustes (2026-12-27, sin publicar)
+
+- `desktop.toml`: `sshTimeout`, `sshKeepalive`, `sshKeepaliveMax`, `sshReconnect`, `sftpJobs`, `sftpFiles`, `sftpRetries` y `sftpLimit` (KB/s). Se aplican en terminal, SFTP y bastión RDP (`DesktopSettings::apply_ssh`), y al crear cada cola (`queue_options`). La CLI y la TUI no los leen.
+- Límite conocido: los TOML de sesión siempre escriben el plazo y el keepalive, así que un host puesto a mano al valor de fábrica (15 s, 30 s) también toma el general.
+
+## Herramientas de host (2026-12-27, sin publicar)
+
+- Diseño en `docs/disenos/2026-12-27-herramientas-de-host.md`. Menú del host: comprobar (`host_check`, TCP con 5 s), encender por red (`host_wake`, campo `mac` de la sesión), copiar dirección y comando `ssh`, instalar clave.
+- **Ficha** (`HostInfoView`, `host_info`): `cmd/host_info.sh` por la entrada estándar de `sh -s`, solo lectura y sin `sudo`; conexión propia (`conn_open` con `tool`), sin redirecciones ni contar como reciente. No llama a Podman si el usuario no tiene almacén, porque `podman ps` lo crearía.
+- **Acciones**: el comando se escribe en una pestaña nueva cuando el servidor lleva 300 ms callado (`whenQuiet`); si en 10 s no ocurre, no se escribe y se ofrece copiarlo. Lo que cambia algo se confirma antes. En Proxmox se actualiza con `apt full-upgrade`.
+- «Comandos típicos» en Snippets (`snippet-presets.ts`) y SFTP en la carpeta personal (`RemoteFs::home`).
+- **Comprobado**: la consulta en contenedores de Alpine 3.25, Debian 13, Rocky 10.3 y Ubuntu 24.04 con systemd (un servicio fallido a propósito), y por SSH contra `docker/sshd-test` (Debian 12), igual que el SFTP; el resto, con pruebas y el backend simulado. **Sin comprobar**: encender un equipo real, Proxmox, Podman y las acciones en la app real.
+
+## Buscar equipos en la red (2026-12-27, sin publicar)
+
+- [x] **«Buscar en la red» en el formulario del host** (Desktop, no en Android): red y puertos editables, resultados según llegan, filtro, parar, y aviso de los ya guardados. Diseño en `docs/disenos/2026-12-27-buscar-en-la-lan.md`. Dependencias nuevas: `if-addrs` y `dns-lookup`. Comprobado: 5 pruebas en Rust con servidores locales (SSH, RDP y un puerto que no es SSH), el saludo de un OpenSSH 9.2 real leído aparte, unidad y navegador; las dos librerías compilan para Android y Windows. **Sin recorrer ninguna red real.**
+
+## Repaso de seguridad de la 0.1.8 (2026-12-27)
+
+- [x] **Dependencias**: actualizadas las compatibles con Rust 1.89 y con al menos 7 días publicadas; `cargo deny`, `cargo audit` y `npm audit` limpios (`zbus`, exceptuada). También las de `fuzz`. `gitleaks` sin hallazgos en los commits de la rama.
+- [x] **Revisión del código nuevo**: cinco hallazgos, corregidos con su prueba. (1) Dos ficheros cuyo nombre es el mismo en disco (`a` y `A` en macOS y Windows, o `x` y `x.friki-part`) podían copiarse a la vez y mezclarse: ahora cada destino se reserva. (2) La ficha del host aceptaba salida sin límite: tope de 1 MB. (3) `sudo`/`doas` se tomaba del servidor sin validar. (4) Filas repetidas rompían la ficha. (5) Caracteres de control en la dirección, el usuario o el salto de un perfil: se rechazan al guardar y se quitan al copiar.

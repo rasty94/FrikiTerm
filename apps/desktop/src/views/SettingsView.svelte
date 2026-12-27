@@ -1,7 +1,7 @@
 <script lang="ts">
   import { app, updateSettings } from "../lib/state.svelte";
   import { t } from "../lib/i18n.svelte";
-  import { FONT_MAX, FONT_MIN, SCROLLBACK_MAX } from "../lib/settings";
+  import { FONT_MAX, FONT_MIN, LIMITS, SCROLLBACK_MAX } from "../lib/settings";
   import { isMac, SHORTCUTS, shortcutLabel } from "../lib/shortcuts";
   import type { DesktopSettings } from "../lib/types";
 
@@ -20,6 +20,16 @@
       <button type="button" role="radio" aria-checked={value === v} onclick={() => pick(v)}>{text}</button>
     {/each}
   </div>
+{/snippet}
+
+{#snippet param(key: keyof typeof LIMITS, label: string, note: string)}
+  <label class="row">
+    <span class="lbl">{label} {#if note}<small>{note}</small>{/if}</span>
+    <input class="narrow" type="number" min={LIMITS[key][0]} max={LIMITS[key][1]} value={s[key]} onchange={(e) => {
+      set({ [key]: num(e) });
+      e.currentTarget.value = String(app.settings[key]); // Si se ha acotado al valor que ya había, Svelte no lo repinta.
+    }} />
+  </label>
 {/snippet}
 
 <div class="view settings">
@@ -84,6 +94,24 @@
       <span class="lbl">{t("settings.sessions.restoreQuick")}</span>
       <input type="checkbox" checked={s.restoreQuick} onchange={(e) => set({ restoreQuick: chk(e) })} />
     </label>
+  </section>
+
+  <section class="panel">
+    <h2>{t("settings.ssh.title")}</h2>
+    <p class="hint">{t("settings.ssh.hint")}</p>
+    {@render param("sshTimeout", t("settings.ssh.timeout"), t("settings.ssh.seconds"))}
+    {@render param("sshKeepalive", t("settings.ssh.keepalive"), t("settings.ssh.secondsOff"))}
+    {@render param("sshKeepaliveMax", t("settings.ssh.keepaliveMax"), "")}
+    {@render param("sshReconnect", t("settings.ssh.reconnect"), t("settings.ssh.zeroOff"))}
+  </section>
+
+  <section class="panel">
+    <h2>{t("settings.sftp.title")}</h2>
+    <p class="hint">{t("settings.sftp.hint")}</p>
+    {@render param("sftpJobs", t("settings.sftp.jobs"), "")}
+    {@render param("sftpFiles", t("settings.sftp.files"), t("settings.sftp.filesNote"))}
+    {@render param("sftpRetries", t("settings.sftp.retries"), "")}
+    {@render param("sftpLimit", t("settings.sftp.limit"), t("settings.sftp.limitUnit"))}
   </section>
 
   <section class="panel">

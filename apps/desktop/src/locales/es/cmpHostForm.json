@@ -114,5 +114,6 @@
   "passwordHint": "Se guarda en el llavero del sistema, no en el fichero del host.",
   "forgetPassword": "Olvidar la contraseña guardada",
   "passwordForgotten": "Contraseña olvidada",
-  "passwordFailed": "Host guardado, pero la contraseña no: {error}"
+  "passwordFailed": "Host guardado, pero la contraseña no: {error}",
+  "mac": "Dirección MAC (para encender por red)"
 }

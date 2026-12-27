@@ -9,7 +9,7 @@ mod i18n;
 mod integration;
 mod state;
 
-use cmd::{fwd, hosts, keys, meta, otp, rdp, serial, settings, sftp, term};
+use cmd::{fwd, hosts, info, keys, lan, meta, otp, rdp, serial, settings, sftp, term, tools};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -42,6 +42,13 @@ pub fn run() {
             hosts::host_save,
             hosts::host_password_set,
             hosts::host_delete,
+            tools::host_check,
+            tools::host_wake,
+            info::host_info,
+            lan::lan_networks,
+            lan::lan_scan,
+            lan::lan_stop,
+            lan::lan_mac,
             hosts::hosts_import_ssh_config,
             hosts::hosts_import,
             term::term_open,
@@ -51,6 +58,7 @@ pub fn run() {
             term::conn_open,
             term::conn_close,
             sftp::sftp_open,
+            sftp::sftp_home,
             sftp::local_root,
             sftp::local_pick_root,
             sftp::fs_list,

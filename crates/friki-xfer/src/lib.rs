@@ -112,6 +112,10 @@ pub trait RemoteFs: Send + Sync {
     async fn target(&self, path: &str) -> Result<Option<Entry>> {
         self.stat(path).await
     }
+    /// Carpeta en la que empieza la sesión (la personal del usuario en SFTP).
+    async fn home(&self) -> Result<String> {
+        Ok("/".into())
+    }
     async fn mkdir(&self, path: &str) -> Result<()>;
     async fn remove_file(&self, path: &str) -> Result<()>;
     async fn remove_dir(&self, path: &str) -> Result<()>;
@@ -129,6 +133,10 @@ pub trait RemoteFs: Send + Sync {
     /// la cola escribe directo, sin `.friki-part` ni `rename`.
     fn atomic_writes(&self) -> bool {
         false
+    }
+    /// Máximo de ficheros de una misma carpeta que admite copiar a la vez esta conexión.
+    fn parallel_files(&self) -> usize {
+        1
     }
     /// Nombre corto para mensajes (`sftp://user@host`).
     fn label(&self) -> String;

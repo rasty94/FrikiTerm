@@ -27,6 +27,7 @@ pub(crate) async fn connect(
         let mut s = TcpStream::connect((phost.as_str(), pport))
             .await
             .map_err(|e| e.to_string())?;
+        let _ = s.set_nodelay(true);
         match kind {
             ProxyKind::Http => http_connect(&mut s, host, port).await,
             ProxyKind::Socks5 => socks5_connect(&mut s, host, port).await,

@@ -1,0 +1,16 @@
+{
+  "title": "Buscar en la red",
+  "network": "Red",
+  "sshPorts": "Puertos SSH",
+  "rdpPorts": "Puertos RDP",
+  "search": "Buscar",
+  "stop": "Parar",
+  "hint": "Prueba esos puertos en cada dirección, sin intentar entrar en ningún equipo. Solo redes privadas, hasta /22. Separa varios puertos con comas.",
+  "progress": "Progreso de la búsqueda",
+  "running": "Buscando… Encontrados: {n}",
+  "stopped": "Búsqueda parada. Encontrados: {n}",
+  "done": "Búsqueda terminada. Encontrados: {n}",
+  "none": "Revisa la red y los puertos. En macOS, comprueba también que FrikiTerm tenga permiso en Privacidad y seguridad > Red local.",
+  "filter": "Filtrar los encontrados",
+  "saved": "Ya guardado como «{name}»"
+}

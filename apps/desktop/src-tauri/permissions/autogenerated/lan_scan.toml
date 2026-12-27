@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-lan-scan"
+description = "Enables the lan_scan command without any pre-configured scope."
+commands.allow = ["lan_scan"]
+
+[[permission]]
+identifier = "deny-lan-scan"
+description = "Denies the lan_scan command without any pre-configured scope."
+commands.deny = ["lan_scan"]

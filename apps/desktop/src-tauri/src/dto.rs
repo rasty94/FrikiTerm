@@ -495,6 +495,20 @@ pub struct DesktopSettings {
     pub restore_quick: bool,
     /// Idioma de la interfaz: `auto` (el del sistema), `es` o `en`.
     pub language: String,
+    /// Valores generales de SSH: valen para los hosts que conservan el de fábrica.
+    pub ssh_timeout: u64,
+    /// Segundos entre keepalives; 0 = desactivado.
+    pub ssh_keepalive: u64,
+    pub ssh_keepalive_max: u32,
+    /// Intentos de reconexión automática; 0 = desactivada.
+    pub ssh_reconnect: u32,
+    /// Transferencias a la vez por servidor y carpeta local.
+    pub sftp_jobs: usize,
+    /// Ficheros a la vez dentro de una carpeta.
+    pub sftp_files: usize,
+    pub sftp_retries: u32,
+    /// KB/s; 0 = sin límite.
+    pub sftp_limit: u64,
 }
 
 impl Default for DesktopSettings {
@@ -511,6 +525,14 @@ impl Default for DesktopSettings {
             confirm_close: true,
             restore_quick: false,
             language: "auto".into(),
+            ssh_timeout: 15,
+            ssh_keepalive: 30,
+            ssh_keepalive_max: 3,
+            ssh_reconnect: 0,
+            sftp_jobs: 2,
+            sftp_files: 8,
+            sftp_retries: 3,
+            sftp_limit: 0,
         }
     }
 }

@@ -11,6 +11,7 @@
   import PromptModal from "./components/PromptModal.svelte";
   import ConfirmModal from "./components/ConfirmModal.svelte";
   import HostsView from "./views/HostsView.svelte";
+  import HostInfoView from "./views/HostInfoView.svelte";
   import Workspace from "./views/Workspace.svelte";
   import SftpView from "./views/SftpView.svelte";
   import KeychainView from "./views/KeychainView.svelte";
@@ -110,7 +111,7 @@
 <div class="shell" class:kb={kb !== null} style={kb ? `height: ${kb.h}px; transform: translateY(${kb.top}px)` : undefined}>
   <NavRail />
   <main class:bare={app.view === "terminal"}>
-    {#if app.view === "hosts"}<HostsView />
+    {#if app.view === "hosts"}{#if app.hostInfo}<HostInfoView name={app.hostInfo} />{:else}<HostsView />{/if}
     {:else if app.view === "sftp"}<SftpView />
     {:else if app.view === "keychain"}<KeychainView />
     {:else if app.view === "snippets"}<SnippetsView />

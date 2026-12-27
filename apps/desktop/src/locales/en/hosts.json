@@ -38,5 +38,18 @@
   "noResults": "No results",
   "emptyFolder": "Empty folder",
   "noMatch": "No host matches “{query}”.",
-  "folderNone": "There are no hosts in this folder."
+  "folderNone": "There are no hosts in this folder.",
+  "check": "Check if it responds",
+  "checkOk": "{name} responds: {ip}, port {port}, {ms} ms",
+  "checkFail": "{name} does not respond: {error}",
+  "wake": "Wake on LAN",
+  "wakeSent": "Wake-up packet sent to {name}. It may take a while to start.",
+  "copyAddress": "Copy address",
+  "copySsh": "Copy SSH command",
+  "copied": "Copied: {text}",
+  "installKey": "Install my key…",
+  "installKeyTitle": "Install a key on “{name}”",
+  "installKeyHint": "The public key is added to the host user's authorized_keys. If it was already there, nothing changes.",
+  "installing": "Installing…",
+  "info": "Host status"
 }

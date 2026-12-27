@@ -417,3 +417,154 @@ async fn rechazo_del_servidor_con_destino_existente_lo_reemplaza() {
     assert!(!b.path().join("f.friki-part").exists());
     assert_eq!(r.renames.load(SeqCst), 2);
 }
+
+/// Remoto que admite varios ficheros a la vez, con cierto retraso y un nombre que no se deja abrir.
+struct Paralelo {
+    inner: LocalFs,
+    malo: &'static str,
+    abiertos: AtomicU32,
+    maximo: AtomicU32,
+}
+
+#[async_trait::async_trait]
+impl RemoteFs for Paralelo {
+    async fn list(&self, p: &str) -> Result<Vec<Entry>> {
+        self.inner.list(p).await
+    }
+    async fn stat(&self, p: &str) -> Result<Option<Entry>> {
+        self.inner.stat(p).await
+    }
+    async fn mkdir(&self, p: &str) -> Result<()> {
+        self.inner.mkdir(p).await
+    }
+    async fn remove_file(&self, p: &str) -> Result<()> {
+        self.inner.remove_file(p).await
+    }
+    async fn remove_dir(&self, p: &str) -> Result<()> {
+        self.inner.remove_dir(p).await
+    }
+    async fn rename(&self, a: &str, b: &str) -> Result<()> {
+        self.abiertos.fetch_sub(1, SeqCst);
+        self.inner.rename(a, b).await
+    }
+    async fn open_read(&self, p: &str, o: u64) -> Result<Reader> {
+        self.inner.open_read(p, o).await
+    }
+    async fn open_write(&self, p: &str, o: u64) -> Result<Writer> {
+        if p.contains(self.malo) {
+            return Err(Error::PermissionDenied(p.into()));
+        }
+        let n = self.abiertos.fetch_add(1, SeqCst) + 1;
+        self.maximo.fetch_max(n, SeqCst);
+        let w = self.inner.open_write(p, o).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        w
+    }
+    async fn set_mtime(&self, p: &str, m: i64) -> Result<()> {
+        self.inner.set_mtime(p, m).await
+    }
+    fn parallel_files(&self) -> usize {
+        4
+    }
+    fn label(&self) -> String {
+        "paralelo".into()
+    }
+}
+
+fn paralelo(p: &Path, malo: &'static str) -> Arc<Paralelo> {
+    Arc::new(Paralelo {
+        inner: LocalFs::new(p),
+        malo,
+        abiertos: AtomicU32::new(0),
+        maximo: AtomicU32::new(0),
+    })
+}
+
+#[tokio::test]
+async fn una_carpeta_copia_varios_ficheros_a_la_vez() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::create_dir_all(a.path().join("d/sub")).unwrap();
+    for i in 0..12 {
+        std::fs::write(a.path().join(format!("d/{i}")), data(1000 + i)).unwrap();
+        std::fs::write(a.path().join(format!("d/sub/{i}")), data(50 + i)).unwrap();
+    }
+    let r = paralelo(b.path(), "-ninguno-");
+    let (q, _rx) = queue(fs(a.path()), r.clone(), QueueOptions::default());
+    q.push(job("d", "d", true));
+    assert_eq!(q.wait().await, (1, 0));
+    assert_eq!(r.maximo.load(SeqCst), 4);
+    for i in 0..12 {
+        assert_eq!(
+            std::fs::read(b.path().join(format!("d/{i}"))).unwrap(),
+            data(1000 + i)
+        );
+        assert_eq!(
+            std::fs::read(b.path().join(format!("d/sub/{i}"))).unwrap(),
+            data(50 + i)
+        );
+    }
+}
+
+/// `x` se escribe en `x.friki-part`: si el origen trae un fichero con ese nombre, no pueden ir a la vez.
+#[tokio::test]
+async fn dos_copias_no_comparten_parcial() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::create_dir(a.path().join("d")).unwrap();
+    std::fs::write(a.path().join("d/x"), data(90_000)).unwrap();
+    std::fs::write(a.path().join("d/x.friki-part"), vec![7; 90_000]).unwrap();
+    let r = paralelo(b.path(), "-ninguno-");
+    let (q, _rx) = queue(fs(a.path()), r.clone(), QueueOptions::default());
+    // También entre trabajos distintos de la cola.
+    q.push(job("d", "d", true));
+    q.push(job("d/x", "d/x", false));
+    assert_eq!(q.wait().await, (2, 0));
+    assert_eq!(r.maximo.load(SeqCst), 1);
+    assert_eq!(std::fs::read(b.path().join("d/x")).unwrap(), data(90_000));
+}
+
+#[tokio::test]
+async fn los_ficheros_grandes_no_van_a_la_vez() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::create_dir(a.path().join("d")).unwrap();
+    for i in 0..3 {
+        std::fs::write(a.path().join(format!("d/{i}")), data(1024 * 1024 + 1)).unwrap();
+    }
+    let r = paralelo(b.path(), "-ninguno-");
+    let (q, _rx) = queue(fs(a.path()), r.clone(), QueueOptions::default());
+    q.push(job("d", "d", true));
+    assert_eq!(q.wait().await, (1, 0));
+    assert_eq!(r.maximo.load(SeqCst), 1);
+}
+
+#[tokio::test]
+async fn si_uno_falla_los_demas_paran_y_no_dejan_parciales() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::create_dir(a.path().join("d")).unwrap();
+    for i in 0..30 {
+        std::fs::write(a.path().join(format!("d/{i:02}")), data(1000)).unwrap();
+    }
+    let (q, mut rx) = queue(
+        fs(a.path()),
+        paralelo(b.path(), "02"),
+        QueueOptions::default(),
+    );
+    q.push(job("d", "d", true));
+    assert_eq!(q.wait().await, (0, 1));
+    let evs = drain(&mut rx);
+    assert!(
+        matches!(
+            evs.last(),
+            Some(QueueEvent::Failed {
+                kind: ErrorKind::PermissionDenied,
+                ..
+            })
+        ),
+        "{evs:?}"
+    );
+    let left: Vec<_> = std::fs::read_dir(b.path().join("d"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert!(left.len() < 10, "no ha parado: {left:?}");
+    assert!(!left.iter().any(|n| n.ends_with(".friki-part")), "{left:?}");
+}

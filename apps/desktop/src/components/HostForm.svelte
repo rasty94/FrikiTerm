@@ -15,6 +15,8 @@
   } from "../lib/hostForm";
   import { withOtpLink } from "../lib/otp-logic";
   import Icon from "./Icon.svelte";
+  import LanSearch from "./LanSearch.svelte";
+  import { fillFrom } from "../lib/lan";
   import { isAndroid } from "../lib/shortcuts";
   import { t } from "../lib/i18n.svelte";
 
@@ -111,6 +113,7 @@
   let logInput = $state(start.log?.log_input ?? false);
   let error = $state("");
   let saving = $state(false);
+  let lan = $state(false);
   let password = $state("");
   let ports = $state<SerialPortInfo[]>([]);
   let portsError = $state("");
@@ -166,6 +169,7 @@
       forwards: isSsh ? fwd.map(fromRow) : [],
       log: logPath.trim() ? { path: logPath.trim(), append: logAppend, log_input: logInput } : null,
       button_bar: d.button_bar || null,
+      mac: isNet ? d.mac?.trim() || null : null,
       tls_revocation: isTelnetTls
         ? { mode: revMode, crl_files: parseIdentityText(crlText) }
         : { mode: "off", crl_files: [] },
@@ -179,7 +183,7 @@
 
   // Pestañas con algún campo inválido (para marcarlas aunque no estén activas).
   const bad: Record<Section, boolean> = $derived({
-    general: !!(errors.name || errors.host || errors.port || errors.crl),
+    general: !!(errors.name || errors.host || errors.port || errors.mac || errors.crl),
     auth: false,
     terminal: false,
     forwards: !!errors.forwards,
@@ -262,7 +266,7 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
+<svelte:window onkeydown={(e) => e.key === "Escape" && (lan ? (lan = false) : onclose())} />
 
 {#snippet fe(msg: string | undefined)}
   {#if msg}<span class="fe">{msg}</span>{/if}
@@ -326,6 +330,16 @@
               <label>{t("cmpHostForm.port")} <input type="number" min="1" max="65535" bind:value={draft.port} aria-invalid={errors.port ? "true" : undefined} /></label>
               {@render fe(errors.port)}
             </div>
+          </div>
+          {#if !android}
+            <div class="actions-row"><button type="button" class="add" onclick={() => (lan = true)}><Icon name="search" />{t("lan.title")}</button></div>
+          {/if}
+        {/if}
+
+        {#if isNet}
+          <div class="f">
+            <label>{t("cmpHostForm.mac")} <input bind:value={draft.mac} placeholder="00:11:22:33:44:55" autocomplete="off" spellcheck="false" aria-invalid={errors.mac ? "true" : undefined} /></label>
+            {@render fe(errors.mac)}
           </div>
         {/if}
 
@@ -597,6 +611,16 @@
     </footer>
   </form>
 </div>
+
+{#if lan}
+  <LanSearch
+    onclose={() => (lan = false)}
+    onpick={(f, mac) => {
+      Object.assign(draft, fillFrom(f, mac, draft));
+      lan = false;
+    }}
+  />
+{/if}
 
 <style>
   .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: var(--z-drawer); animation: fade 160ms var(--ease-out); }

@@ -48,7 +48,8 @@
     "crl": "With revocation enabled, specify at least one CRL file",
     "int0off": "Integer of 0 or more (0 disables)",
     "int1": "Integer of 1 or more",
-    "forward": "Forward {n}: {msg}"
+    "forward": "Forward {n}: {msg}",
+    "mac": "Invalid MAC (example: 00:11:22:33:44:55)"
   },
   "shortcuts": {
     "newTab": "New tab (quick connect)",
