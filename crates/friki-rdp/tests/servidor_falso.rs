@@ -67,6 +67,7 @@ struct Updates {
     step: u8,
     size: (u16, u16),
     resize: tokio::sync::mpsc::UnboundedReceiver<(u16, u16)>,
+    keys: Keys,
 }
 
 fn bgra(w: u16, h: u16, px: [u8; 4]) -> bytes::Bytes {
@@ -93,10 +94,15 @@ impl RdpServerDisplayUpdates for Updates {
     async fn next_update(&mut self) -> ironrdp_server::ServerResult<Option<DisplayUpdate>> {
         // Como un servidor real: primero la pantalla entera (gris) y luego el cambio parcial (rojo).
         // Si el cliente pide otro tamaño, el servidor reactiva la sesión con él.
-        let Self { step, size, resize } = self;
+        let Self {
+            step,
+            size,
+            resize,
+            keys,
+        } = self;
         tokio::select! {
             Some((w, h)) = resize.recv() => Ok(Some(DisplayUpdate::Resize(DesktopSize { width: w, height: h }))),
-            r = advance(step, *size) => r,
+            r = advance(step, *size, keys) => r,
         }
     }
 }
@@ -104,6 +110,7 @@ impl RdpServerDisplayUpdates for Updates {
 async fn advance(
     step: &mut u8,
     size: (u16, u16),
+    keys: &Keys,
 ) -> ironrdp_server::ServerResult<Option<DisplayUpdate>> {
     {
         match *step {
@@ -113,7 +120,11 @@ async fn advance(
                 Ok(Some(update(0, 0, size.0, size.1, [0x30, 0x30, 0x30, 255])))
             }
             1 => {
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                // Hasta que se pulse una tecla: con una espera fija y el equipo cargado, el cliente
+                // juntaba los dos cambios en un lote.
+                while keys.lock().unwrap().is_empty() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
                 *step = 2;
                 let (x, y, w, h) = RECT;
                 Ok(Some(update(x, y, w, h, [0, 0, 255, 255]))) // BGRA: rojo
@@ -144,6 +155,7 @@ impl RdpServerDisplay for Handler {
             step: 0,
             size,
             resize,
+            keys: self.keys.clone(),
         }))
     }
     /// Display Control: el cliente pide un tamaño; la pantalla lo adopta en `next_update`.
@@ -345,6 +357,14 @@ fn params(
 
 type Parsed = (u16, u16, u16, u16, Vec<u8>);
 
+/// Píxeles que cubren los rectángulos de un lote.
+fn area(rects: &[Parsed]) -> usize {
+    rects
+        .iter()
+        .map(|r| usize::from(r.2) * usize::from(r.3))
+        .sum()
+}
+
 /// Descodifica un lote: `(x, y, w, h, RGBA)` por rectángulo.
 fn parse_batch(batch: &[u8]) -> Vec<Parsed> {
     let n = usize::from(u16::from_le_bytes([batch[0], batch[1]]));
@@ -393,7 +413,7 @@ async fn nla_rectangulo_y_tecla(quality: RdpQuality) {
     });
 
     let mut connected = false;
-    let mut batches = 0;
+    let mut painted = 0;
     let mut red_batch = None;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
     while red_batch.is_none() {
@@ -405,22 +425,27 @@ async fn nla_rectangulo_y_tecla(quality: RdpQuality) {
             Event::Connected { width, height, .. } => {
                 assert_eq!((width, height), (W, H));
                 connected = true;
-                in_tx
-                    .send(Input::Key {
-                        code: "KeyA".into(),
-                        down: true,
-                    })
-                    .unwrap();
-                in_tx
-                    .send(Input::Key {
-                        code: "KeyA".into(),
-                        down: false,
-                    })
-                    .unwrap();
             }
             Event::Frame(b) => {
-                batches += 1;
                 let rects = parse_batch(&b);
+                // Con la pantalla inicial completa se pulsa la tecla, y el servidor manda el rojo.
+                let before = painted;
+                painted += area(&rects);
+                let full = usize::from(W) * usize::from(H);
+                if before < full && painted >= full {
+                    in_tx
+                        .send(Input::Key {
+                            code: "KeyA".into(),
+                            down: true,
+                        })
+                        .unwrap();
+                    in_tx
+                        .send(Input::Key {
+                            code: "KeyA".into(),
+                            down: false,
+                        })
+                        .unwrap();
+                }
                 // BGRA rojo del servidor -> RGBA rojo para el canvas (alfa a 255), con margen por RemoteFX.
                 if rects.iter().any(|(x, y, w, h, d)| {
                     let (rx, ry) = (RECT.0, RECT.1);
@@ -441,13 +466,10 @@ async fn nla_rectangulo_y_tecla(quality: RdpQuality) {
             _ => {}
         }
     }
-    assert!(connected && batches >= 1);
+    assert!(connected);
     // Solo viaja lo que cambia: el lote del cambio parcial no repite la pantalla entera.
     let rects = red_batch.unwrap();
-    let pixels: usize = rects
-        .iter()
-        .map(|r| usize::from(r.2) * usize::from(r.3))
-        .sum();
+    let pixels = area(&rects);
     assert!(
         pixels < usize::from(W) * usize::from(H) / 4,
         "se reenvió demasiado: {pixels} px"
