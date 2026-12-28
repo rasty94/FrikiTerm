@@ -88,10 +88,9 @@ Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Deskto
 ## 21. Después de la 0.1.7 (añadido 2026-12-27)
 
 - [ ] **Buscar en la red, en una red real** (hecho el 2026-12-27, ver `docs/disenos/2026-12-27-buscar-en-la-lan.md`): probado solo con servidores locales; falta en la app, con el permiso de red local de macOS, y en Windows y Linux.
-- [ ] **RUSTSEC-2026-0724** (`zbus`): exceptuada el 2026-12-27 en `deny.toml` del escritorio y en `.cargo/audit.toml`, porque no se compila en ninguna plataforma. Quitar la excepción cuando `tauri-plugin-opener` use `zbus` 6.
-- [ ] **Actualizaciones que se dejaron fuera de la 0.1.8** (2026-12-27): `flate2` 1.2 (trae `sirocco`, con una versión del mismo día), `ironrdp-tls` 0.3.2 e `ironrdp-mstsgu` 0.1.2 (piden Rust 1.94; el mínimo es 1.89), Tauri 2.13 (JS y Rust a la vez), TypeScript 7 y Playwright 1.66.
+- [ ] **RUSTSEC-2026-0724** (`zbus`): exceptuada el 2026-12-27 en `deny.toml` del escritorio y en `.cargo/audit.toml`, porque no se compila en ninguna plataforma. La 5.19.1 ya la corrige: actualizar y quitar la excepción.
+- [ ] **Actualizaciones pendientes** (2026-12-28): `flate2` 1.2 (trae `sirocco`), `zbus` 5.19.1 (corrige RUSTSEC-2026-0724; publicada el 28/12/2026), y esperar a que lleven una semana; TypeScript 7 y Playwright 1.66.
 - [ ] **Svelte 5.62 marca como en desuso** `class:`, `{@const}` y `use:`: 50 avisos de `svelte-check`, sin errores. `npx sv migrate const` arregla parte.
 - [ ] **Reordenar pestañas arrastrando**: `TabBar.svelte` usa el arrastre HTML5, que Tauri captura en la app; en SFTP hubo que pasarlo a eventos de puntero. Comprobarlo en la app.
 - [ ] **Herramientas de host en servidores reales** (hechas el 2026-12-27, ver `docs/disenos/2026-12-27-herramientas-de-host.md`): encender por red un equipo de verdad; la ficha en Proxmox y con Podman; las acciones escritas en la app real.
-- [ ] **Prueba RDP intermitente** (visto el 2026-12-27): `nla_rectangulo_y_tecla_remotefx` (`crates/friki-rdp/tests/servidor_falso.rs`) falla a menudo con «se reenvió demasiado: 307200 px». Ya pasaba en la 0.1.7 (13 de 25 ejecuciones del binario de pruebas en el Mac). Hipótesis sin comprobar: la pantalla inicial y el rectángulo rojo se juntan en un lote.
 - [ ] **Velocidad del SFTP en un servidor real**: lo medido es contra OpenSSH local con latencia simulada.

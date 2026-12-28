@@ -263,3 +263,10 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 ## La 0.1.8 no se publicó; sale como 0.1.9 (2026-12-27)
 
 - [x] La etiqueta `v0.1.8` existe pero no tiene release: el instalador de Windows no compilaba. Al actualizar, `cpal` pasó de `windows` 0.62 a 0.61 y `ironrdp-rdpsnd-native` 0.9.0 dejó de recibir una función (`IMMDevice::Activate`) que no pide en su manifiesto. Arreglo: en `apps/desktop/src-tauri/Cargo.lock`, `cpal` usa `windows` 0.62.2. **Ojo con `cargo update`**: puede volver a bajarlo. La CI compila ahora el escritorio en Windows (`desktop.yml`). Las etiquetas `v*` no se pueden mover ni borrar: antes de crear una, lanzar el ensayo (`release.yml` a mano).
+
+## Mantenimiento tras la 0.1.9 (2026-12-28, rama `mantenimiento-0.1.10`)
+
+- [x] **Tauri 2.13.1** (JS y Rust), `ironrdp-tls` 0.3.2 e `ironrdp-mstsgu` 0.1.2. El `rust-version` del escritorio pasa a 1.94, que es lo que ya exigía `friki-rdp`; el resto del proyecto sigue en 1.89.
+- [x] **Alerta de `glib`** (GHSA-wrw7-89jp-8q8g): Tauri 2.13 trae `glib` 0.22.11. Fuera seis excepciones de `deny.toml` cuyos crates ya no están.
+- [x] **Prueba RDP intermitente**: era la prueba. El servidor falso mandaba el rectángulo a los 300 ms y, con el equipo cargado, el cliente aún no había pintado la pantalla inicial y juntaba los dos cambios. Ahora espera a que el cliente pinte. Con 90 copias a la vez: antes fallaban 86; ahora, ninguna.
+- Comprobado: clippy, 78 pruebas y 106 de interfaz en el Mac; clippy y pruebas en Ubuntu 24.04 (arm64); clippy de Android; `cargo deny`; la app de macOS arranca y pinta. En Ubuntu, un primer intento falló al enlazar las pruebas con información de depuración y sin ella pasó; causa sin confirmar. Windows, sin comprobar: lo hace la CI.

@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Dependencias al día: Tauri 2.13, y `glib` 0.22 en Linux (corrige GHSA-wrw7-89jp-8q8g).
+
 ## v0.1.9 (2026-12-27) — SFTP más rápido, herramientas de host y parámetros de SSH y SFTP en Ajustes
 
 La 0.1.8 no llegó a publicarse: la app de escritorio no compilaba en Windows. Esta versión lo corrige y trae todas sus novedades.

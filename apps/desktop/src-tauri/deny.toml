@@ -12,14 +12,6 @@ yanked = "deny"
 ignore = [
     # chrono sin mantenimiento: llega solo por russh -> russh-util vía friki-ssh; no lo usamos directamente.
     { id = "RUSTSEC-2026-0543", reason = "sin mantenimiento, no es vulnerabilidad; transitiva de russh-util vía friki-ssh (revisión 2027-05-25)" },
-    # proc-macro-error sin mantenimiento: lo trae glib-macros (gtk 0.18, usado por muda/tray de Tauri). Sin actualización segura.
-    { id = "RUSTSEC-2024-0370", reason = "sin mantenimiento, no es vulnerabilidad; transitiva de glib-macros vía gtk 0.18 (Tauri/muda); sin actualización segura (revisión 2027-05-25)" },
-    # Crates unic-* sin mantenimiento: los trae urlpattern vía tauri-utils (patrones de URL de capacidades). Sin actualización segura.
-    { id = "RUSTSEC-2025-0075", reason = "sin mantenimiento, no es vulnerabilidad; transitiva de urlpattern vía tauri-utils (revisión 2027-05-25)" },
-    { id = "RUSTSEC-2025-0080", reason = "sin mantenimiento, no es vulnerabilidad; transitiva de urlpattern vía tauri-utils (revisión 2027-05-25)" },
-    { id = "RUSTSEC-2025-0081", reason = "sin mantenimiento, no es vulnerabilidad; transitiva de urlpattern vía tauri-utils (revisión 2027-05-25)" },
-    { id = "RUSTSEC-2025-0098", reason = "sin mantenimiento, no es vulnerabilidad; transitiva de urlpattern vía tauri-utils (revisión 2027-05-25)" },
-    { id = "RUSTSEC-2025-0100", reason = "sin mantenimiento, no es vulnerabilidad; transitiva de urlpattern vía tauri-utils (revisión 2027-05-25)" },
     # zvariant/zbus_names/zvariant_derive: dependencias de Linux de tauri-plugin-opener, que la app solo usa en
     # Android. cargo-deny junta las plataformas y las cuenta; ninguna compilación real (cargo tree --target) las incluye.
     { id = "RUSTSEC-2026-0370", reason = "sin mantenimiento; zbus de tauri-plugin-opener solo en Linux, y el plugin solo se compila para Android (revisión 2027-05-25)" },
