@@ -1,6 +1,7 @@
 //! Servidor FTP mínimo: una descarga que el servidor aborta (426) debe ser un error, y el
 //! modo pasivo no debe conectar a la IP que dicte la respuesta PASV.
 
+use friki_core::config::FtpSecurity;
 use friki_xfer::ftp::{FtpOptions, open};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
@@ -58,9 +59,10 @@ async fn download(final_reply: &'static str) -> std::io::Result<Vec<u8>> {
             host: "127.0.0.1".into(),
             port,
             user: "u".into(),
-            tls: false,
+            security: FtpSecurity::Plain,
             passive: true,
             tls_revocation: Default::default(),
+            trusted_cert: None,
         },
         "p",
     )

@@ -4,6 +4,7 @@
     "not_found": "no existe: {e}",
     "denied": "permiso denegado: {e}",
     "protocol": "protocolo: {e}",
+    "untrusted_cert": "certificado no reconocido: {e}",
     "cancelled": "cancelado",
     "unsafe_sync": "sincronización abortada: {e}"
   },
@@ -11,6 +12,7 @@
     "poisoned": "caché envenenada"
   },
   "ftp": {
+    "no_tls": "el servidor no admite TLS; no se envía la contraseña sin cifrar",
     "no_roots": "no hay certificados raíz del sistema para verificar FTPS",
     "bad_path": "ruta no válida: {path}"
   },

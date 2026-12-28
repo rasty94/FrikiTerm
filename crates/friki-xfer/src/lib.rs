@@ -34,6 +34,10 @@ pub enum Error {
     /// `Both` con caché: una raíz falta o está vacía y antes no lo estaba; no se propaga el borrado.
     #[error("{}", t!(CATALOG, "xfer.error.unsafe_sync", e = .0))]
     UnsafeSync(String),
+    /// FTPS: el certificado no lo firma una autoridad conocida, caducó o es de otro nombre. Lleva el
+    /// certificado (DER) para que quien pueda preguntar enseñe su huella.
+    #[error("{}", t!(CATALOG, "xfer.error.untrusted_cert", e = .reason))]
+    UntrustedCert { der: Vec<u8>, reason: String },
     #[error(transparent)]
     Ssh(#[from] friki_ssh::Error),
 }
@@ -57,7 +61,7 @@ impl Error {
             Error::PermissionDenied(_) => ErrorKind::PermissionDenied,
             Error::Protocol(_) => ErrorKind::Protocol,
             Error::Cancelled => ErrorKind::Cancelled,
-            Error::UnsafeSync(_) => ErrorKind::Other,
+            Error::UnsafeSync(_) | Error::UntrustedCert { .. } => ErrorKind::Other,
             Error::Ssh(_) => ErrorKind::Network,
             Error::Io(e) => match e.kind() {
                 K::NotFound => ErrorKind::NotFound,

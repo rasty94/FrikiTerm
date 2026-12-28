@@ -6,6 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use friki_cli::cli::{CpArgs, FtpAction, FtpConn, GetArgs, LsArgs, PutArgs, SyncArgs};
+use friki_core::config::FtpSecurity;
 use friki_ssh::{Connection, Zeroizing};
 use friki_xfer::cache::DirCache;
 use friki_xfer::ftp::{self, FtpOptions};
@@ -814,9 +815,14 @@ async fn ftp_open(c: &FtpConn) -> anyhow::Result<Fs> {
         host,
         port: port.unwrap_or(21),
         user: c.user.clone(),
-        tls: c.tls,
+        security: if c.tls {
+            FtpSecurity::Tls
+        } else {
+            FtpSecurity::Plain
+        },
         passive: true,
         tls_revocation: c.revocation.config(),
+        trusted_cert: None,
     };
     Ok(Arc::from(ftp::open(&opts, &password).await?))
 }
