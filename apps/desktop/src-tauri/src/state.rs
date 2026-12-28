@@ -50,9 +50,10 @@ pub struct RdpHandle {
     pub tx: mpsc::UnboundedSender<friki_rdp::Input>,
 }
 
-/// Conexión SSH compartida por terminal, SFTP y redirecciones.
+/// Conexión SSH compartida por terminal, SFTP y redirecciones, o la de un host FTP.
 pub struct ConnHandle {
-    pub conn: Arc<Connection>,
+    /// `None` en FTP: solo tiene la sesión de ficheros (su `SftpHandle` nace con ella).
+    pub conn: Option<Arc<Connection>>,
 }
 
 /// Redirecciones vivas por conexión.
@@ -111,6 +112,9 @@ impl<T> Registry<T> {
     }
     pub fn any(&self, f: impl Fn(&T) -> bool) -> bool {
         lock(&self.map).values().any(f)
+    }
+    pub fn find(&self, f: impl Fn(&T) -> bool) -> Option<u64> {
+        lock(&self.map).iter().find(|(_, v)| f(v)).map(|(k, _)| *k)
     }
     /// Quita los recursos que cumplen `f` y devuelve sus ids.
     pub fn remove_where(&self, f: impl Fn(&T) -> bool) -> Vec<u64> {
@@ -232,10 +236,11 @@ impl AppState {
             .is_some_and(|c| c.send(ev).is_ok())
     }
 
-    /// Conexión viva por id, o `notfound`.
+    /// Conexión SSH viva por id, o `notfound`.
     pub fn conn(&self, id: ConnId) -> Result<Arc<Connection>, CmdError> {
         self.conns
             .with(id, |c| c.conn.clone())
+            .flatten()
             .ok_or_else(|| CmdError::new(ErrorKind::Notfound, t!("app.state.conn_unknown")))
     }
 

@@ -10,7 +10,7 @@ Detalle de cada fase en `DONE.md`.
 
 **Pendiente:**
 - [ ] Probar a mano la TUI en Linux y Windows (en macOS probada a mano el 2026-11-25: funciona).
-- [ ] Sin probar en real: puerto serie con hardware (la prueba con par PTY corre en el CI de Linux), FTP contra un servidor real, interoperabilidad Zmodem con `rz/sz` fuera del contenedor. (ConPTY sí se prueba en el CI de Windows.)
+- [ ] Sin probar en real: puerto serie con hardware (la prueba con par PTY corre en el CI de Linux), interoperabilidad Zmodem con `rz/sz` fuera del contenedor. (ConPTY sí se prueba en el CI de Windows.)
 - [ ] Sin probar en real (fase 6): agente de Windows y reenvío (solo compila en el CI de Windows), PKCS#11 con un token y login SSH real, GSSAPI contra un KDC, TN3270 contra un host, S3 en la CI (MinIO solo en local), Kermit con C-Kermit solo en local.
 - [ ] Revisar las excepciones de `deny.toml` / `.cargo/audit.toml` antes del 2027-05-25.
 
@@ -94,3 +94,4 @@ Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Deskto
 - [ ] **Reordenar pestañas arrastrando**: `TabBar.svelte` usa el arrastre HTML5, que Tauri captura en la app; en SFTP hubo que pasarlo a eventos de puntero. Comprobarlo en la app.
 - [ ] **Herramientas de host en servidores reales** (hechas el 2026-12-27, ver `docs/disenos/2026-12-27-herramientas-de-host.md`): encender por red un equipo de verdad; la ficha en Proxmox y con Podman; las acciones escritas en la app real.
 - [ ] **Velocidad del SFTP en un servidor real**: lo medido es contra OpenSSH local con latencia simulada.
+- [ ] **FTP** (28/12/2026, ver `docs/disenos/2026-12-28-cliente-ftp.md`): probar con equipos de verdad (NAS, impresora, alojamiento). Por decidir si hace falta: `ftp://` en la conexión rápida, puerto 21 en «Buscar en la red» y nombres de fichero en Latin-1 (servidores viejos).

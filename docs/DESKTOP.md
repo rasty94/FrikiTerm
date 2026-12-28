@@ -72,7 +72,9 @@ enum Prompt {
 - `conn_open(host) -> ConnId`, `conn_close(conn)`.
 - El SSH de una terminal se registra como `ConnId` (`Arc<Connection>`), así SFTP y redirecciones la reutilizan. La conexión se cierra cuando se va su último usuario.
 
-### SFTP y transferencias
+### SFTP, FTP y transferencias
+
+Un host FTP también tiene `ConnId`, pero sin `Connection`: su sesión de ficheros se abre al conectar (`cmd/ftp.rs`) y `sftp_open` devuelve esa misma.
 
 - `sftp_open(conn) -> SftpId`
 - `local_root() -> String` (home)
@@ -165,7 +167,7 @@ Los textos de los diálogos siguen en la TUI, cuyo `Asker` traduce `Prompt` a `D
 
 ```
 App.svelte
- ├ NavRail (Hosts · SFTP · Llavero · Snippets · Redirecciones)
+ ├ NavRail (Hosts · Ficheros · Llavero · Snippets · Redirecciones)
  ├ HostsView: búsqueda, árbol de carpetas > fila de host (doble clic conecta), HostForm en cajón (General | Auth | Terminal | Redirecciones | Serie)
  ├ Workspace: TabBar (+ conexión rápida) > Split (2 niveles, CSS grid) > TerminalPane (xterm + fit + webgl, ResizeObserver → term_resize) > ButtonBar (barra de botones bajo el terminal)
  ├ SftpView: FilePane local | FilePane remoto (arrastrar entre paneles; soltar desde el sistema → xfer_upload_paths), cola de transferencias

@@ -63,7 +63,7 @@
   let over = $state<Side | null>(null);
   let menu = $state<{ x: number; y: number; side: Side; entry: EntryDto | null } | null>(null);
 
-  const sshHosts = $derived(app.hosts.filter((h) => h.protocol === "ssh"));
+  const fileHosts = $derived(app.hosts.filter((h) => h.protocol === "ssh" || h.protocol === "ftp"));
   /** Nombre de la raíz local; su ruta (`local.path`) es relativa a ella ("" = la raíz). */
   const localName = $derived(local.fs?.kind === "local" ? rootLabel(local.fs.root) : t("sftp.local"));
   /** En Android no se elige carpeta local: el panel trabaja en el directorio de la app (`local_root`). */
@@ -153,7 +153,7 @@
     busy = true;
     try {
       const id = await connOpen(hostName);
-      addConn(id, hostName);
+      addConn(id, hostName, app.hosts.some((h) => h.name === hostName && h.protocol === "ftp"));
       await selectConn(id);
     } catch (e) {
       topError = errorMessage(e);
@@ -383,7 +383,7 @@
     <span class="ico"><Icon name={busy ? "refresh" : "server"} size={20} /></span>
     <h3>{busy ? t("sftp.connectingTo", { host: hostName }) : t("sftp.noRemote")}</h3>
     <p>
-      {sshHosts.length || sessions.conns.length
+      {fileHosts.length || sessions.conns.length
         ? t("sftp.pickHost")
         : t("sftp.noHosts")}
     </p>
@@ -454,7 +454,7 @@
               </optgroup>
             {/if}
             <optgroup label={t("sftp.savedHosts")}>
-              {#each sshHosts as h (h.name)}<option value="h:{h.name}">{h.name}</option>{/each}
+              {#each fileHosts as h (h.name)}<option value="h:{h.name}">{h.name}</option>{/each}
             </optgroup>
           </select>
         </span>

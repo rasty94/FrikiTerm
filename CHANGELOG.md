@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- **Cliente FTP y FTPS** (Desktop y Android). Un host puede ser FTP: al conectar se abre en el panel de ficheros, con la misma cola que SFTP. Va cifrado por defecto (`AUTH TLS` o implícito); el FTP en claro se elige a mano. Los certificados autofirmados se confirman por su huella la primera vez. Acceso anónimo y modos pasivo y activo.
+- La vista «SFTP» se llama ahora «Ficheros».
+- `friki ftp`: ya no da por fallida una subida cuando el servidor no permite cambiar la fecha (vsftpd), y reutiliza las conexiones en vez de abrir una por fichero.
 - Dependencias al día: Tauri 2.13, y `glib` 0.22 en Linux (corrige GHSA-wrw7-89jp-8q8g).
 
 ## v0.1.9 (2026-12-27) — SFTP más rápido, herramientas de host y parámetros de SSH y SFTP en Ajustes

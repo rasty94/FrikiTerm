@@ -211,6 +211,12 @@ export const tabById = (id: number) => app.tabs.find((t) => t.id === id);
 export const pendingRuns = new Map<number, string>();
 
 export function openTab(target: TermTarget, title: string, run?: string): void {
+  // Un host FTP no tiene terminal: conectar es abrir sus ficheros.
+  if (target.kind === "saved" && app.hosts.some((h) => h.name === target.name && h.protocol === "ftp")) {
+    app.sftpHost = target.name;
+    app.view = "sftp";
+    return;
+  }
   const root = newLeaf(target, title);
   if (run) pendingRuns.set(root.id, run);
   addTab(root, title, false);

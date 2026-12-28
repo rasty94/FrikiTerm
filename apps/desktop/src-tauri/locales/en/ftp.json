@@ -1,0 +1,5 @@
+{
+  "tls_cert": "FTP TLS (X.509 certificate)",
+  "no_password": "password not provided",
+  "cert_rejected": "certificate not accepted: {e}"
+}

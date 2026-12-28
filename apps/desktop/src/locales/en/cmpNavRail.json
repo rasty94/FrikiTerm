@@ -1,6 +1,7 @@
 {
   "hosts": "Hosts",
   "terminal": "Terminal",
+  "files": "Files",
   "keychain": "Keychain",
   "snippets": "Snippets",
   "forwards": "Port forwards",

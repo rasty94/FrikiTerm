@@ -6,7 +6,7 @@
   "openConn": "Conexión abierta…",
   "noConns": "Sin conexiones",
   "emptyTitle": "Sin conexión SSH abierta",
-  "emptyHint": "Abre un host desde Hosts o SFTP; después podrás crear y activar sus redirecciones aquí.",
+  "emptyHint": "Abre un host desde Hosts o Ficheros; después podrás crear y activar sus redirecciones aquí.",
   "goHosts": "Ir a Hosts",
   "colType": "Tipo",
   "colForward": "Redirección",

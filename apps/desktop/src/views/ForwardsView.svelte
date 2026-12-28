@@ -2,7 +2,7 @@
   import { fwdList, fwdStart, fwdStop } from "../lib/api";
   import { errorMessage } from "../lib/errors";
   import { isLoopbackBind, validateForward, type FwdDraft } from "../lib/forward-logic";
-  import { sessions } from "../lib/sessions.svelte";
+  import { sessions, sshConns } from "../lib/sessions.svelte";
   import type { ConnId, Forward, ForwardStatus } from "../lib/types";
   import Icon from "../components/Icon.svelte";
   import { t } from "../lib/i18n.svelte";
@@ -19,7 +19,7 @@
 
   // Elige la primera conexión abierta, y vuelve a ella si la elegida se cierra.
   $effect(() => {
-    if (!sessions.conns.some((c) => c.id === conn)) conn = sessions.conns[0]?.id ?? null;
+    if (!sshConns().some((c) => c.id === conn)) conn = sshConns()[0]?.id ?? null;
   });
 
   $effect(() => {
@@ -98,8 +98,8 @@
       <span class="conn">
         <span class="dot {conn === null ? 'closed' : 'open'}" aria-hidden="true"></span>
         <select bind:value={conn} aria-label={t("forwards.connection")}>
-          <option value={null} disabled>{sessions.conns.length ? t("forwards.openConn") : t("forwards.noConns")}</option>
-          {#each sessions.conns as c (c.id)}
+          <option value={null} disabled>{sshConns().length ? t("forwards.openConn") : t("forwards.noConns")}</option>
+          {#each sshConns() as c (c.id)}
             <option value={c.id}>{c.host}</option>
           {/each}
         </select>

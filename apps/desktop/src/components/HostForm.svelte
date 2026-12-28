@@ -49,7 +49,7 @@
     ["serial", t("cmpHostForm.secSerial")],
   ]);
   // Sin tn3270: el backend no lo admite en el escritorio.
-  const PROTOCOLS: Protocol[] = ["ssh", "telnet", "telnet-tls", "raw", "serial", "local-shell", "rdp"];
+  const PROTOCOLS: Protocol[] = ["ssh", "telnet", "telnet-tls", "raw", "serial", "local-shell", "rdp", "ftp"];
   // Android no incluye RDP (el backend lo rechaza): solo se muestra si el host ya lo era.
   const RDP_QUALITIES: [RdpQuality, string][] = $derived([
     ["auto", t("cmpHostForm.qAuto")],
@@ -65,6 +65,7 @@
     serial: t("cmpHostForm.protoSerial"),
     "local-shell": t("cmpHostForm.protoLocal"),
     rdp: "RDP (Windows)",
+    ftp: "FTP / FTPS",
   });
   const EMULATIONS: Emulation[] = ["xterm", "vt100", "vt220", "linux", "ansi", "sco-ansi", "wyse50", "wyse60", "tvi910", "tvi925"];
   const BACKSPACE: BackspaceMode[] = ["delete", "ctrl-h"];
@@ -138,19 +139,20 @@
   const isSerial = $derived(draft.protocol === "serial");
   const isLocal = $derived(draft.protocol === "local-shell");
   const isRdp = $derived(draft.protocol === "rdp");
+  const isFtp = $derived(draft.protocol === "ftp");
   const isTelnetTls = $derived(draft.protocol === "telnet-tls");
   // Bastiones posibles para RDP: las sesiones SSH guardadas.
   const sshHosts = $derived(app.hosts.filter((h) => h.protocol === "ssh"));
   const isNet = $derived(!isSerial && !isLocal);
-  // Cambiar a/desde RDP lleva el puerto por defecto (22 <-> 3389) solo si no se había tocado.
+  // Cambiar de protocolo (o de cifrado en FTP) lleva el puerto por defecto solo si no se había tocado.
   function onProtocol() {
-    if (draft.protocol === "rdp" && draft.port === 22) draft.port = 3389;
-    else if (draft.protocol !== "rdp" && draft.port === 3389) draft.port = 22;
+    if (![22, 3389, 21, 990].includes(draft.port)) return;
+    draft.port = isRdp ? 3389 : !isFtp ? 22 : draft.ftp_security === "implicit" ? 990 : 21;
   }
 
   // Pestañas según el protocolo; si la activa desaparece (cambió el protocolo), vuelve a General.
   const sections = $derived(
-    SECTIONS.filter(([id]) => (id === "auth" || id === "forwards" ? isSsh : id === "serial" ? isSerial : id === "terminal" ? !isRdp : true)),
+    SECTIONS.filter(([id]) => (id === "auth" || id === "forwards" ? isSsh : id === "serial" ? isSerial : id === "terminal" ? !isRdp && !isFtp : true)),
   );
   const current = $derived(sections.some(([id]) => id === section) ? section : "general");
 
@@ -162,7 +164,7 @@
       name: d.name.trim(),
       host: d.host.trim(),
       port: isNet || isPort(d.port) ? d.port : 22,
-      user: isSsh || isRdp ? d.user?.trim() || null : null,
+      user: isSsh || isRdp || isFtp ? d.user?.trim() || null : null,
       folder: normFolder(d.folder),
       local_command: isLocal ? d.local_command?.trim() || null : null,
       identity_files: isSsh ? parseIdentityText(ids.join("\n")) : [],
@@ -254,7 +256,7 @@
     try {
       await hostSave(candidate, originalName);
       // El host ya está guardado: si falla el llavero se avisa, pero no se repite el alta.
-      const failed = password && (isSsh || isRdp) ? await hostPasswordSet(candidate.name, password).then(() => "", errMsg) : "";
+      const failed = password && (isSsh || isRdp || (isFtp && candidate.user)) ? await hostPasswordSet(candidate.name, password).then(() => "", errMsg) : "";
       if (failed) toast(t("cmpHostForm.passwordFailed", { error: failed }));
       else toast(t("cmpHostForm.saved"), "info");
       onsaved();
@@ -371,6 +373,21 @@
             </select>
           </label>
           <p class="hint">{t("cmpHostForm.rdpHint")}</p>
+        {/if}
+
+        {#if isFtp}
+          <label>{t("cmpHostForm.user")} <input bind:value={draft.user} autocomplete="off" placeholder={t("cmpHostForm.userFtpPh")} /></label>
+          {#if draft.user?.trim()}{@render passwordField()}{/if}
+          <label>{t("cmpHostForm.ftpSecurity")}
+            <select bind:value={() => draft.ftp_security ?? "tls", (v) => (draft.ftp_security = v)} onchange={onProtocol}>
+              <option value="tls">{t("cmpHostForm.ftpTls")}</option>
+              <option value="implicit">{t("cmpHostForm.ftpImplicit")}</option>
+              <option value="plain">{t("cmpHostForm.ftpPlain")}</option>
+            </select>
+          </label>
+          <p class="hint" role="status">{t(draft.ftp_security === "plain" ? "cmpHostForm.ftpPlainWarn" : "cmpHostForm.ftpTlsHint")}</p>
+          <label class="check"><input type="checkbox" bind:checked={() => draft.ftp_active ?? false, (v) => (draft.ftp_active = v)} /> {t("cmpHostForm.ftpActive")}</label>
+          <p class="hint">{t("cmpHostForm.ftpActiveHint")}</p>
         {/if}
 
         {#if isLocal}

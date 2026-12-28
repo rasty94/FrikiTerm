@@ -270,3 +270,9 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - [x] **Alerta de `glib`** (GHSA-wrw7-89jp-8q8g): Tauri 2.13 trae `glib` 0.22.11. Fuera seis excepciones de `deny.toml` cuyos crates ya no están.
 - [x] **Prueba RDP intermitente**: era la prueba. El servidor falso mandaba el rectángulo a los 300 ms y, con el equipo cargado, el cliente aún no había pintado la pantalla inicial y juntaba los dos cambios. Ahora espera a que el cliente pinte. Con 90 copias a la vez: antes fallaban 86; ahora, ninguna.
 - Comprobado: clippy, 78 pruebas y 106 de interfaz en el Mac; clippy y pruebas en Ubuntu 24.04 (arm64); clippy de Android; `cargo deny`; la app de macOS arranca y pinta. En Ubuntu, un primer intento falló al enlazar las pruebas con información de depuración y sin ella pasó; causa sin confirmar. Windows, sin comprobar: lo hace la CI.
+
+## Cliente FTP (2026-12-28, rama `ftp-escritorio`)
+
+- [x] **FTP y FTPS en la aplicación**, sobre el panel de ficheros. Diseño y decisiones en `docs/disenos/2026-12-28-cliente-ftp.md`.
+- Comprobado con vsftpd, ProFTPD y Pure-FTPd en Docker, en pasivo (Mac y Linux) y en activo (Linux): subir y bajar 63 ficheros, reanudar, renombrar y borrar; en vsftpd, también acceso anónimo y corte por inactividad. IPv6, con pyftpdlib. Pruebas y clippy en el Mac, clippy de Android y 108 de interfaz.
+- Sin comprobar: equipos de verdad, Windows y la app de Android en un teléfono.

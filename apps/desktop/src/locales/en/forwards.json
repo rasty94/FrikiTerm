@@ -6,7 +6,7 @@
   "openConn": "Open connection…",
   "noConns": "No connections",
   "emptyTitle": "No SSH connection open",
-  "emptyHint": "Open a host from Hosts or SFTP; then you can create and activate its forwards here.",
+  "emptyHint": "Open a host from Hosts or Files; then you can create and activate its forwards here.",
   "goHosts": "Go to Hosts",
   "colType": "Type",
   "colForward": "Forward",
