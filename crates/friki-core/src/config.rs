@@ -151,6 +151,12 @@ pub struct SessionConfig {
     /// la clave del bastión es la de cualquier sesión SSH).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rdp_via: Option<String>,
+    /// Solo con `Protocol::Ftp`: cifrado (`tls` = AUTH TLS, por defecto).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub ftp_security: FtpSecurity,
+    /// Solo con `Protocol::Ftp`: modo activo (el servidor abre la conexión de datos hacia aquí).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub ftp_active: bool,
     /// Revocación de certificados (CRL) en Telnet/TLS. Desactivada por defecto (TODO.md §9).
     #[serde(default, skip_serializing_if = "is_default")]
     pub tls_revocation: TlsRevocation,
@@ -239,6 +245,19 @@ pub enum RdpQuality {
     High,
 }
 
+/// Cifrado de una sesión FTP. Nunca se pasa a `Plain` sin que el usuario lo elija.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FtpSecurity {
+    /// FTPS explícito: `AUTH TLS` en el puerto 21.
+    #[default]
+    Tls,
+    /// FTPS implícito: TLS desde el primer byte, normalmente en el 990 (equipos antiguos).
+    Implicit,
+    /// Sin cifrar: la contraseña y los ficheros viajan en claro.
+    Plain,
+}
+
 /// Vincula una sesión con una entrada de `otp.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OtpLink {
@@ -269,6 +288,8 @@ pub enum Protocol {
     LocalShell,
     /// Escritorio remoto de Windows (RDP con NLA); lo conduce `friki-rdp`.
     Rdp,
+    /// FTP o FTPS (según `ftp_security`): solo ficheros, sin terminal.
+    Ftp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -390,6 +411,8 @@ impl Default for SessionConfig {
             rdp_drive: None,
             rdp_drive_write: false,
             rdp_via: None,
+            ftp_security: FtpSecurity::Tls,
+            ftp_active: false,
             tls_revocation: TlsRevocation::default(),
         }
     }
@@ -1493,6 +1516,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!(load_sessions(d.path()).unwrap()[0].encoding, "koi8-r");
+    }
+
+    #[test]
+    fn ftp_is_encrypted_by_default_and_only_writes_what_changes() {
+        let s: SessionConfig = toml::from_str("name = \"a\"\nprotocol = \"ftp\"\n").unwrap();
+        assert_eq!(
+            (s.protocol, s.ftp_security, s.ftp_active),
+            (Protocol::Ftp, FtpSecurity::Tls, false)
+        );
+        assert!(!toml::to_string_pretty(&s).unwrap().contains("ftp_"));
+        let p: SessionConfig =
+            toml::from_str("name = \"a\"\nprotocol = \"ftp\"\nftp_security = \"plain\"\n").unwrap();
+        assert_eq!(p.ftp_security, FtpSecurity::Plain);
     }
 
     #[test]

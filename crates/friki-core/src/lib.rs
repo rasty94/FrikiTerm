@@ -1,6 +1,7 @@
 //! Tipos compartidos: sesiones, `known_hosts`, secretos y rutas.
 //! Solo depende de `friki-i18n` (idioma de los mensajes) entre los crates del workspace.
 
+pub mod cert_trust;
 pub mod config;
 mod fsutil;
 mod i18n;

@@ -281,6 +281,7 @@ fn protocol_name(p: Protocol) -> &'static str {
         Protocol::Serial => "serial",
         Protocol::LocalShell => "local-shell",
         Protocol::Rdp => "rdp",
+        Protocol::Ftp => "ftp",
     }
 }
 
