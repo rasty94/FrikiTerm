@@ -2058,6 +2058,7 @@ name = "friki-xfer"
 version = "0.1.9"
 dependencies = [
  "async-trait",
+ "encoding_rs",
  "friki-core",
  "friki-i18n",
  "friki-ssh",

@@ -61,6 +61,7 @@ async fn download(final_reply: &'static str) -> std::io::Result<Vec<u8>> {
             user: "u".into(),
             security: FtpSecurity::Plain,
             passive: true,
+            encoding: "utf-8".into(),
             tls_revocation: Default::default(),
             trusted_cert: None,
         },

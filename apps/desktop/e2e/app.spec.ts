@@ -424,7 +424,7 @@ test("hosts: buscar en la red y rellenar el formulario", async ({ page }, info) 
   await expect(dlg.getByRole("button", { name: "Buscar" })).toBeDisabled();
   await dlg.getByLabel("Puertos SSH").fill("22, 2222");
   await dlg.getByRole("button", { name: "Buscar" }).click();
-  expect((await calls(page, "lan_scan"))[1].args).toMatchObject({ network: "192.168.1.0/24", sshPorts: [22, 2222], rdpPorts: [3389] });
+  expect((await calls(page, "lan_scan"))[1].args).toMatchObject({ network: "192.168.1.0/24", sshPorts: [22, 2222], rdpPorts: [3389], ftpPorts: [21] });
   await expect(dlg.getByRole("listitem")).toHaveCount(2);
   await expect(dlg.getByRole("listitem").first()).toContainText("192.168.1.9:2222");
   await shot(page, "host-lan", info.project.name);
@@ -528,10 +528,11 @@ test("ftp: se da de alta cifrado por defecto y conectar abre sus ficheros", asyn
   await security.selectOption("plain");
   await expect(port).toHaveValue("21");
   await expect(dlg.getByText(/viajan en claro/)).toBeVisible();
+  await dlg.getByLabel("Nombres de fichero").selectOption("iso-8859-1");
   await shot(page, "host-ftp", info.project.name);
   await dlg.getByRole("button", { name: "Guardar" }).click();
   await expect(dlg).toHaveCount(0);
-  expect((await calls(page, "host_save"))[0].args.host).toMatchObject({ protocol: "ftp", port: 21, user: "antonio", ftp_security: "plain" });
+  expect((await calls(page, "host_save"))[0].args.host).toMatchObject({ protocol: "ftp", port: 21, user: "antonio", ftp_security: "plain", encoding: "iso-8859-1" });
   expect((await calls(page, "host_password_set"))[0].args).toEqual({ name: "nas", password: "s3creta" });
 
   await page.getByTitle("Conectar a nas").click();

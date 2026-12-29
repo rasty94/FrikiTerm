@@ -408,5 +408,5 @@ export interface HostInfo {
 // ---- Búsqueda en la LAN ----
 
 export interface LanNetwork { name: string; network: string }
-export interface LanFound { ip: string; port: number; protocol: "ssh" | "rdp"; name: string | null; software: string | null }
+export interface LanFound { ip: string; port: number; protocol: "ssh" | "rdp" | "ftp"; name: string | null; software: string | null }
 export type LanEvent = { type: "progress"; done: number; total: number } | ({ type: "found" } & LanFound);

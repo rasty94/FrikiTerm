@@ -821,6 +821,7 @@ async fn ftp_open(c: &FtpConn) -> anyhow::Result<Fs> {
             FtpSecurity::Plain
         },
         passive: true,
+        encoding: "utf-8".into(),
         tls_revocation: c.revocation.config(),
         trusted_cert: None,
     };

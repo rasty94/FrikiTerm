@@ -12,6 +12,8 @@
     "poisoned": "caché envenenada"
   },
   "ftp": {
+    "not_in_charset": "el servidor usa {charset} y ese juego de caracteres no puede escribir «{name}»",
+    "bad_charset": "el juego de caracteres «{charset}» no se puede usar con FTP: elige otro en el host",
     "no_tls": "el servidor no admite TLS; no se envía la contraseña sin cifrar",
     "no_roots": "no hay certificados raíz del sistema para verificar FTPS",
     "bad_path": "ruta no válida: {path}"

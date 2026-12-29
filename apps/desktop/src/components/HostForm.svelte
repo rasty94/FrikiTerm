@@ -388,6 +388,12 @@
           <p class="hint" role="status">{t(draft.ftp_security === "plain" ? "cmpHostForm.ftpPlainWarn" : "cmpHostForm.ftpTlsHint")}</p>
           <label class="check"><input type="checkbox" bind:checked={() => draft.ftp_active ?? false, (v) => (draft.ftp_active = v)} /> {t("cmpHostForm.ftpActive")}</label>
           <p class="hint">{t("cmpHostForm.ftpActiveHint")}</p>
+          <label>{t("cmpHostForm.ftpCharset")}
+            <select bind:value={draft.encoding}>
+              {#each CHARSETS.filter(([v]) => v !== "cp437") as [v, l] (v)}<option value={v}>{l}</option>{/each}
+            </select>
+          </label>
+          <p class="hint">{t("cmpHostForm.ftpCharsetHint")}</p>
         {/if}
 
         {#if isLocal}

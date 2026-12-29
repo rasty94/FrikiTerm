@@ -34,6 +34,7 @@ pub async fn connect(
         user: user.unwrap_or("anonymous").to_string(),
         security: cfg.ftp_security,
         passive: !cfg.ftp_active,
+        encoding: cfg.encoding.clone(),
         tls_revocation: cfg.tls_revocation.clone(),
         trusted_cert: None,
     };

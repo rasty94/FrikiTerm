@@ -276,3 +276,4 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - [x] **FTP y FTPS en la aplicación**, sobre el panel de ficheros. Diseño y decisiones en `docs/disenos/2026-12-28-cliente-ftp.md`.
 - Comprobado con vsftpd, ProFTPD y Pure-FTPd en Docker, en pasivo (Mac y Linux) y en activo (Linux): subir y bajar 63 ficheros, reanudar, renombrar y borrar; en vsftpd, también acceso anónimo y corte por inactividad. IPv6, con pyftpdlib. Pruebas y clippy en el Mac, clippy de Android y 108 de interfaz.
 - Sin comprobar: equipos de verdad, Windows y la app de Android en un teléfono.
+- [x] **Nombres que no están en UTF-8 y FTP en «Buscar en la red»** (2026-12-29). Comprobado: ida y vuelta en Latin-1 contra vsftpd, las otras siete pruebas con servidores reales, workspace, escritorio, interfaz y e2e. Sin comprobar: un servidor antiguo de verdad y la búsqueda en una red real.

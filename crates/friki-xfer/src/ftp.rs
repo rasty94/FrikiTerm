@@ -54,6 +54,9 @@ pub struct FtpOptions {
     pub security: FtpSecurity,
     /// Modo pasivo (por defecto).
     pub passive: bool,
+    /// Juego de caracteres de nombres y órdenes (etiqueta de `SessionConfig::encoding`). Los
+    /// servidores antiguos no usan UTF-8.
+    pub encoding: String,
     /// Revocación por CRL (desactivada por defecto).
     pub tls_revocation: TlsRevocation,
     /// Certificado (DER) que el usuario aceptó por su huella: vale aunque no lo firme una autoridad
@@ -245,6 +248,32 @@ impl Tls {
     }
 }
 
+/// `iso-8859-1` es aquí windows-1252 (WHATWG), que cubre los 256 bytes: ningún nombre se pierde.
+#[derive(Debug)]
+struct Names(&'static encoding_rs::Encoding);
+
+impl suppaftp::Encoding for Names {
+    fn decode(&self, bytes: &[u8]) -> String {
+        self.0.decode_without_bom_handling(bytes).0.into_owned()
+    }
+
+    fn encode(&self, text: &str) -> std::io::Result<Vec<u8>> {
+        // Sin esto, `encoding_rs` pondría «&#1234;» en el nombre.
+        match self.0.encode(text) {
+            (bytes, _, false) => Ok(bytes.into_owned()),
+            _ => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                t!(
+                    CATALOG,
+                    "xfer.ftp.not_in_charset",
+                    name = text,
+                    charset = self.0.name()
+                ),
+            )),
+        }
+    }
+}
+
 /// Lo necesario para abrir otra conexión al mismo servidor.
 struct Dial {
     opts: FtpOptions,
@@ -274,6 +303,12 @@ impl Dial {
 
     async fn connect_inner(&self) -> Result<Stream> {
         let opts = &self.opts;
+        let names = match opts.encoding.as_str() {
+            "utf-8" => None,
+            label => Some(Names(friki_core::config::encoding_for(label).ok_or_else(
+                || Error::Protocol(t!(CATALOG, "xfer.ftp.bad_charset", charset = label)),
+            )?)),
+        };
         let tcp = tokio::net::TcpStream::connect((opts.host.as_str(), opts.port)).await?;
         let _ = tcp.set_nodelay(true);
         let ipv6 = tcp.peer_addr()?.is_ipv6();
@@ -312,6 +347,9 @@ impl Dial {
                     Err(e) => return Err(map_err(e)),
                 }
             }
+        }
+        if let Some(names) = names {
+            s.set_encoding(names).await;
         }
         s.login(opts.user.as_str(), self.password.as_str())
             .await
@@ -462,6 +500,10 @@ fn map_err(e: FtpError) -> Error {
                 }
                 s => Error::Protocol(format!("{}: {body}", s.code())),
             }
+        }
+        // Un nombre que no cabe en el juego de caracteres: no se llegó a mandar nada.
+        FtpError::ConnectionError(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
+            Error::Protocol(e.to_string())
         }
         FtpError::ConnectionError(e) => Error::Io(e),
         e => Error::Protocol(e.to_string()),
@@ -891,6 +933,7 @@ mod tests {
             user: "u".into(),
             security: FtpSecurity::Tls,
             passive: true,
+            encoding: "utf-8".into(),
             tls_revocation: TlsRevocation::default(),
             trusted_cert: None,
         };

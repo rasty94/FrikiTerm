@@ -21,11 +21,13 @@ Conectar a «cualquier equipo que pueda necesitar FTP» (Antonio): NAS, impresor
 - **Modo pasivo**, con el activo como opción del host. En pasivo se conecta a la IP del servidor, no a la que él diga.
 - **TLS 1.2 primero y 1.3 si no lo admite.** vsftpd y ProFTPD exigen que cada canal de datos reanude la sesión TLS. En 1.3 rustls gasta un billete por canal y ProFTPD entrega dos por conexión: la subida de prueba tardaba 9 s con reintentos; en 1.2, 0,2 s.
 - **Las conexiones de transferencia se reutilizan** (10 s) y se copian dos ficheros a la vez, porque muchos equipos admiten pocas conexiones. La de control se comprueba si lleva 15 s parada y se rehace sola.
+- **Juego de caracteres por host** (29/12/2026): el campo `encoding` de la sesión vale también para nombres, usuario y contraseña. Un nombre que no cabe da error, no se cambia por otro. Límite: con vsftpd la letra `ÿ` de Latin-1 (byte 0xFF) se guarda doble, porque suppaftp la duplica como pide Telnet y vsftpd no lo deshace.
+- **En «Buscar en la red»** (29/12/2026) cuenta como FTP el puerto que saluda con 220 o 120. El FTPS implícito no saluda en claro y no se encuentra.
 - Si el servidor no tiene `MFMT` (vsftpd), el fichero se sube igual, con la fecha de la subida.
 
 ## Fuera
 
-Conexión rápida `ftp://`, FTP en «Buscar en la red», salto por SSH o proxy, certificado de cliente y nombres de fichero que no sean UTF-8.
+Conexión rápida `ftp://` (el panel de ficheros solo abre hosts guardados), salto por SSH o proxy y certificado de cliente.
 
 ## Cómo se prueba
 

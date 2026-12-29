@@ -34,6 +34,7 @@ fn opts(port: u16, security: FtpSecurity) -> FtpOptions {
         user: "friki".into(),
         security,
         passive: true,
+        encoding: "utf-8".into(),
         tls_revocation: Default::default(),
         trusted_cert: None,
     }
@@ -216,6 +217,40 @@ async fn anonimo_y_corte_por_inactividad() {
     // El servidor corta a los 3 s; pasados 15 la conexión se comprueba y se rehace sola.
     tokio::time::sleep(Duration::from_secs(16)).await;
     assert_eq!(names(fs.list("/").await.unwrap()), ["publico.txt"]);
+}
+
+/// Nombres en Latin-1: en el disco del servidor quedan esos bytes, y se leen, se bajan y se borran.
+#[tokio::test]
+#[ignore = "necesita los servidores de scripts/test-ftpd.sh"]
+async fn nombres_en_latin1() {
+    if !servers_up() {
+        return;
+    }
+    let mut o = opts(42121, Plain);
+    let utf8: Arc<dyn RemoteFs> = open(&o, PASSWORD).await.unwrap().into();
+    o.encoding = "iso-8859-1".into();
+    let fs: Arc<dyn RemoteFs> = open(&o, PASSWORD).await.unwrap().into();
+    let dir = format!("latin1-{}", std::process::id());
+    fs.mkdir(&dir).await.unwrap();
+    let path = format!("{dir}/año ü.txt");
+    let mut w = fs.open_write(&path, 0).await.unwrap();
+    w.write_all(b"hola").await.unwrap();
+    w.shutdown().await.unwrap();
+    drop(w);
+    let names = |v: Vec<friki_xfer::Entry>| v.into_iter().map(|e| e.name).collect::<Vec<_>>();
+    assert_eq!(names(fs.list(&dir).await.unwrap()), ["año ü.txt"]);
+    assert_eq!(
+        names(utf8.list(&dir).await.unwrap()),
+        ["a\u{fffd}o \u{fffd}.txt"]
+    );
+    let mut out = String::new();
+    let mut r = fs.open_read(&path, 0).await.unwrap();
+    r.read_to_string(&mut out).await.unwrap();
+    assert_eq!(out, "hola");
+    // Lo que no cabe en Latin-1 se dice, no se cambia por otra cosa, y la conexión sigue valiendo.
+    let e = fs.mkdir(&format!("{dir}/日本")).await.unwrap_err();
+    assert!(e.to_string().contains("日本"), "{e}");
+    remove_all(&fs, &dir).await;
 }
 
 /// Un servidor sin TLS no puede hacer que la contraseña salga en claro.

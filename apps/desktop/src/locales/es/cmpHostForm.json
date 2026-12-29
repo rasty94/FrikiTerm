@@ -124,5 +124,7 @@
   "ftpPlainWarn": "Sin cifrado, la contraseña y los ficheros viajan en claro: cualquiera en la red puede leerlos. Úsalo solo si el equipo no admite otra cosa.",
   "ftpTlsHint": "Si el servidor no admite TLS, no se conecta. Un certificado autofirmado se confirma por su huella la primera vez.",
   "ftpActive": "Modo activo",
-  "ftpActiveHint": "El servidor se conecta a este equipo para enviar los datos. Actívalo solo si en modo pasivo no lista las carpetas."
+  "ftpActiveHint": "El servidor se conecta a este equipo para enviar los datos. Actívalo solo si en modo pasivo no lista las carpetas.",
+  "ftpCharset": "Nombres de fichero",
+  "ftpCharsetHint": "Cámbialo solo si los acentos salen mal: los servidores antiguos suelen usar Latin-1."
 }

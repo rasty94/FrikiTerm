@@ -3,6 +3,7 @@
   "network": "Red",
   "sshPorts": "Puertos SSH",
   "rdpPorts": "Puertos RDP",
+  "ftpPorts": "Puertos FTP",
   "search": "Buscar",
   "stop": "Parar",
   "hint": "Prueba esos puertos en cada dirección, sin intentar entrar en ningún equipo. Solo redes privadas, hasta /22. Separa varios puertos con comas.",
