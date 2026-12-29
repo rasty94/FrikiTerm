@@ -21,15 +21,9 @@ struct Env {
     key: String,
 }
 
-fn env() -> Option<Env> {
+/// Config aislada (known_hosts, llavero de claves, recientes) y nunca la del usuario.
+fn isolate() {
     static HOME: Once = Once::new();
-    let e = Env {
-        host: std::env::var("FRIKI_TEST_HOST").ok()?,
-        port: std::env::var("FRIKI_TEST_PORT").ok()?.parse().ok()?,
-        user: std::env::var("FRIKI_TEST_USER").ok()?,
-        key: std::env::var("FRIKI_TEST_KEY").ok()?,
-    };
-    // Config aislada (known_hosts, llavero de claves) y nunca la del usuario.
     HOME.call_once(|| {
         let dir = std::env::temp_dir().join(format!("friki-desk-it-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -39,6 +33,16 @@ fn env() -> Option<Env> {
         // SAFETY: antes de lanzar ninguna tarea que lea el entorno; solo escribe este Once.
         unsafe { std::env::set_var("FRIKI_HOME", &dir) };
     });
+}
+
+fn env() -> Option<Env> {
+    let e = Env {
+        host: std::env::var("FRIKI_TEST_HOST").ok()?,
+        port: std::env::var("FRIKI_TEST_PORT").ok()?.parse().ok()?,
+        user: std::env::var("FRIKI_TEST_USER").ok()?,
+        key: std::env::var("FRIKI_TEST_KEY").ok()?,
+    };
+    isolate();
     Some(e)
 }
 
@@ -379,6 +383,7 @@ async fn ftp_pregunta_la_huella_una_vez_y_comparte_la_conexion() {
         eprintln!("omitida: falta FRIKI_TEST_FTP");
         return;
     }
+    isolate();
     let state = AppState::default();
     let (tx, mut rx) = mpsc::unbounded_channel();
     state.subscribe(Channel::<AppEvent>::new(move |b| {
