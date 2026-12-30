@@ -36,10 +36,10 @@ export const hostWake = (name: string): Promise<void> => invoke("host_wake", { n
 /** Redes privadas de este equipo, para buscar en ellas. */
 export const lanNetworks = (): Promise<LanNetwork[]> => invoke("lan_networks");
 /** Prueba los puertos en toda la red. Termina al acabar o con `lanStop`. */
-export function lanScan(network: string, sshPorts: number[], rdpPorts: number[], onEvent: (e: LanEvent) => void): Promise<void> {
+export function lanScan(network: string, sshPorts: number[], rdpPorts: number[], ftpPorts: number[], onEvent: (e: LanEvent) => void): Promise<void> {
   const events = new Channel<LanEvent>();
   events.onmessage = onEvent;
-  return invoke("lan_scan", { network, sshPorts, rdpPorts, events });
+  return invoke("lan_scan", { network, sshPorts, rdpPorts, ftpPorts, events });
 }
 export const lanStop = (): Promise<void> => invoke("lan_stop");
 export const lanMac = (ip: string): Promise<string | null> => invoke("lan_mac", { ip });

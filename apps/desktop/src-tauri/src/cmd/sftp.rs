@@ -172,6 +172,13 @@ pub async fn sftp_open(state: State<'_, AppState>, conn: ConnId) -> Result<SftpI
 }
 
 pub async fn sftp_open_op(state: &AppState, conn: ConnId) -> Result<SftpId, CmdError> {
+    if state.conns.with(conn, |c| c.conn.is_none()) == Some(true) {
+        // FTP: la sesión de ficheros se abrió al conectar.
+        return state
+            .sftps
+            .find(|s| s.conn == Some(conn))
+            .ok_or_else(|| CmdError::new(ErrorKind::Notfound, t!("sftp.session_unknown")));
+    }
     let c = state.conn(conn)?;
     let fs: Arc<dyn RemoteFs> = Arc::from(friki_xfer::sftp::open(&c).await?);
     Ok(state.sftps.insert(SftpHandle {
@@ -436,7 +443,8 @@ fn ensure_queue(state: &AppState, sftp: SftpId, root: &str) -> Result<(), CmdErr
         super::settings::current().queue_options(),
         tx,
     );
-    if let Some(conn) = handle.2 {
+    // FTP rehace sus conexiones solo; reabrir sobre la misma conexión es cosa de SSH.
+    if let Some(conn) = handle.2.filter(|c| state.conn(*c).is_ok()) {
         // Tras un corte de red reabre SFTP sobre la misma conexión (si ya no existe, el trabajo falla).
         let st = state.clone();
         queue = queue.with_reconnect(Arc::new(move || {

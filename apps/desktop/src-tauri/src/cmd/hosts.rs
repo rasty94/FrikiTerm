@@ -58,6 +58,7 @@ fn host_account(h: &SessionConfig) -> Option<String> {
     let user = match h.protocol {
         Protocol::Ssh => h.user.clone().or_else(friki_ssh::default_user)?,
         Protocol::Rdp => h.user.clone().unwrap_or_default(),
+        Protocol::Ftp => h.user.clone().filter(|u| !u.trim().is_empty())?,
         _ => return None,
     };
     Some(super::term::password_account(&user, &h.host, h.port))
@@ -191,7 +192,12 @@ pub fn validate(h: &SessionConfig) -> Result<(), CmdError> {
     }
     let red = matches!(
         h.protocol,
-        Protocol::Ssh | Protocol::Telnet | Protocol::TelnetTls | Protocol::Raw | Protocol::Rdp
+        Protocol::Ssh
+            | Protocol::Telnet
+            | Protocol::TelnetTls
+            | Protocol::Raw
+            | Protocol::Rdp
+            | Protocol::Ftp
     );
     if red && h.host.trim().is_empty() {
         return Err(CmdError::invalid(t!("hosts.missing_host")));

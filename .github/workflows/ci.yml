@@ -67,6 +67,7 @@ jobs:
         run: |
           eval "$(scripts/test-sshd.sh up)"
           eval "$(scripts/test-telnetd.sh up)"
+          eval "$(scripts/test-ftpd.sh up)"
           # El banco de redes de RDP mide tiempos reales: en un runner compartido da falsos fallos.
           cargo test --workspace --no-fail-fast -- --include-ignored --skip banco_completo
 
@@ -74,6 +75,7 @@ jobs:
         if: always() && matrix.os == 'ubuntu-latest'
         run: |
           scripts/test-telnetd.sh down || true
+          scripts/test-ftpd.sh down || true
           scripts/test-sshd.sh down
 
       - name: Instalar cargo-deny y cargo-audit

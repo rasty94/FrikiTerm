@@ -405,6 +405,13 @@ pub async fn open_stream<A: Asker>(
                 "errors.rdp_desktop_only"
             )));
         }
+        // FTP no tiene terminal: solo ficheros.
+        Protocol::Ftp => {
+            return Err(anyhow::anyhow!(friki_i18n::t!(
+                i18n::CATALOG,
+                "errors.ftp_desktop_only"
+            )));
+        }
         Protocol::Serial if cfg!(target_os = "android") => {
             return Err(anyhow::anyhow!(friki_i18n::t!(
                 i18n::CATALOG,

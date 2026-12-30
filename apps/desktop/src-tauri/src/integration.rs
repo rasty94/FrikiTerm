@@ -21,15 +21,9 @@ struct Env {
     key: String,
 }
 
-fn env() -> Option<Env> {
+/// Config aislada (known_hosts, llavero de claves, recientes) y nunca la del usuario.
+fn isolate() {
     static HOME: Once = Once::new();
-    let e = Env {
-        host: std::env::var("FRIKI_TEST_HOST").ok()?,
-        port: std::env::var("FRIKI_TEST_PORT").ok()?.parse().ok()?,
-        user: std::env::var("FRIKI_TEST_USER").ok()?,
-        key: std::env::var("FRIKI_TEST_KEY").ok()?,
-    };
-    // Config aislada (known_hosts, llavero de claves) y nunca la del usuario.
     HOME.call_once(|| {
         let dir = std::env::temp_dir().join(format!("friki-desk-it-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -39,6 +33,16 @@ fn env() -> Option<Env> {
         // SAFETY: antes de lanzar ninguna tarea que lea el entorno; solo escribe este Once.
         unsafe { std::env::set_var("FRIKI_HOME", &dir) };
     });
+}
+
+fn env() -> Option<Env> {
+    let e = Env {
+        host: std::env::var("FRIKI_TEST_HOST").ok()?,
+        port: std::env::var("FRIKI_TEST_PORT").ok()?.parse().ok()?,
+        user: std::env::var("FRIKI_TEST_USER").ok()?,
+        key: std::env::var("FRIKI_TEST_KEY").ok()?,
+    };
+    isolate();
     Some(e)
 }
 
@@ -369,4 +373,98 @@ async fn ficha_del_host() {
     println!("{i:#?}");
     assert!(!i.os.is_empty() && !i.disks.is_empty());
     assert!(i.uptime_secs.is_some() && i.mem_pct.is_some() && i.cpus.is_some());
+}
+
+/// Host FTP con certificado autofirmado (`eval "$(scripts/test-ftpd.sh up)"`): pregunta contraseña y
+/// huella, y la segunda vez ya no pregunta la huella.
+#[tokio::test]
+async fn ftp_pregunta_la_huella_una_vez_y_comparte_la_conexion() {
+    if std::env::var("FRIKI_TEST_FTP").is_err() {
+        eprintln!("omitida: falta FRIKI_TEST_FTP");
+        return;
+    }
+    isolate();
+    let state = AppState::default();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    state.subscribe(Channel::<AppEvent>::new(move |b| {
+        let _ = tx.send(b);
+        Ok(())
+    }));
+    let (st, (seen_tx, mut seen)) = (state.clone(), mpsc::unbounded_channel());
+    tokio::spawn(async move {
+        while let Some(InvokeResponseBody::Json(j)) = rx.recv().await {
+            let v: Value = serde_json::from_str(&j).unwrap();
+            if v["type"] != "prompt" {
+                continue;
+            }
+            let kind = v["prompt"]["kind"].as_str().unwrap().to_string();
+            let answer = if kind == "password" {
+                serde_json::json!({"kind":"secret","value":"friki-prueba","remember":false})
+            } else {
+                serde_json::json!({"kind":"hostKey","decision":"acceptAndSave"})
+            };
+            let _ = seen_tx.send(kind);
+            let id = v["id"].as_u64().unwrap();
+            let _ = st
+                .prompts
+                .answer(id, serde_json::from_value(answer).unwrap());
+        }
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let known = dir.path().join("known_ftp_hosts");
+    let cfg = SessionConfig {
+        name: "ftp".into(),
+        protocol: friki_core::config::Protocol::Ftp,
+        host: "127.0.0.1".into(),
+        port: 42221,
+        user: Some("friki".into()),
+        ..Default::default()
+    };
+    crate::cmd::ftp::connect(&state, &cfg, &known)
+        .await
+        .unwrap();
+    let mut kinds = Vec::new();
+    while let Ok(k) = seen.try_recv() {
+        kinds.push(k);
+    }
+    assert_eq!(kinds, ["password", "hostKeyUnknown"]);
+    crate::cmd::ftp::connect(&state, &cfg, &known)
+        .await
+        .unwrap();
+    assert_eq!(seen.try_recv().unwrap(), "password");
+    assert!(seen.try_recv().is_err(), "volvió a preguntar la huella");
+
+    // Si el certificado cambia, avisa cada vez: aceptarlo no sustituye al recordado.
+    let other = dir.path().join("otro");
+    friki_core::cert_trust::remember(&other, "ftp-x509", "127.0.0.1", 42221, b"otro").unwrap();
+    for _ in 0..2 {
+        crate::cmd::ftp::connect(&state, &cfg, &other)
+            .await
+            .unwrap();
+        assert_eq!(seen.try_recv().unwrap(), "password");
+        assert_eq!(seen.try_recv().unwrap(), "hostKeyChanged");
+    }
+
+    // Anónimo y en claro: ni una pregunta. Por el mismo camino que usa la interfaz.
+    let anon = SessionConfig {
+        port: 42121,
+        user: None,
+        ftp_security: friki_core::config::FtpSecurity::Plain,
+        ..cfg
+    };
+    hosts::save_in(dir.path(), anon, None).unwrap();
+    let conn = term::open_conn(&state, dir.path(), "ftp", false)
+        .await
+        .unwrap();
+    assert!(seen.try_recv().is_err());
+    let id = sftp::sftp_open_op(&state, conn).await.unwrap();
+    let list = sftp::fs_list_op(&state, &FsRef::Remote { sftp: id }, "/")
+        .await
+        .unwrap();
+    assert_eq!(list[0].name, "publico.txt");
+    // Lo que es de SSH no se ofrece, y cerrar la conexión se lleva la sesión de ficheros.
+    assert!(state.conn(conn).is_err());
+    term::close_conn(&state, conn, None).await;
+    assert!(!state.sftps.contains(id));
 }

@@ -9,7 +9,7 @@ const nav = (page: any, name: string) => page.getByRole("navigation", { name: "P
 test("arranque: monta, rail, hosts, carpetas y búsqueda", async ({ page }, info) => {
   const rail = page.getByRole("navigation", { name: "Principal" });
   await expect(rail).toBeVisible();
-  for (const n of ["Hosts", "Terminal", "SFTP", "Llavero", "Snippets", "Redirecciones"]) {
+  for (const n of ["Hosts", "Terminal", "Ficheros", "Llavero", "Snippets", "Redirecciones"]) {
     await expect(nav(page, n)).toBeVisible();
   }
   for (const n of ["web-01", "web-02", "db-01", "router-casa"]) {
@@ -109,7 +109,7 @@ test("prompt: huella de host y respuesta acceptAndSave", async ({ page }) => {
 });
 
 test("sftp: panel local relativo a la raíz y panel remoto", async ({ page }, info) => {
-  await nav(page, "SFTP").click();
+  await nav(page, "Ficheros").click();
   const local = page.getByRole("region", { name: "Local" });
   await expect(local.getByRole("row", { name: /notas\.txt/ })).toBeVisible();
   await expect(local.getByRole("button", { name: "Documents" })).toBeVisible(); // migas: raíz
@@ -129,7 +129,7 @@ test("sftp: panel local relativo a la raíz y panel remoto", async ({ page }, in
 });
 
 test("sftp: subir y descargar con botón, clic derecho y arrastrando", async ({ page }, info) => {
-  await nav(page, "SFTP").click();
+  await nav(page, "Ficheros").click();
   const local = page.getByRole("region", { name: "Local" });
   const subir = local.getByRole("button", { name: "Subir al host" });
   await local.getByRole("row", { name: /notas\.txt/ }).click();
@@ -172,7 +172,7 @@ test("sftp: subir y descargar con botón, clic derecho y arrastrando", async ({ 
 });
 
 test("sftp: abre y descarga enlaces a carpetas, y avisa de los rotos", async ({ page }, info) => {
-  await nav(page, "SFTP").click();
+  await nav(page, "Ficheros").click();
   await page.getByRole("combobox", { name: "Host remoto" }).selectOption("web-01");
   const remote = page.getByRole("region", { name: "Remoto · web-01" });
   await remote.getByRole("row", { name: /roto/ }).dblclick();
@@ -187,7 +187,7 @@ test("sftp: abre y descarga enlaces a carpetas, y avisa de los rotos", async ({ 
 });
 
 test("sftp: recargar muestra lo que ha cambiado sin salir de la carpeta", async ({ page }) => {
-  await nav(page, "SFTP").click();
+  await nav(page, "Ficheros").click();
   await page.getByRole("combobox", { name: "Host remoto" }).selectOption("web-01");
   const remote = page.getByRole("region", { name: "Remoto · web-01" });
   await remote.getByRole("row", { name: /var/ }).dblclick();
@@ -424,7 +424,7 @@ test("hosts: buscar en la red y rellenar el formulario", async ({ page }, info) 
   await expect(dlg.getByRole("button", { name: "Buscar" })).toBeDisabled();
   await dlg.getByLabel("Puertos SSH").fill("22, 2222");
   await dlg.getByRole("button", { name: "Buscar" }).click();
-  expect((await calls(page, "lan_scan"))[1].args).toMatchObject({ network: "192.168.1.0/24", sshPorts: [22, 2222], rdpPorts: [3389] });
+  expect((await calls(page, "lan_scan"))[1].args).toMatchObject({ network: "192.168.1.0/24", sshPorts: [22, 2222], rdpPorts: [3389], ftpPorts: [21] });
   await expect(dlg.getByRole("listitem")).toHaveCount(2);
   await expect(dlg.getByRole("listitem").first()).toContainText("192.168.1.9:2222");
   await shot(page, "host-lan", info.project.name);
@@ -508,6 +508,42 @@ test("snippets: añade comandos típicos sin pisar los que hay", async ({ page }
   await expect(dlg.getByRole("checkbox")).toHaveCount(9);
 });
 
+test("ftp: se da de alta cifrado por defecto y conectar abre sus ficheros", async ({ page }, info) => {
+  await page.getByRole("button", { name: "Nuevo host" }).click();
+  const dlg = page.getByRole("dialog", { name: "Nuevo host" });
+  await dlg.getByLabel("Nombre").fill("nas");
+  await dlg.getByLabel("Protocolo").selectOption("ftp");
+  await dlg.getByLabel("Host", { exact: true }).fill("192.168.1.9");
+  const port = dlg.getByRole("spinbutton", { name: "Puerto" });
+  await expect(port).toHaveValue("21");
+  await expect(dlg.getByRole("tab", { name: "Terminal" })).toHaveCount(0);
+  // Sin usuario es anónimo y no hay contraseña que pedir.
+  await expect(dlg.getByLabel("Contraseña")).toHaveCount(0);
+  await dlg.getByLabel("Usuario").fill("antonio");
+  await dlg.getByLabel("Contraseña").fill("s3creta");
+  const security = dlg.getByLabel("Cifrado");
+  await expect(security).toHaveValue("tls");
+  await security.selectOption("implicit");
+  await expect(port).toHaveValue("990");
+  await security.selectOption("plain");
+  await expect(port).toHaveValue("21");
+  await expect(dlg.getByText(/viajan en claro/)).toBeVisible();
+  await dlg.getByLabel("Nombres de fichero").selectOption("iso-8859-1");
+  await shot(page, "host-ftp", info.project.name);
+  await dlg.getByRole("button", { name: "Guardar" }).click();
+  await expect(dlg).toHaveCount(0);
+  expect((await calls(page, "host_save"))[0].args.host).toMatchObject({ protocol: "ftp", port: 21, user: "antonio", ftp_security: "plain", encoding: "iso-8859-1" });
+  expect((await calls(page, "host_password_set"))[0].args).toEqual({ name: "nas", password: "s3creta" });
+
+  await page.getByTitle("Conectar a nas").click();
+  await expect(page.getByRole("region", { name: "Remoto · nas" }).getByRole("row", { name: /leeme\.md/ })).toBeVisible();
+  expect((await calls(page, "conn_open"))[0].args).toMatchObject({ host: "nas" });
+  expect(await calls(page, "term_open")).toEqual([]);
+  // Las redirecciones son de SSH: la conexión FTP no se ofrece.
+  await nav(page, "Redirecciones").click();
+  await expect(page.getByRole("option", { name: "nas" })).toHaveCount(0);
+});
+
 test("sftp: se abre en la carpeta personal", async ({ page }) => {
   await page.evaluate(() => { (window as any).__sftpHome = "/var"; });
   await page.getByTitle("Conectar a web-01").click({ button: "right" });
@@ -540,7 +576,7 @@ for (const [w, h] of [[1024, 700], [860, 640]] as const) {
       expect((await rail.boundingBox())!.width).toBeLessThanOrEqual(60);
     }
     await expect(nav(page, "Llavero")).toBeVisible();
-    for (const view of ["Hosts", "SFTP", "Llavero", "Snippets", "Redirecciones", "Ajustes"]) {
+    for (const view of ["Hosts", "Ficheros", "Llavero", "Snippets", "Redirecciones", "Ajustes"]) {
       await nav(page, view).click();
       const overflow = await page.evaluate(() => {
         const m = document.querySelector("main")!;

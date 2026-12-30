@@ -3,6 +3,7 @@
   "network": "Network",
   "sshPorts": "SSH ports",
   "rdpPorts": "RDP ports",
+  "ftpPorts": "FTP ports",
   "search": "Search",
   "stop": "Stop",
   "hint": "Tries those ports on every address, without logging in anywhere. Private networks only, up to /22. Separate several ports with commas.",

@@ -41,6 +41,7 @@ Contra un OpenSSH en Docker (`docker/sshd-test/`, `scripts/test-sshd.sh`). Varia
 | `FRIKI_TEST_USER` / `FRIKI_TEST_PASSWORD` | `friki` / generada en cada arranque |
 | `FRIKI_TEST_KEY` | ruta a una Ed25519 generada en cada arranque, autorizada en el servidor |
 | `FRIKI_TEST_KNOWN_HOSTS` | `known_hosts` con la clave del servidor moderno |
+| `FRIKI_TEST_FTP` | `1` con los servidores FTP de `scripts/test-ftpd.sh` en marcha (puertos fijos 42121-42539) |
 
 ## Códigos de salida de la CLI
 

@@ -1,6 +1,7 @@
 {
   "hosts": "Hosts",
   "terminal": "Terminal",
+  "files": "Ficheros",
   "keychain": "Llavero",
   "snippets": "Snippets",
   "forwards": "Redirecciones",

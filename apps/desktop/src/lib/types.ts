@@ -26,7 +26,9 @@ export interface CmdError {
 // ---- friki-core (serde nativo) ----
 
 export type AuthMethod = "agent" | "public-key" | "keyboard-interactive" | "password";
-export type Protocol = "ssh" | "telnet" | "telnet-tls" | "raw" | "tn3270" | "serial" | "local-shell" | "rdp";
+export type Protocol = "ssh" | "telnet" | "telnet-tls" | "raw" | "tn3270" | "serial" | "local-shell" | "rdp" | "ftp";
+/** Cifrado de FTP: `tls` (AUTH TLS, por defecto), `implicit` (TLS desde el inicio, puerto 990) o `plain`. */
+export type FtpSecurity = "tls" | "implicit" | "plain";
 export type Parity = "none" | "odd" | "even";
 export type FlowControl = "none" | "software" | "hardware";
 export type Emulation =
@@ -117,6 +119,9 @@ export interface SessionConfig {
   reconnect_attempts?: number;
   /** Juego de caracteres del remoto, etiqueta WHATWG (ausente = "utf-8"). */
   encoding?: string;
+  ftp_security?: FtpSecurity;
+  /** El servidor abre el canal de datos hacia este equipo (ausente = modo pasivo). */
+  ftp_active?: boolean;
   /** Solo con Telnet TLS: revocación por CRL (ausente = desactivada). */
   tls_revocation?: TlsRevocation;
 }
@@ -403,5 +408,5 @@ export interface HostInfo {
 // ---- Búsqueda en la LAN ----
 
 export interface LanNetwork { name: string; network: string }
-export interface LanFound { ip: string; port: number; protocol: "ssh" | "rdp"; name: string | null; software: string | null }
+export interface LanFound { ip: string; port: number; protocol: "ssh" | "rdp" | "ftp"; name: string | null; software: string | null }
 export type LanEvent = { type: "progress"; done: number; total: number } | ({ type: "found" } & LanFound);

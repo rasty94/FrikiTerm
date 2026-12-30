@@ -140,14 +140,21 @@ pub async fn lan_scan(
     network: String,
     ssh_ports: Vec<u16>,
     rdp_ports: Vec<u16>,
+    ftp_ports: Vec<u16>,
     events: Channel<LanEvent>,
 ) -> Result<(), CmdError> {
     let net = Net::parse(&network)?;
-    let ports: BTreeSet<(u16, bool)> = ssh_ports
-        .into_iter()
-        .map(|p| (p, false))
-        .chain(rdp_ports.into_iter().map(|p| (p, true)))
-        .collect();
+    let ports: Vec<(u16, Protocol)> = [
+        (ssh_ports, Protocol::Ssh),
+        (rdp_ports, Protocol::Rdp),
+        (ftp_ports, Protocol::Ftp),
+    ]
+    .into_iter()
+    .flat_map(|(ports, protocol)| {
+        let unique: BTreeSet<u16> = ports.into_iter().collect();
+        unique.into_iter().map(move |p| (p, protocol))
+    })
+    .collect();
     if ports.is_empty() || ports.len() > MAX_PORTS || ports.iter().any(|p| p.0 == 0) {
         return Err(CmdError::invalid(t!("hosts.lan_bad_ports", n = MAX_PORTS)));
     }
@@ -171,14 +178,18 @@ pub async fn lan_stop() {
 
 async fn scan(
     net: Net,
-    ports: BTreeSet<(u16, bool)>,
+    ports: Vec<(u16, Protocol)>,
     stopped: impl Fn() -> bool,
     emit: impl Fn(LanEvent) + Send + Sync + 'static,
 ) {
     let emit = Arc::new(emit);
-    let targets: Vec<(Ipv4Addr, u16, bool)> = net
+    let targets: Vec<(Ipv4Addr, u16, Protocol)> = net
         .hosts()
-        .flat_map(|ip| ports.iter().map(move |&(port, rdp)| (ip, port, rdp)))
+        .flat_map(|ip| {
+            ports
+                .iter()
+                .map(move |&(port, protocol)| (ip, port, protocol))
+        })
         .collect();
     let total = targets.len();
     let mut todo = targets.into_iter();
@@ -187,11 +198,11 @@ async fn scan(
     emit(LanEvent::Progress { done, total });
     loop {
         while running.len() < PARALLEL
-            && let Some((ip, port, rdp)) = todo.next()
+            && let Some((ip, port, protocol)) = todo.next()
         {
             let emit = emit.clone();
             running.spawn(async move {
-                if let Some(found) = probe(ip, port, rdp).await {
+                if let Some(found) = probe(ip, port, protocol).await {
                     emit(found);
                 }
             });
@@ -210,17 +221,27 @@ async fn scan(
     }
 }
 
-async fn probe(ip: Ipv4Addr, port: u16, rdp: bool) -> Option<LanEvent> {
+async fn probe(ip: Ipv4Addr, port: u16, protocol: Protocol) -> Option<LanEvent> {
     let mut s = timeout(CONNECT_TIMEOUT, TcpStream::connect((ip, port)))
         .await
         .ok()?
         .ok()?;
-    let (protocol, software) = if rdp {
-        (Protocol::Rdp, None)
-    } else {
-        // Un puerto abierto que no se presenta como SSH es otra cosa.
-        let software = timeout(BANNER_TIMEOUT, ssh_software(&mut s)).await.ok()??;
-        (Protocol::Ssh, Some(software))
+    // Un puerto abierto que no se presenta como SSH o FTP es otra cosa. RDP no saluda.
+    let software = match protocol {
+        Protocol::Rdp => None,
+        Protocol::Ftp => {
+            let mut code = [0; 3];
+            timeout(BANNER_TIMEOUT, s.read_exact(&mut code))
+                .await
+                .ok()?
+                .ok()?;
+            // 220: listo; 120: listo en unos minutos (RFC 959).
+            if !matches!(&code, b"220" | b"120") {
+                return None;
+            }
+            None
+        }
+        _ => Some(timeout(BANNER_TIMEOUT, ssh_software(&mut s)).await.ok()??),
     };
     drop(s);
     Some(LanEvent::Found {
@@ -405,15 +426,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn encuentra_ssh_y_rdp_y_descarta_lo_demas() {
+    async fn encuentra_ssh_rdp_y_ftp_y_descarta_lo_demas() {
         let ssh = server(b"SSH-2.0-OpenSSH_9.9\r\n").await;
         let web = server(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
         let rdp = server(b"").await;
+        let ftp = server(b"220 (vsFTPd 3.0.5)\r\n").await;
         let seen = Arc::new(Mutex::new(Vec::new()));
         let out = seen.clone();
         scan(
             Net::new(Ipv4Addr::LOCALHOST, 32),
-            BTreeSet::from([(ssh, false), (web, false), (rdp, true)]),
+            vec![
+                (ssh, Protocol::Ssh),
+                (web, Protocol::Ssh),
+                (web, Protocol::Ftp),
+                (rdp, Protocol::Rdp),
+                (ftp, Protocol::Ftp),
+            ],
             || false,
             move |e| out.lock().unwrap().push(e),
         )
@@ -435,10 +463,11 @@ mod tests {
         let mut want = vec![
             (ssh, Protocol::Ssh, Some("OpenSSH_9.9".to_owned())),
             (rdp, Protocol::Rdp, None),
+            (ftp, Protocol::Ftp, None),
         ];
         want.sort_by_key(|f| f.0);
         assert_eq!(found, want);
-        assert!(seen.contains(&LanEvent::Progress { done: 3, total: 3 }));
+        assert!(seen.contains(&LanEvent::Progress { done: 5, total: 5 }));
     }
 
     #[tokio::test]
@@ -448,7 +477,7 @@ mod tests {
         // Puerto 1 del propio equipo (127.0.0.0/24): responde o vence enseguida, sin salir a la red.
         scan(
             Net::new(Ipv4Addr::LOCALHOST, 24),
-            BTreeSet::from([(1, false)]),
+            vec![(1, Protocol::Ssh)],
             || true,
             move |e| out.lock().unwrap().push(e),
         )

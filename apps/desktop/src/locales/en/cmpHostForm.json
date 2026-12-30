@@ -115,5 +115,16 @@
   "forgetPassword": "Forget the stored password",
   "passwordForgotten": "Password forgotten",
   "passwordFailed": "Host saved, but the password was not: {error}",
-  "mac": "MAC address (for Wake-on-LAN)"
+  "mac": "MAC address (for Wake-on-LAN)",
+  "userFtpPh": "Empty: anonymous access",
+  "ftpSecurity": "Encryption",
+  "ftpTls": "FTPS (AUTH TLS)",
+  "ftpImplicit": "Implicit FTPS (port 990)",
+  "ftpPlain": "None (plain FTP)",
+  "ftpPlainWarn": "Without encryption, the password and files travel in the clear: anyone on the network can read them. Use it only if the device supports nothing else.",
+  "ftpTlsHint": "If the server does not support TLS, it does not connect. A self-signed certificate is confirmed by its fingerprint the first time.",
+  "ftpActive": "Active mode",
+  "ftpActiveHint": "The server connects to this computer to send the data. Enable it only if folders do not list in passive mode.",
+  "ftpCharset": "File names",
+  "ftpCharsetHint": "Change it only if accented letters look wrong: old servers often use Latin-1."
 }

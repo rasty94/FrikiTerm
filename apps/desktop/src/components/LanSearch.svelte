@@ -11,17 +11,19 @@
 
   // Últimos puertos usados: preferencia de interfaz, como la barra de botones.
   const PORTS_KEY = "friki.lanPorts";
-  function savedPorts(): [string, string] {
+  function savedPorts(): string[] {
     try {
       const v = JSON.parse(localStorage.getItem(PORTS_KEY) ?? "null");
-      if (Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "string")) return v as [string, string];
+      if (Array.isArray(v) && v.length >= 2 && v.every((x) => typeof x === "string")) return v;
     } catch { /* sin almacenamiento: los de siempre */ }
     return ["22", "3389"];
   }
 
-  const [ssh0, rdp0] = savedPorts();
+  // Lo guardado antes de buscar FTP solo trae dos.
+  const [ssh0, rdp0, ftp0 = "21"] = savedPorts();
   let sshPorts = $state(ssh0);
   let rdpPorts = $state(rdp0);
+  let ftpPorts = $state(ftp0);
   let network = $state("");
   let networks = $state<LanNetwork[]>([]);
   let found = $state<LanFound[]>([]);
@@ -33,7 +35,8 @@
 
   const ssh = $derived(parsePorts(sshPorts));
   const rdp = $derived(parsePorts(rdpPorts));
-  const ready = $derived(!!network.trim() && !!ssh && !!rdp && ssh.length + rdp.length > 0);
+  const ftp = $derived(parsePorts(ftpPorts));
+  const ready = $derived(!!network.trim() && !!ssh && !!rdp && !!ftp && ssh.length + rdp.length + ftp.length > 0);
   const shown = $derived.by(() => {
     const q = query.trim().toLowerCase();
     return found.filter((f) => `${f.ip} ${f.port} ${f.name ?? ""} ${f.protocol} ${f.software ?? ""}`.toLowerCase().includes(q)).sort(byAddress);
@@ -56,7 +59,7 @@
     e.preventDefault();
     if (!ready || status === "running") return;
     try {
-      localStorage.setItem(PORTS_KEY, JSON.stringify([sshPorts, rdpPorts]));
+      localStorage.setItem(PORTS_KEY, JSON.stringify([sshPorts, rdpPorts, ftpPorts]));
     } catch { /* da igual */ }
     found = [];
     query = "";
@@ -64,7 +67,7 @@
     progress = { done: 0, total: 0 };
     status = "running";
     try {
-      await lanScan(network, ssh!, rdp!, (ev) => {
+      await lanScan(network, ssh!, rdp!, ftp!, (ev) => {
         if (ev.type === "progress") progress = ev;
         else found.push(ev);
       });
@@ -95,6 +98,7 @@
       </label>
       <label>{t("lan.sshPorts")} <input bind:value={sshPorts} placeholder="22, 2222" autocomplete="off" aria-invalid={ssh ? undefined : "true"} /></label>
       <label>{t("lan.rdpPorts")} <input bind:value={rdpPorts} placeholder="3389" autocomplete="off" aria-invalid={rdp ? undefined : "true"} /></label>
+      <label>{t("lan.ftpPorts")} <input bind:value={ftpPorts} placeholder="21" autocomplete="off" aria-invalid={ftp ? undefined : "true"} /></label>
       {#if status === "running"}
         <button type="button" onclick={stop}>{t("lan.stop")}</button>
       {:else}
@@ -132,7 +136,7 @@
   .scrim { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: var(--z-modal); }
   .modal { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); box-sizing: border-box; background: var(--bg-raised); color: var(--fg); border: 1px solid var(--border-strong); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-3); }
   h2 { margin: 0; font-size: 14px; }
-  form { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 10px; align-items: end; }
+  form { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr auto; gap: 10px; align-items: end; }
   label { display: grid; gap: 5px; font-size: 12px; font-weight: 500; color: var(--fg-dim); min-width: 0; }
   input { min-width: 0; width: 100%; box-sizing: border-box; }
   .hint, .err { margin: 0; font-size: 12px; color: var(--fg-dim); }

@@ -8,7 +8,7 @@
   const items: { name: ViewName; label: string; icon: IconName }[] = $derived([
     { name: "hosts", label: t("cmpNavRail.hosts"), icon: "server" },
     { name: "terminal", label: t("cmpNavRail.terminal"), icon: "terminal" },
-    { name: "sftp", label: "SFTP", icon: "folder" },
+    { name: "sftp", label: t("cmpNavRail.files"), icon: "folder" },
     { name: "keychain", label: t("cmpNavRail.keychain"), icon: "key" },
     { name: "snippets", label: t("cmpNavRail.snippets"), icon: "braces" },
     { name: "forwards", label: t("cmpNavRail.forwards"), icon: "arrows" },

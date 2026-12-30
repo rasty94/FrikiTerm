@@ -40,8 +40,12 @@ Pruebas contra un OpenSSH real en Docker:
 
 ```sh
 eval "$(scripts/test-sshd.sh up)"
+eval "$(scripts/test-telnetd.sh up)"
+eval "$(scripts/test-ftpd.sh up)"
 FRIKI_TEST_REQUIRED=1 cargo test --workspace -- --include-ignored
 scripts/test-sshd.sh down
+scripts/test-telnetd.sh down
+scripts/test-ftpd.sh down
 ```
 
 ## FrikiTerm Desktop

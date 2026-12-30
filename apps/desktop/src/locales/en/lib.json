@@ -66,7 +66,7 @@
     "zoomReset": "Default font size",
     "view_hosts": "Go to Hosts",
     "view_terminal": "Go to Terminal",
-    "view_sftp": "Go to SFTP",
+    "view_sftp": "Go to Files",
     "view_keychain": "Go to Keychain",
     "view_snippets": "Go to Snippets",
     "view_forwards": "Go to Port forwards",

@@ -6,6 +6,8 @@ export interface ConnInfo {
   id: ConnId;
   host: string;
   sftp: SftpId | null;
+  /** Host FTP: solo ficheros, sin redirecciones ni órdenes. */
+  ftp: boolean;
 }
 
 export interface TermTab {
@@ -43,9 +45,12 @@ export const sessions = $state({
   forwards: {} as Record<number, ForwardStatus[]>,
 });
 
-export function addConn(id: ConnId, host: string): void {
-  if (!sessions.conns.some((c) => c.id === id)) sessions.conns.push({ id, host, sftp: null });
+export function addConn(id: ConnId, host: string, ftp = false): void {
+  if (!sessions.conns.some((c) => c.id === id)) sessions.conns.push({ id, host, sftp: null, ftp });
 }
+
+/** Conexiones que admiten redirecciones y órdenes. */
+export const sshConns = () => sessions.conns.filter((c) => !c.ftp);
 
 export function setConnSftp(conn: ConnId, sftp: SftpId): void {
   const c = sessions.conns.find((x) => x.id === conn);

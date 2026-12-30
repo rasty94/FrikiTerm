@@ -3,7 +3,7 @@
   import { keyGenerate, keyImport, keyInstall, keysList } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
   import { errorMessage } from "../lib/errors";
-  import { sessions } from "../lib/sessions.svelte";
+  import { sshConns } from "../lib/sessions.svelte";
   import type { ConnId, KeyInfo } from "../lib/types";
   import Icon from "../components/Icon.svelte";
   import OtpList from "../components/OtpList.svelte";
@@ -149,8 +149,8 @@
       <p class="sub">{@html t("keychain.installHint")}</p>
       <label class="field">{t("keychain.connection")}
         <select bind:value={installConn}>
-          <option value={null}>{t(sessions.conns.length ? "keychain.pickConn" : "keychain.noConns")}</option>
-          {#each sessions.conns as c (c.id)}
+          <option value={null}>{t(sshConns().length ? "keychain.pickConn" : "keychain.noConns")}</option>
+          {#each sshConns() as c (c.id)}
             <option value={c.id}>{c.host}</option>
           {/each}
         </select>

@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -25,7 +26,7 @@ use crate::dto::{
 };
 use crate::error::{CmdError, ErrorKind};
 use crate::i18n::t;
-use crate::state::{AppState, ConnHandle, PROMPT_TIMEOUT, TermCmd, TermHandle};
+use crate::state::{AppState, ConnHandle, PROMPT_TIMEOUT, SftpHandle, TermCmd, TermHandle};
 
 /// Trozo de salida: se envía al llenarse o a los 16 ms del primer byte pendiente.
 const FLUSH_BYTES: usize = 64 * 1024;
@@ -385,9 +386,11 @@ async fn run_term(
             forwards,
             ..
         } = opened;
-        let conn_id = conn
-            .as_ref()
-            .map(|c| state.conns.insert(ConnHandle { conn: c.clone() }));
+        let conn_id = conn.as_ref().map(|c| {
+            state.conns.insert(ConnHandle {
+                conn: Some(c.clone()),
+            })
+        });
         super::meta::on_connected(&cfg, conn.as_ref());
         let _ = events.send(TermEvent::Opened {
             conn: conn_id,
@@ -679,7 +682,7 @@ pub async fn conn_open(
     open_conn(&state, &paths::sessions_dir(), &host, tool.unwrap_or(false)).await
 }
 
-/// SSH a un host guardado. Sus redirecciones se activan al conectar (estado por `AppEvent::Forward`).
+/// SSH (o FTP, solo ficheros) a un host guardado. Sus redirecciones se activan al conectar (estado por `AppEvent::Forward`).
 /// Con `tool` (ficha, instalar clave) no activa las redirecciones ni cuenta como conexión reciente.
 pub async fn open_conn(
     state: &AppState,
@@ -688,6 +691,17 @@ pub async fn open_conn(
     tool: bool,
 ) -> Result<ConnId, CmdError> {
     let cfg = find_in(dir, host)?;
+    if cfg.protocol == Protocol::Ftp && !tool {
+        let fs = super::ftp::connect(state, &cfg, &paths::known_ftp_hosts_file()).await?;
+        let id = state.conns.insert(ConnHandle { conn: None });
+        state.sftps.insert(SftpHandle {
+            fs,
+            paused: AtomicBool::new(false),
+            conn: Some(id),
+        });
+        super::meta::on_connected(&cfg, None);
+        return Ok(id);
+    }
     if cfg.protocol != Protocol::Ssh {
         return Err(CmdError::invalid(t!("term.ssh_only")));
     }
@@ -696,7 +710,9 @@ pub async fn open_conn(
     let conn =
         Arc::new(friki_session::connect_ssh(asker.clone(), &cfg, paths::known_hosts_file()).await?);
     asker.commit();
-    let id = state.conns.insert(ConnHandle { conn: conn.clone() });
+    let id = state.conns.insert(ConnHandle {
+        conn: Some(conn.clone()),
+    });
     if tool {
         return Ok(id);
     }
@@ -736,7 +752,9 @@ pub async fn close_conn(state: &AppState, conn: ConnId, reason: Option<String>) 
         .unwrap_or_else(|e| e.into_inner())
         .retain(|(sftp, _), _| !sftps.contains(sftp));
     state.emit(AppEvent::ConnClosed { conn, reason });
-    let _ = h.conn.close().await;
+    if let Some(c) = h.conn {
+        let _ = c.close().await;
+    }
 }
 
 #[cfg(test)]

@@ -22,6 +22,7 @@ pub fn tag(p: Protocol) -> &'static str {
         Protocol::Serial => CATALOG.lookup("target.tag.serial").unwrap_or("serie"),
         Protocol::LocalShell => "local",
         Protocol::Rdp => "rdp",
+        Protocol::Ftp => "ftp",
     }
 }
 
@@ -30,6 +31,7 @@ pub fn label(s: &SessionConfig) -> String {
     match s.protocol {
         Protocol::Ssh => format!("{}:{}", s.host, s.port),
         Protocol::Rdp => format!("rdp {}:{}", s.host, s.port),
+        Protocol::Ftp => format!("ftp {}:{}", s.host, s.port),
         Protocol::Telnet | Protocol::TelnetTls | Protocol::Raw | Protocol::Tn3270 => {
             format!("{} {}:{}", tag(s.protocol), s.host, s.port)
         }

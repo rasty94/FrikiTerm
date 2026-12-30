@@ -1,26 +1,37 @@
-//! FTP y FTPS explícito (AUTH TLS) con verificación de certificado obligatoria.
+//! FTP y FTPS (explícito, `AUTH TLS`, o implícito) con verificación de certificado obligatoria.
 //!
 //! Una conexión de control (tras un `Mutex`) atiende los comandos de metadatos; cada
-//! `open_read`/`open_write` abre su propia conexión, así las transferencias no bloquean
-//! el resto de operaciones ni se pisan entre sí.
+//! `open_read`/`open_write` usa otra, así las transferencias no bloquean el resto de operaciones
+//! ni se pisan entre sí. Las de transferencia que acaban bien se reutilizan: con muchos ficheros
+//! pequeños, conectar e identificarse cuesta más que copiarlos.
 
 use crate::i18n::{CATALOG, t};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::task::{Context, Poll};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use friki_core::config::TlsRevocation;
+use friki_core::config::{FtpSecurity, TlsRevocation};
 use friki_core::tls::{Degraded, revocation_verifier, soft_notice};
 use suppaftp::list::{File, ListParser, PosixPexQuery};
 use suppaftp::tokio::{AsyncRustlsConnector, ImplAsyncFtpStream, TransferStream};
 use suppaftp::types::FileType as TransferType;
-use suppaftp::{FtpError, Status};
+use suppaftp::{FtpError, Mode, Status};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::Mutex;
 use tokio_rustls::TlsConnector;
-use tokio_rustls::rustls::{ClientConfig, RootCertStore};
+use tokio_rustls::rustls::client::danger::{
+    HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier,
+};
+use tokio_rustls::rustls::client::{Resumption, WebPkiServerVerifier};
+use tokio_rustls::rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use tokio_rustls::rustls::version::{TLS12, TLS13};
+use tokio_rustls::rustls::{
+    CertificateError, ClientConfig, DigitallySignedStruct, Error as TlsError, RootCertStore,
+    SignatureScheme,
+};
 
 use crate::{Entry, Error, Kind, Reader, RemoteFs, Result, Writer, join, safe_name};
 
@@ -28,32 +39,56 @@ type Stream = ImplAsyncFtpStream<suppaftp::tokio::AsyncRustlsStream>;
 type Transfer = TransferStream<suppaftp::tokio::AsyncRustlsStream>;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// Sin uso más de esto, la conexión de control se comprueba antes de mandarle una orden.
+const PROBE_AFTER: Duration = Duration::from_secs(15);
+/// Una conexión de transferencia parada más de esto no se reutiliza.
+const REUSE_WITHIN: Duration = Duration::from_secs(10);
+/// Muchos equipos admiten pocas conexiones por cliente (con dos trabajos a la vez son cuatro).
+const PARALLEL_FILES: usize = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FtpOptions {
     pub host: String,
     pub port: u16,
     pub user: String,
-    pub tls: bool,
+    pub security: FtpSecurity,
     /// Modo pasivo (por defecto).
     pub passive: bool,
+    /// Juego de caracteres de nombres y órdenes (etiqueta de `SessionConfig::encoding`). Los
+    /// servidores antiguos no usan UTF-8.
+    pub encoding: String,
     /// Revocación por CRL (desactivada por defecto).
     pub tls_revocation: TlsRevocation,
+    /// Certificado (DER) que el usuario aceptó por su huella: vale aunque no lo firme una autoridad
+    /// conocida. Cualquier otro que no pase la verificación da [`Error::UntrustedCert`].
+    pub trusted_cert: Option<Vec<u8>>,
 }
 
+/// Conecta. La contraseña solo se manda con el certificado ya verificado.
 pub async fn open(opts: &FtpOptions, password: &str) -> Result<Box<dyn RemoteFs>> {
-    let mut ctl = connect(opts, password).await?;
-    // MLSD solo si el servidor lo anuncia en FEAT (MLST); si no, LIST.
-    let mlsd = ctl
-        .feat()
-        .await
-        .map(|f| f.keys().any(|k| k.eq_ignore_ascii_case("MLST")))
-        .unwrap_or(false);
-    Ok(Box::new(Ftp {
+    let tls = match opts.security {
+        FtpSecurity::Plain => None,
+        _ => Some(Tls::new(opts)?),
+    };
+    let dial = Dial {
         opts: opts.clone(),
         password: friki_ssh::Zeroizing::new(password.to_string()),
-        ctl: Mutex::new(ctl),
-        mlsd,
+        tls,
+    };
+    let mut ctl = dial.connect().await?;
+    let feat = ctl.feat().await.unwrap_or_default();
+    let has = |name: &str| feat.keys().any(|k| k.eq_ignore_ascii_case(name));
+    Ok(Box::new(Ftp {
+        // MLSD solo si el servidor lo anuncia en FEAT (MLST); si no, LIST.
+        mlsd: has("MLST"),
+        mfmt: has("MFMT"),
+        dial,
+        ctl: Mutex::new(Ctl {
+            s: ctl,
+            clean: true,
+            used: Instant::now(),
+        }),
+        idle: Pool::default(),
     }))
 }
 
@@ -68,75 +103,377 @@ fn native_roots() -> Result<RootCertStore> {
     Ok(roots)
 }
 
-/// rustls verifica cadena y nombre de host (sin excepciones). SNI lo envía rustls para nombres
-/// DNS (con IP no hay SNI). ALPN `ftp`: identificador registrado en IANA (RFC 959/4217).
-fn client_config(
-    roots: RootCertStore,
-    rev: &TlsRevocation,
-) -> Result<(ClientConfig, Option<Degraded>)> {
-    let provider = Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider());
-    let builder = ClientConfig::builder_with_provider(provider.clone())
-        .with_safe_default_protocol_versions()
-        .map_err(|e| Error::Protocol(e.to_string()))?;
-    let (mut cfg, degraded) = match revocation_verifier(roots.clone(), provider, rev)
-        .map_err(|e| Error::Protocol(e.to_string()))?
-    {
-        Some((v, d)) => (
-            builder
-                .dangerous()
-                .with_custom_certificate_verifier(v)
-                .with_no_client_auth(),
-            Some(d),
-        ),
-        None => (
-            builder.with_root_certificates(roots).with_no_client_auth(),
-            None,
-        ),
-    };
-    cfg.alpn_protocols = vec![b"ftp".to_vec()];
-    Ok((cfg, degraded))
+type Rejected = Arc<StdMutex<Option<(Vec<u8>, String)>>>;
+
+/// Verificación normal (cadena y nombre) y, si falla, el certificado que aceptó el usuario. El
+/// rechazado se guarda para poder enseñar su huella. Uno revocado no se acepta nunca.
+#[derive(Debug)]
+struct Verifier {
+    inner: Arc<dyn ServerCertVerifier>,
+    trusted: Option<Vec<u8>>,
+    rejected: Rejected,
 }
 
-async fn connect(opts: &FtpOptions, password: &str) -> Result<Stream> {
-    let addr = format!("{}:{}", opts.host, opts.port);
-    let mut s = tokio::time::timeout(TIMEOUT, Stream::connect(addr))
-        .await
-        .map_err(|_| Error::Io(std::io::ErrorKind::TimedOut.into()))?
-        .map_err(map_err)?;
-    if opts.tls {
-        let (cfg, degraded) = client_config(native_roots()?, &opts.tls_revocation)?;
-        s = s
-            .into_secure(
-                AsyncRustlsConnector::from(TlsConnector::from(Arc::new(cfg))),
-                &opts.host,
-            )
-            .await
-            .map_err(map_err)?;
-        // Nada se degrada en silencio (TODO.md §14); no hay logger en la biblioteca, va a stderr.
-        if degraded.is_some_and(|d| d.load(std::sync::atomic::Ordering::Relaxed)) {
-            eprintln!("[friki] {}", soft_notice());
+impl ServerCertVerifier for Verifier {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp: &[u8],
+        now: UnixTime,
+    ) -> std::result::Result<ServerCertVerified, TlsError> {
+        let e =
+            match self
+                .inner
+                .verify_server_cert(end_entity, intermediates, server_name, ocsp, now)
+            {
+                Err(e) if e != TlsError::InvalidCertificate(CertificateError::Revoked) => e,
+                r => return r,
+            };
+        if self.trusted.as_deref() == Some(end_entity.as_ref()) {
+            return Ok(ServerCertVerified::assertion());
+        }
+        *self.rejected.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some((end_entity.to_vec(), e.to_string()));
+        Err(e)
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, TlsError> {
+        self.inner.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, TlsError> {
+        self.inner.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.inner.supported_verify_schemes()
+    }
+}
+
+struct Tls {
+    /// TLS 1.2 y TLS 1.3, en el orden en que se prueban. Hay servidores (vsftpd, ProFTPD) que exigen
+    /// que cada canal de datos reanude la sesión del control. En 1.3 eso gasta un billete, y ProFTPD
+    /// da dos por conexión: se quedaba en dos ficheros. En 1.2 la sesión se reutiliza sin límite.
+    configs: [ClientConfig; 2],
+    /// El servidor no aceptó TLS 1.2.
+    tls13: AtomicBool,
+    degraded: Option<Degraded>,
+    rejected: Rejected,
+}
+
+impl Tls {
+    fn new(opts: &FtpOptions) -> Result<Self> {
+        Self::with_roots(native_roots()?, opts)
+    }
+
+    /// SNI lo envía rustls para nombres DNS (con IP no hay SNI). ALPN `ftp`: identificador
+    /// registrado en IANA (RFC 959/4217).
+    fn with_roots(roots: RootCertStore, opts: &FtpOptions) -> Result<Self> {
+        let err = |e: &dyn std::fmt::Display| Error::Protocol(e.to_string());
+        let provider = Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider());
+        let (inner, degraded) =
+            match revocation_verifier(roots.clone(), provider.clone(), &opts.tls_revocation)
+                .map_err(|e| err(&e))?
+            {
+                Some((v, d)) => (v, Some(d)),
+                None => {
+                    let v = WebPkiServerVerifier::builder_with_provider(
+                        Arc::new(roots),
+                        provider.clone(),
+                    )
+                    .build()
+                    .map_err(|e| err(&e))?;
+                    (v as Arc<dyn ServerCertVerifier>, None)
+                }
+            };
+        let rejected = Rejected::default();
+        let verifier = Arc::new(Verifier {
+            inner,
+            trusted: opts.trusted_cert.clone(),
+            rejected: rejected.clone(),
+        });
+        let config = |version| {
+            let mut c = ClientConfig::builder_with_provider(provider.clone())
+                .with_protocol_versions(&[version])
+                .map_err(|e| err(&e))?
+                .dangerous()
+                .with_custom_certificate_verifier(verifier.clone())
+                .with_no_client_auth();
+            c.alpn_protocols = vec![b"ftp".to_vec()];
+            Ok::<_, Error>(c)
+        };
+        Ok(Self {
+            configs: [config(&TLS12)?, config(&TLS13)?],
+            tls13: AtomicBool::new(false),
+            degraded,
+            rejected,
+        })
+    }
+
+    /// Cada conexión lleva su propia caché de sesiones TLS: algunos servidores (vsftpd, ProFTPD)
+    /// exigen que el canal de datos reanude la sesión de su canal de control, no la de otro.
+    fn connector(&self) -> AsyncRustlsConnector {
+        let mut config = self.configs[usize::from(self.tls13.load(Relaxed))].clone();
+        config.resumption = Resumption::in_memory_sessions(8);
+        AsyncRustlsConnector::from(TlsConnector::from(Arc::new(config)))
+    }
+
+    /// Si el fallo viene de un certificado no reconocido, el error lo lleva dentro.
+    fn explain(&self, e: FtpError) -> Error {
+        let rejected = self
+            .rejected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        match rejected {
+            Some((der, reason)) => Error::UntrustedCert { der, reason },
+            None => {
+                // Quizá no comparten versión: el siguiente intento, con la otra.
+                self.tls13.fetch_xor(true, Relaxed);
+                map_err(e)
+            }
         }
     }
-    s.login(opts.user.as_str(), password)
-        .await
-        .map_err(map_err)?;
-    s.transfer_type(TransferType::Binary)
-        .await
-        .map_err(map_err)?;
-    if opts.passive {
-        // Conectar a la IP del servidor de control, no a la que dicte la respuesta PASV.
-        s.set_passive_nat_workaround(true);
-    } else {
-        s = s.active_mode(TIMEOUT);
-    }
-    Ok(s)
 }
 
-struct Ftp {
+/// `iso-8859-1` es aquí windows-1252 (WHATWG), que cubre los 256 bytes: ningún nombre se pierde.
+#[derive(Debug)]
+struct Names(&'static encoding_rs::Encoding);
+
+impl suppaftp::Encoding for Names {
+    fn decode(&self, bytes: &[u8]) -> String {
+        self.0.decode_without_bom_handling(bytes).0.into_owned()
+    }
+
+    fn encode(&self, text: &str) -> std::io::Result<Vec<u8>> {
+        // Sin esto, `encoding_rs` pondría «&#1234;» en el nombre.
+        match self.0.encode(text) {
+            (bytes, _, false) => Ok(bytes.into_owned()),
+            _ => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                t!(
+                    CATALOG,
+                    "xfer.ftp.not_in_charset",
+                    name = text,
+                    charset = self.0.name()
+                ),
+            )),
+        }
+    }
+}
+
+/// Lo necesario para abrir otra conexión al mismo servidor.
+struct Dial {
     opts: FtpOptions,
     password: friki_ssh::Zeroizing<String>,
-    ctl: Mutex<Stream>,
+    tls: Option<Tls>,
+}
+
+fn timed_out<E>(_: E) -> Error {
+    Error::Io(std::io::ErrorKind::TimedOut.into())
+}
+
+impl Dial {
+    /// Con plazo para todo: un servidor que acepta la conexión y calla no deja la sesión colgada.
+    async fn connect(&self) -> Result<Stream> {
+        let tls13 = || self.tls.as_ref().is_some_and(|t| t.tls13.load(Relaxed));
+        let once = || async {
+            tokio::time::timeout(TIMEOUT, self.connect_inner())
+                .await
+                .map_err(timed_out)?
+        };
+        let before = tls13();
+        match once().await {
+            Err(_) if !before && tls13() => once().await,
+            r => r,
+        }
+    }
+
+    async fn connect_inner(&self) -> Result<Stream> {
+        let opts = &self.opts;
+        let names = match opts.encoding.as_str() {
+            "utf-8" => None,
+            label => Some(Names(friki_core::config::encoding_for(label).ok_or_else(
+                || Error::Protocol(t!(CATALOG, "xfer.ftp.bad_charset", charset = label)),
+            )?)),
+        };
+        let tcp = tokio::net::TcpStream::connect((opts.host.as_str(), opts.port)).await?;
+        let _ = tcp.set_nodelay(true);
+        let ipv6 = tcp.peer_addr()?.is_ipv6();
+        let mut s = match &self.tls {
+            None => Stream::connect_with_stream(tcp).await.map_err(map_err)?,
+            Some(tls) if opts.security == FtpSecurity::Implicit => {
+                Stream::connect_secure_implicit_with_stream(tcp, tls.connector(), &opts.host)
+                    .await
+                    .map_err(|e| tls.explain(e))?
+            }
+            Some(tls) => Stream::connect_with_stream(tcp)
+                .await
+                .map_err(map_err)?
+                .into_secure(tls.connector(), &opts.host)
+                .await
+                .map_err(|e| match e {
+                    // El servidor contesta que no a AUTH TLS: no se sigue en claro.
+                    FtpError::UnexpectedResponse(_) => {
+                        Error::Protocol(t!(CATALOG, "xfer.ftp.no_tls"))
+                    }
+                    e => tls.explain(e),
+                })?,
+        };
+        // Nada se degrada en silencio (TODO.md §14); no hay logger en la biblioteca, va a stderr.
+        if let Some(d) = self.tls.as_ref().and_then(|t| t.degraded.as_ref())
+            && d.load(Relaxed)
+        {
+            eprintln!("[friki] {}", soft_notice());
+        }
+        if opts.security == FtpSecurity::Implicit {
+            // Sin PROT P, el servidor puede esperar los datos en claro (RFC 4217). Los que son solo
+            // implícitos no siempre conocen la orden y cifran siempre.
+            for (cmd, ok) in [("PBSZ 0", Status::CommandOk), ("PROT P", Status::CommandOk)] {
+                match s.custom_command(cmd, &[ok]).await {
+                    Ok(_) | Err(FtpError::UnexpectedResponse(_)) => {}
+                    Err(e) => return Err(map_err(e)),
+                }
+            }
+        }
+        if let Some(names) = names {
+            s.set_encoding(names).await;
+        }
+        s.login(opts.user.as_str(), self.password.as_str())
+            .await
+            .map_err(map_err)?;
+        s.transfer_type(TransferType::Binary)
+            .await
+            .map_err(map_err)?;
+        if opts.passive {
+            // Conectar a la IP del servidor de control, no a la que dicte la respuesta PASV.
+            s.set_passive_nat_workaround(true);
+            if ipv6 {
+                s.set_mode(Mode::ExtendedPassive); // PASV solo sabe de IPv4.
+            }
+            s = s.passive_stream_builder(|addr| {
+                Box::pin(async move {
+                    tokio::time::timeout(TIMEOUT, tokio::net::TcpStream::connect(addr))
+                        .await
+                        .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()))
+                        .map_err(FtpError::ConnectionError)
+                })
+            });
+        } else {
+            s = s.active_mode(TIMEOUT);
+        }
+        Ok(s)
+    }
+}
+
+/// Conexión de control para metadatos.
+struct Ctl {
+    s: Stream,
+    /// `false` mientras hay una orden a medias: si se cancela o falla la red, la respuesta que
+    /// quede por leer se confundiría con la de la orden siguiente, así que se conecta de nuevo.
+    clean: bool,
+    used: Instant,
+}
+
+/// Conexiones de transferencia que acabaron bien, con la hora a la que quedaron libres.
+type Pool = Arc<StdMutex<Vec<(Stream, Instant)>>>;
+
+struct Ftp {
+    dial: Dial,
+    ctl: Mutex<Ctl>,
+    idle: Pool,
     mlsd: bool,
+    mfmt: bool,
+}
+
+/// Una orden por la conexión de control.
+macro_rules! ctl {
+    ($self:ident, $c:ident => $cmd:expr) => {{
+        let mut guard = $self.ready().await?;
+        guard.clean = false;
+        let $c = &mut guard.s;
+        let r = $cmd.await.map_err(map_err);
+        guard.clean = !matches!(r, Err(Error::Io(_)));
+        guard.used = Instant::now();
+        r
+    }};
+}
+
+impl Ftp {
+    /// Conexión de control lista para usar: los servidores cortan a los pocos minutos sin actividad.
+    async fn ready(&self) -> Result<tokio::sync::MutexGuard<'_, Ctl>> {
+        let mut g = self.ctl.lock().await;
+        if g.clean && g.used.elapsed() > PROBE_AFTER {
+            g.clean = false;
+            g.clean = matches!(
+                tokio::time::timeout(Duration::from_secs(5), g.s.noop()).await,
+                Ok(Ok(()))
+            );
+        }
+        if !g.clean {
+            g.s = self.dial.connect().await?;
+            g.clean = true;
+        }
+        Ok(g)
+    }
+
+    /// Conexión para una transferencia: una libre reciente o una nueva.
+    async fn data(&self) -> Result<Stream> {
+        if self
+            .dial
+            .tls
+            .as_ref()
+            .is_some_and(|t| t.tls13.load(Relaxed))
+        {
+            return self.dial.connect().await; // Los billetes de sesión van contados: ver `Tls`.
+        }
+        let free = {
+            let mut idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner);
+            idle.retain(|(_, t)| t.elapsed() < REUSE_WITHIN);
+            idle.pop()
+        };
+        match free {
+            Some((s, _)) => Ok(s),
+            None => self.dial.connect().await,
+        }
+    }
+
+    async fn list_with(&self, path: &str) -> Result<Vec<Entry>> {
+        let mut retried = false;
+        loop {
+            let r = if self.mlsd {
+                ctl!(self, c => c.mlsd(Some(path)))
+            } else {
+                ctl!(self, c => c.list(Some(path)))
+            };
+            match r {
+                // La conexión se cayó sin avisar: `ready` abre otra y listar no cambia nada.
+                Err(Error::Io(_)) if !retried => retried = true,
+                r => return Ok(parse_listing(path, &r?, self.mlsd)),
+            }
+        }
+    }
+}
+
+async fn resume(c: &mut Stream, offset: u64) -> Result<()> {
+    if offset == 0 {
+        return Ok(()); // Algunos servidores rechazan hasta `REST 0`.
+    }
+    c.resume_transfer(usize::try_from(offset).map_err(|_| Error::Protocol("offset".into()))?)
+        .await
+        .map_err(map_err)
 }
 
 fn map_err(e: FtpError) -> Error {
@@ -145,6 +482,11 @@ fn map_err(e: FtpError) -> Error {
             let body = String::from_utf8_lossy(&r.body).trim().to_string();
             match r.status {
                 Status::NotLoggedIn => Error::PermissionDenied(body),
+                // 421: demasiadas conexiones o cierre por inactividad; 425: no hay canal de datos.
+                // Con una conexión nueva suelen salir: la cola los reintenta.
+                Status::NotAvailable | Status::CannotOpenDataConnection => Error::Io(
+                    std::io::Error::new(std::io::ErrorKind::ConnectionAborted, body),
+                ),
                 Status::FileUnavailable => {
                     let l = body.to_ascii_lowercase();
                     if l.contains("denied") || l.contains("permission") {
@@ -158,6 +500,10 @@ fn map_err(e: FtpError) -> Error {
                 }
                 s => Error::Protocol(format!("{}: {body}", s.code())),
             }
+        }
+        // Un nombre que no cabe en el juego de caracteres: no se llegó a mandar nada.
+        FtpError::ConnectionError(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
+            Error::Protocol(e.to_string())
         }
         FtpError::ConnectionError(e) => Error::Io(e),
         e => Error::Protocol(e.to_string()),
@@ -192,6 +538,16 @@ pub fn parse_listing(dir: &str, lines: &[String], mlsd: bool) -> Vec<Entry> {
             safe_name(f.name()).then(|| to_entry(dir, &f))
         })
         .collect()
+}
+
+/// Respuesta de `MLST`: los mismos datos que `MLSD`, con la ruta (entera o no) al final.
+fn parse_mlst(path: &str, name: &str, line: &str) -> Option<Entry> {
+    let (facts, _) = line.trim_start().split_once(' ')?;
+    let f = ListParser::parse_mlsd(&format!("{facts} {name}")).ok()?;
+    let mut e = to_entry("", &f);
+    e.name = name.to_string();
+    e.path = path.to_string();
+    Some(e)
 }
 
 fn to_entry(dir: &str, f: &File) -> Entry {
@@ -251,14 +607,15 @@ fn mfmt_time(secs: i64) -> String {
 impl RemoteFs for Ftp {
     async fn list(&self, path: &str) -> Result<Vec<Entry>> {
         check(path)?;
-        let mut c = self.ctl.lock().await;
-        let lines = if self.mlsd {
-            c.mlsd(Some(path)).await
-        } else {
-            c.list(Some(path)).await
-        }
-        .map_err(map_err)?;
-        Ok(parse_listing(path, &lines, self.mlsd))
+        self.list_with(path).await
+    }
+
+    async fn home(&self) -> Result<String> {
+        ctl!(self, c => c.pwd())
+    }
+
+    fn parallel_files(&self) -> usize {
+        PARALLEL_FILES
     }
 
     async fn stat(&self, path: &str) -> Result<Option<Entry>> {
@@ -270,6 +627,14 @@ impl RemoteFs for Ftp {
         if name.is_empty() {
             return Ok(None);
         }
+        if self.mlsd {
+            // Pregunta solo por esta ruta: listar la carpeta entera por cada fichero no escala.
+            return match ctl!(self, c => c.mlst(Some(path))) {
+                Ok(l) => Ok(parse_mlst(path, name, &l)),
+                Err(Error::NotFound(_)) => Ok(None),
+                Err(e) => Err(e),
+            };
+        }
         let parent = if parent.is_empty() { "/" } else { parent };
         match self.list(parent).await {
             Ok(v) => Ok(v.into_iter().find(|e| e.name == name)),
@@ -280,39 +645,33 @@ impl RemoteFs for Ftp {
 
     async fn mkdir(&self, path: &str) -> Result<()> {
         check(path)?;
-        self.ctl.lock().await.mkdir(path).await.map_err(map_err)
+        ctl!(self, c => c.mkdir(path))
     }
 
     async fn remove_file(&self, path: &str) -> Result<()> {
         check(path)?;
-        self.ctl.lock().await.rm(path).await.map_err(map_err)
+        ctl!(self, c => c.rm(path))
     }
 
     async fn remove_dir(&self, path: &str) -> Result<()> {
         check(path)?;
-        self.ctl.lock().await.rmdir(path).await.map_err(map_err)
+        ctl!(self, c => c.rmdir(path))
     }
 
     async fn rename(&self, from: &str, to: &str) -> Result<()> {
         check(from)?;
         check(to)?;
-        self.ctl
-            .lock()
-            .await
-            .rename(from, to)
-            .await
-            .map_err(map_err)
+        ctl!(self, c => c.rename(from, to))
     }
 
     async fn open_read(&self, path: &str, offset: u64) -> Result<Reader> {
         check(path)?;
-        let mut c = connect(&self.opts, &self.password).await?;
-        c.resume_transfer(usize::try_from(offset).map_err(|_| Error::Protocol("offset".into()))?)
-            .await
-            .map_err(map_err)?;
+        let mut c = self.data().await?;
+        resume(&mut c, offset).await?;
         let t = c.retr_as_stream(path).await.map_err(map_err)?;
         Ok(Box::new(Rd {
-            _c: c,
+            c: Some(c),
+            idle: self.idle.clone(),
             t: Some(t),
             fin: None,
         }))
@@ -320,13 +679,12 @@ impl RemoteFs for Ftp {
 
     async fn open_write(&self, path: &str, offset: u64) -> Result<Writer> {
         check(path)?;
-        let mut c = connect(&self.opts, &self.password).await?;
-        c.resume_transfer(usize::try_from(offset).map_err(|_| Error::Protocol("offset".into()))?)
-            .await
-            .map_err(map_err)?;
+        let mut c = self.data().await?;
+        resume(&mut c, offset).await?;
         let t = c.put_with_stream(path).await.map_err(map_err)?;
         Ok(Box::new(Wr {
-            _c: c,
+            c: Some(c),
+            idle: self.idle.clone(),
             t: Some(t),
             fin: None,
         }))
@@ -334,19 +692,31 @@ impl RemoteFs for Ftp {
 
     async fn set_mtime(&self, path: &str, mtime: i64) -> Result<()> {
         check(path)?;
-        // MFMT (RFC 3659 borrador); si el servidor no lo soporta es un error `Protocol`.
-        self.ctl
-            .lock()
-            .await
-            .custom_command(format!("MFMT {} {path}", mfmt_time(mtime)), &[Status::File])
-            .await
-            .map(|_| ())
-            .map_err(map_err)
+        // MFMT es un borrador y muchos servidores (vsftpd) no lo tienen: el fichero se copia igual,
+        // con la fecha de la subida.
+        if !self.mfmt {
+            return Ok(());
+        }
+        let cmd = format!("MFMT {} {path}", mfmt_time(mtime));
+        ctl!(self, c => c.custom_command(cmd, &[Status::File])).map(|_| ())
     }
 
     fn label(&self) -> String {
-        let scheme = if self.opts.tls { "ftps" } else { "ftp" };
-        format!("{scheme}://{}@{}", self.opts.user, self.opts.host)
+        let o = &self.dial.opts;
+        let scheme = match o.security {
+            FtpSecurity::Plain => "ftp",
+            _ => "ftps",
+        };
+        format!("{scheme}://{}@{}", o.user, o.host)
+    }
+}
+
+/// Transferencia cerrada con éxito: su conexión queda libre para la siguiente.
+fn release(c: &mut Option<Stream>, idle: &Pool) {
+    if let Some(s) = c.take() {
+        idle.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((s, Instant::now()));
     }
 }
 
@@ -356,7 +726,8 @@ type Fin = Pin<Box<dyn Future<Output = std::result::Result<(), FtpError>> + Send
 /// llegar a EOF espera la respuesta final: un 426 (aborto del servidor) es un error, no un
 /// fichero truncado dado por bueno.
 struct Rd {
-    _c: Stream,
+    c: Option<Stream>,
+    idle: Pool,
     t: Option<Transfer>,
     fin: Option<Fin>,
 }
@@ -367,24 +738,31 @@ impl AsyncRead for Rd {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
-        if self.fin.is_none() {
-            let Some(t) = self.t.as_mut() else {
+        let this = &mut *self;
+        if this.fin.is_none() {
+            let Some(t) = this.t.as_mut() else {
                 return Poll::Ready(Ok(()));
             };
             let before = buf.filled().len();
             match Pin::new(t).poll_read(cx, buf) {
                 Poll::Ready(Ok(())) if buf.filled().len() == before && buf.remaining() > 0 => {}
+                // Muchos servidores cierran el canal de datos sin `close_notify`. Si faltaran
+                // datos, la respuesta final no sería un 226.
+                Poll::Ready(Err(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {}
                 r => return r,
             }
-            if let Some(t) = self.t.take() {
-                self.fin = Some(Box::pin(t.finish()));
+            if let Some(t) = this.t.take() {
+                this.fin = Some(Box::pin(t.finish()));
             }
         }
-        match self.fin.as_mut() {
+        match this.fin.as_mut() {
             Some(f) => match f.as_mut().poll(cx) {
                 Poll::Pending => Poll::Pending,
                 Poll::Ready(r) => {
-                    self.fin = None;
+                    this.fin = None;
+                    if r.is_ok() {
+                        release(&mut this.c, &this.idle);
+                    }
                     Poll::Ready(r.map_err(std::io::Error::other))
                 }
             },
@@ -395,7 +773,8 @@ impl AsyncRead for Rd {
 
 /// Escritor: `shutdown` cierra la conexión de datos y espera la respuesta final (226).
 struct Wr {
-    _c: Stream,
+    c: Option<Stream>,
+    idle: Pool,
     t: Option<Transfer>,
     fin: Option<Fin>,
 }
@@ -420,8 +799,9 @@ impl AsyncWrite for Wr {
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        if self.fin.is_none() {
-            let Some(t) = self.t.as_mut() else {
+        let this = &mut *self;
+        if this.fin.is_none() {
+            let Some(t) = this.t.as_mut() else {
                 return Poll::Ready(Ok(()));
             };
             match Pin::new(t).poll_shutdown(cx) {
@@ -429,12 +809,21 @@ impl AsyncWrite for Wr {
                 Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
                 Poll::Ready(Ok(())) => {}
             }
-            if let Some(t) = self.t.take() {
-                self.fin = Some(Box::pin(t.finish()));
+            if let Some(t) = this.t.take() {
+                this.fin = Some(Box::pin(t.finish()));
             }
         }
-        match self.fin.as_mut() {
-            Some(f) => f.as_mut().poll(cx).map_err(std::io::Error::other),
+        match this.fin.as_mut() {
+            Some(f) => match f.as_mut().poll(cx) {
+                Poll::Pending => Poll::Pending,
+                Poll::Ready(r) => {
+                    this.fin = None;
+                    if r.is_ok() {
+                        release(&mut this.c, &this.idle);
+                    }
+                    Poll::Ready(r.map_err(std::io::Error::other))
+                }
+            },
             None => Poll::Ready(Ok(())),
         }
     }
@@ -538,13 +927,23 @@ mod tests {
         });
         let mut roots = RootCertStore::empty();
         roots.add(ck.cert.der().clone()).unwrap();
-        let (cfg, degraded) = client_config(roots, &TlsRevocation::default()).unwrap();
-        assert!(degraded.is_none());
+        let opts = FtpOptions {
+            host: "localhost".into(),
+            port,
+            user: "u".into(),
+            security: FtpSecurity::Tls,
+            passive: true,
+            encoding: "utf-8".into(),
+            tls_revocation: TlsRevocation::default(),
+            trusted_cert: None,
+        };
+        let tls = Tls::with_roots(roots, &opts).unwrap();
+        assert!(tls.degraded.is_none());
         let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await
             .unwrap();
         let name = ServerName::try_from("localhost").unwrap();
-        let _t = TlsConnector::from(Arc::new(cfg))
+        let _t = TlsConnector::from(Arc::new(tls.configs[1].clone()))
             .connect(name, tcp)
             .await
             .unwrap();
