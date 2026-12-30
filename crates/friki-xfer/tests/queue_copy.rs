@@ -512,6 +512,8 @@ async fn dos_copias_no_comparten_parcial() {
     std::fs::create_dir(a.path().join("d")).unwrap();
     std::fs::write(a.path().join("d/x"), data(90_000)).unwrap();
     std::fs::write(a.path().join("d/x.friki-part"), vec![7; 90_000]).unwrap();
+    // El segundo trabajo no crea `d`: sin ella fallaría si se adelanta al primero.
+    std::fs::create_dir(b.path().join("d")).unwrap();
     let r = paralelo(b.path(), "-ninguno-");
     let (q, _rx) = queue(fs(a.path()), r.clone(), QueueOptions::default());
     // También entre trabajos distintos de la cola.
