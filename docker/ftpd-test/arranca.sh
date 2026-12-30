@@ -21,18 +21,18 @@ rsa_private_key_file=/etc/ssl/ftp.key"
         vsftpd "/etc/$1.conf" &
     }
     # En claro, con acceso anónimo y corte rápido por inactividad.
-    printf 'anonymous_enable=YES\nanon_root=/srv/ftp\nidle_session_timeout=3\n' | conf claro 42121 42130
+    printf 'anonymous_enable=YES\nanon_root=/srv/ftp\nidle_session_timeout=3\n' | conf claro 22121 22130
     # Exige que los datos reanuden la sesión TLS del control.
-    printf 'anonymous_enable=NO\nssl_enable=YES\nrequire_ssl_reuse=YES\nforce_local_logins_ssl=YES\nforce_local_data_ssl=YES\n' | conf tls 42221 42230
-    printf 'anonymous_enable=NO\nssl_enable=YES\nimplicit_ssl=YES\nrequire_ssl_reuse=NO\n' | conf implicito 42321 42330
+    printf 'anonymous_enable=NO\nssl_enable=YES\nrequire_ssl_reuse=YES\nforce_local_logins_ssl=YES\nforce_local_data_ssl=YES\n' | conf tls 22221 22230
+    printf 'anonymous_enable=NO\nssl_enable=YES\nimplicit_ssl=YES\nrequire_ssl_reuse=NO\n' | conf implicito 22321 22330
     exec sleep infinity # Los servidores cuelgan de las tuberías: `wait` no los ve.
     ;;
 proftpd)
     cat >/etc/proftpd/prueba.conf <<'C'
 Include /etc/proftpd/modules.conf
 ServerType standalone
-Port 42421
-PassivePorts 42430 42439
+Port 22421
+PassivePorts 22430 22439
 UseIPv6 off
 User proftpd
 Group nogroup
@@ -50,6 +50,6 @@ C
     exec proftpd -n -c /etc/proftpd/prueba.conf
     ;;
 pure-ftpd)
-    exec pure-ftpd -S 42521 -p 42530:42539 -Y 2 -l unix -E -c 10 -C 4
+    exec pure-ftpd -S 22521 -p 22530:22539 -Y 2 -l unix -E -c 10 -C 4
     ;;
 esac

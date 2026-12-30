@@ -417,7 +417,7 @@ async fn ftp_pregunta_la_huella_una_vez_y_comparte_la_conexion() {
         name: "ftp".into(),
         protocol: friki_core::config::Protocol::Ftp,
         host: "127.0.0.1".into(),
-        port: 42221,
+        port: 22221,
         user: Some("friki".into()),
         ..Default::default()
     };
@@ -437,7 +437,7 @@ async fn ftp_pregunta_la_huella_una_vez_y_comparte_la_conexion() {
 
     // Si el certificado cambia, avisa cada vez: aceptarlo no sustituye al recordado.
     let other = dir.path().join("otro");
-    friki_core::cert_trust::remember(&other, "ftp-x509", "127.0.0.1", 42221, b"otro").unwrap();
+    friki_core::cert_trust::remember(&other, "ftp-x509", "127.0.0.1", 22221, b"otro").unwrap();
     for _ in 0..2 {
         crate::cmd::ftp::connect(&state, &cfg, &other)
             .await
@@ -448,7 +448,7 @@ async fn ftp_pregunta_la_huella_una_vez_y_comparte_la_conexion() {
 
     // Anónimo y en claro: ni una pregunta. Por el mismo camino que usa la interfaz.
     let anon = SessionConfig {
-        port: 42121,
+        port: 22121,
         user: None,
         ftp_security: friki_core::config::FtpSecurity::Plain,
         ..cfg
