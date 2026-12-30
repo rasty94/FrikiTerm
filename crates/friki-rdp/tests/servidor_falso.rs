@@ -190,11 +190,7 @@ fn start_server_on(dir: &std::path::Path, clip: Option<ServerClip>, ip: &str) ->
     let (cert_path, key_path) = (dir.join("cert.pem"), dir.join("key.pem"));
     std::fs::write(&cert_path, cert.cert.pem()).unwrap();
     std::fs::write(&key_path, cert.signing_key.serialize_pem()).unwrap();
-    // Puerto libre: se reserva y se suelta justo antes de que el servidor lo abra.
-    let addr = std::net::TcpListener::bind((ip, 0))
-        .unwrap()
-        .local_addr()
-        .unwrap();
+    let any_port = SocketAddr::new(ip.parse().unwrap(), 0);
     let keys = Arc::new(Mutex::new(Vec::new()));
     let handler = Handler {
         keys: keys.clone(),
@@ -202,11 +198,12 @@ fn start_server_on(dir: &std::path::Path, clip: Option<ServerClip>, ip: &str) ->
     };
     // El servidor no es `Send`: se construye y corre en su propio hilo (runtime de un solo hilo).
     let (stop, stopped) = tokio::sync::oneshot::channel();
+    let (ready, listening) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let identity = TlsIdentityCtx::init_from_paths(&cert_path, &key_path).unwrap();
         let acceptor = identity.make_acceptor().unwrap();
         let mut server = RdpServer::builder()
-            .with_addr(addr)
+            .with_addr(any_port)
             .with_hybrid(acceptor, identity.pub_key)
             .with_input_handler(handler.clone())
             .with_display_handler(handler)
@@ -224,12 +221,21 @@ fn start_server_on(dir: &std::path::Path, clip: Option<ServerClip>, ip: &str) ->
             .build()
             .unwrap()
             .block_on(async move {
+                // El servidor solo contesta cuando ya escucha.
+                let (tx, bound) = tokio::sync::oneshot::channel();
+                let _ = server.event_sender().send(ServerEvent::GetLocalAddr(tx));
+                tokio::spawn(async move { ready.send(bound.await) });
                 tokio::select! {
-                    _ = server.run() => {}
+                    r = server.run() => r.unwrap(),
                     _ = stopped => {}
                 }
             });
     });
+    let addr = listening
+        .recv_timeout(Duration::from_secs(20))
+        .expect("el servidor falso no arranca")
+        .unwrap()
+        .unwrap();
     (addr, keys, stop)
 }
 
@@ -396,7 +402,6 @@ async fn nla_rectangulo_y_tecla_remotefx() {
 async fn nla_rectangulo_y_tecla(quality: RdpQuality) {
     let dir = tempfile::tempdir().unwrap();
     let (addr, keys, server) = start_server(dir.path());
-    tokio::time::sleep(Duration::from_millis(200)).await;
     let known = dir.path().join("known_rdp_hosts");
     let asker = Asker {
         answer: CertDecision::AcceptAndSave,
@@ -531,7 +536,6 @@ async fn nla_rectangulo_y_tecla(quality: RdpQuality) {
 async fn certificado_rechazado_y_contrasena_incorrecta() {
     let dir = tempfile::tempdir().unwrap();
     let (addr, _keys, server) = start_server(dir.path());
-    tokio::time::sleep(Duration::from_millis(200)).await;
     let known = dir.path().join("known_rdp_hosts");
     let run = |pass: &'static str, answer: CertDecision| {
         let (_tx, mut rx) = mpsc::unbounded_channel();
@@ -573,7 +577,6 @@ struct Live {
 async fn live(clip: Option<ServerClip>, client_clipboard: bool) -> Live {
     let dir = tempfile::tempdir().unwrap();
     let (addr, _keys, server) = start_server_with(dir.path(), clip);
-    tokio::time::sleep(Duration::from_millis(200)).await;
     let known = dir.path().join("known_rdp_hosts");
     let asker = Asker {
         answer: CertDecision::AcceptAndSave,
@@ -792,7 +795,6 @@ async fn nla_por_bastion_ssh() {
     let dir = tempfile::tempdir().unwrap();
     // En Linux el contenedor llega por la pasarela del puente, no por el loopback del host.
     let (addr, _keys, server) = start_server_on(dir.path(), None, "0.0.0.0");
-    tokio::time::sleep(Duration::from_millis(200)).await;
 
     let rdp_host = "host.docker.internal";
     let bastion = SessionConfig {

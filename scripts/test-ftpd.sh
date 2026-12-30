@@ -1,6 +1,7 @@
 #!/bin/sh
-# Levanta o derriba los servidores FTP de docker/ftpd-test (solo 127.0.0.1, puertos fijos 42121-42539:
-# el modo pasivo necesita el mismo número dentro y fuera).
+# Levanta o derriba los servidores FTP de docker/ftpd-test (solo 127.0.0.1, puertos fijos 22121-22539:
+# el modo pasivo necesita el mismo número dentro y fuera); por debajo del 32768,
+# donde empiezan los puertos temporales de Linux, para que otra conexión no los ocupe antes.
 #   eval "$(scripts/test-ftpd.sh up)"   exporta FRIKI_TEST_FTP
 #   scripts/test-ftpd.sh down           para y borra los contenedores
 set -eu
@@ -20,9 +21,9 @@ up)
         # shellcheck disable=SC2086
         docker run -d --rm --cap-add SYS_NICE --cap-add DAC_READ_SEARCH --name "friki-ftpd-$pkg" $ports "friki/ftpd-$pkg:local" "$pkg" >&2
     }
-    up vsftpd vsftpd 421 422 423
-    up proftpd "proftpd-core proftpd-mod-crypto" 424
-    up pure-ftpd pure-ftpd 425
+    up vsftpd vsftpd 221 222 223
+    up proftpd "proftpd-core proftpd-mod-crypto" 224
+    up pure-ftpd pure-ftpd 225
     sleep 2
     echo "export FRIKI_TEST_FTP=1"
     ;;

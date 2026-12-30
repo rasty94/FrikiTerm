@@ -196,11 +196,11 @@ macro_rules! servers {
 }
 
 servers! {
-    vsftpd_en_claro 42121 Plain;
-    vsftpd_que_exige_reanudar_tls 42221 Tls;
-    vsftpd_implicito 42321 Implicit;
-    proftpd 42421 Tls;
-    pure_ftpd 42521 Tls;
+    vsftpd_en_claro 22121 Plain;
+    vsftpd_que_exige_reanudar_tls 22221 Tls;
+    vsftpd_implicito 22321 Implicit;
+    proftpd 22421 Tls;
+    pure_ftpd 22521 Tls;
 }
 
 #[tokio::test]
@@ -209,7 +209,7 @@ async fn anonimo_y_corte_por_inactividad() {
     if !servers_up() {
         return;
     }
-    let mut o = opts(42121, Plain);
+    let mut o = opts(22121, Plain);
     o.user = "anonymous".into();
     let fs = open(&o, "").await.unwrap();
     let names = |v: Vec<friki_xfer::Entry>| v.into_iter().map(|e| e.name).collect::<Vec<_>>();
@@ -226,7 +226,7 @@ async fn nombres_en_latin1() {
     if !servers_up() {
         return;
     }
-    let mut o = opts(42121, Plain);
+    let mut o = opts(22121, Plain);
     let utf8: Arc<dyn RemoteFs> = open(&o, PASSWORD).await.unwrap().into();
     o.encoding = "iso-8859-1".into();
     let fs: Arc<dyn RemoteFs> = open(&o, PASSWORD).await.unwrap().into();
@@ -259,7 +259,7 @@ async fn nombres_en_latin1() {
 async fn sin_tls_no_se_sigue_en_claro() {
     if servers_up() {
         assert!(matches!(
-            open(&opts(42121, Tls), PASSWORD).await,
+            open(&opts(22121, Tls), PASSWORD).await,
             Err(Error::Protocol(_))
         ));
     }
