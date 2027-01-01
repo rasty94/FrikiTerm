@@ -78,6 +78,7 @@
     "barsLoadError": "Could not load the button bars: {error}",
     "closeTab": "Close “{title}”? The active session will be closed.",
     "maxSplit": "Only 2 levels of splitting are supported",
+    "skippedHosts": "These sessions could not be read:\n{errors}",
     "closeOthers": "Close the other {n} tabs? Their active sessions will be closed.",
     "broadcastOn": "Send to all is on: what you type goes to all panes in the tab",
     "broadcastOff": "Send to all is off",

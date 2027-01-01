@@ -3,6 +3,7 @@
   "revealExplorer": "Mostrar en el Explorador",
   "revealFolder": "Mostrar carpeta",
   "pasteConfirm": "Vas a pegar varias líneas; cada una se ejecutará:\n\n{text}",
+  "pasteConfirmControl": "El texto que vas a pegar contiene caracteres de control (marcados con \u2426):\n\n{text}",
   "paste": "Pegar",
   "readClipFailed": "No se pudo leer el portapapeles",
   "copyFailed": "No se pudo copiar",

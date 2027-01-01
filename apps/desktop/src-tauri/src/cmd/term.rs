@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -389,6 +389,7 @@ async fn run_term(
         let conn_id = conn.as_ref().map(|c| {
             state.conns.insert(ConnHandle {
                 conn: Some(c.clone()),
+                term: AtomicBool::new(true),
             })
         });
         super::meta::on_connected(&cfg, conn.as_ref());
@@ -436,6 +437,8 @@ async fn run_term(
             };
             if lost || !state.sftps.any(|s| s.conn == Some(c)) {
                 close_conn(&state, c, reason).await;
+            } else {
+                state.conns.with(c, |h| h.term.store(false, Relaxed));
             }
         }
         if retry {
@@ -693,7 +696,10 @@ pub async fn open_conn(
     let cfg = find_in(dir, host)?;
     if cfg.protocol == Protocol::Ftp && !tool {
         let fs = super::ftp::connect(state, &cfg, &paths::known_ftp_hosts_file()).await?;
-        let id = state.conns.insert(ConnHandle { conn: None });
+        let id = state.conns.insert(ConnHandle {
+            conn: None,
+            term: AtomicBool::new(false),
+        });
         state.sftps.insert(SftpHandle {
             fs,
             paused: AtomicBool::new(false),
@@ -712,6 +718,7 @@ pub async fn open_conn(
     asker.commit();
     let id = state.conns.insert(ConnHandle {
         conn: Some(conn.clone()),
+        term: AtomicBool::new(false),
     });
     if tool {
         return Ok(id);
@@ -728,9 +735,28 @@ pub async fn open_conn(
 }
 
 #[tauri::command]
-pub async fn conn_close(state: State<'_, AppState>, conn: ConnId) -> Result<(), CmdError> {
-    close_conn(&state, conn, None).await;
-    Ok(())
+pub async fn conn_close(state: State<'_, AppState>, conn: ConnId) -> Result<bool, CmdError> {
+    Ok(disconnect(&state, conn).await)
+}
+
+/// «Desconectar» de la UI. Si un terminal usa la conexión solo cierra sus sesiones SFTP y devuelve `false`.
+pub async fn disconnect(state: &AppState, conn: ConnId) -> bool {
+    if state.conns.with(conn, |c| c.term.load(Relaxed)) == Some(true) {
+        close_sftps(state, conn);
+        return false;
+    }
+    close_conn(state, conn, None).await;
+    true
+}
+
+/// Quita las sesiones SFTP de la conexión y sus colas.
+fn close_sftps(state: &AppState, conn: ConnId) {
+    let sftps = state.sftps.remove_where(|s| s.conn == Some(conn));
+    state
+        .queues
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|(sftp, _), _| !sftps.contains(sftp));
 }
 
 /// Quita la conexión del registro con sus redirecciones, sus sesiones SFTP y sus colas; avisa a la UI
@@ -745,12 +771,7 @@ pub async fn close_conn(state: &AppState, conn: ConnId, reason: Option<String>) 
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&conn);
-    let sftps = state.sftps.remove_where(|s| s.conn == Some(conn));
-    state
-        .queues
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .retain(|(sftp, _), _| !sftps.contains(sftp));
+    close_sftps(state, conn);
     state.emit(AppEvent::ConnClosed { conn, reason });
     if let Some(c) = h.conn {
         let _ = c.close().await;

@@ -71,7 +71,7 @@ export function installBackend(): void {
   const chOf = (c: any) => (typeof c === "object" ? c.id : Number(String(c).replace("__CHANNEL__:", "")));
 
   const handlers: Record<string, (a: any) => any> = {
-    hosts_list: () => hosts,
+    hosts_list: () => ({ hosts, skipped: w.__skipped ?? [] }),
     host_save: ({ host, previousName }) => {
       hosts = hosts.filter((h) => h.name !== (previousName ?? host.name));
       hosts.push(host);
@@ -104,7 +104,7 @@ export function installBackend(): void {
     }),
     xfer_enqueue: ({ jobs }) => jobs.map(() => nextId++),
     conn_open: () => 1,
-    conn_close: () => null,
+    conn_close: () => !w.__connShared,
     sftp_open: () => 7,
     sftp_home: () => w.__sftpHome ?? "/",
     key_install: () => true,
@@ -140,6 +140,7 @@ export function installBackend(): void {
     // Cambio hecho por otro en el servidor, sin que la app lo sepa.
     e2e_remote_add: ({ path, name }) => { remoteFs[path].push(e(name, "file", 1, `${path}/${name}`)); },
     fs_list: ({ fs, path }) => (fs.kind === "local" ? localFs[path] : remoteFs[path]) ?? [],
+    fs_rename: () => null,
     keys_list: () => keys,
     snippets_list: () => snippets,
     snippets_save: (a) => { snippets = a.snippets; },

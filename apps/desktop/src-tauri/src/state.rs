@@ -54,6 +54,8 @@ pub struct RdpHandle {
 pub struct ConnHandle {
     /// `None` en FTP: solo tiene la sesión de ficheros (su `SftpHandle` nace con ella).
     pub conn: Option<Arc<Connection>>,
+    /// Hay un terminal vivo sobre ella: «Desconectar» desde SFTP no la cierra.
+    pub term: AtomicBool,
 }
 
 /// Redirecciones vivas por conexión.

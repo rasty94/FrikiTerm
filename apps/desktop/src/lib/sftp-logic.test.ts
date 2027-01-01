@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import type { EntryDto } from "./types";
-import { dropPoint, isDir, breadcrumb, formatMtime, formatSize, joinPath, parentPath, pickLocalHint, relBreadcrumb, relParent, rootLabel, sortEntries } from "./sftp-logic";
+import { dropPoint, isDir, breadcrumb, formatMtime, formatSize, joinPath, parentPath, pickLocalHint, relBreadcrumb, relParent, rootLabel, sortEntries, clashes } from "./sftp-logic";
 
 const e = (name: string, kind: EntryDto["kind"], size = 0, mtime: number | null = null): EntryDto => ({
   name,
@@ -118,4 +118,12 @@ test("un enlace a carpeta se ordena y se abre como carpeta", () => {
   expect(isDir(link)).toBe(true);
   expect(isDir(e("roto", "symlink"))).toBe(false);
   expect(sortEntries([e("a.txt", "file"), link], { key: "name", dir: "asc" }).map((x) => x.name)).toEqual(["z", "a.txt"]);
+});
+
+describe("clashes", () => {
+  it("solo devuelve los nombres que pisarían algo", () => {
+    expect(clashes(["a.txt", "b"], ["a.txt", "c"], false)).toEqual(["a.txt"]);
+    expect(clashes(["A.txt"], ["a.txt"], false)).toEqual([]);
+    expect(clashes(["A.txt", "cafe\u0301"], ["a.txt", "caf\u00e9"], true)).toEqual(["a.txt", "caf\u00e9"]);
+  });
 });

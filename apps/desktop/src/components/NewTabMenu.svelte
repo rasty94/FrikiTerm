@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { app, loadQuickHistory, openTab, rememberQuick, toast } from "../lib/state.svelte";
-  import { hostsList } from "../lib/api";
+  import { app, fetchHosts, loadQuickHistory, openTab, rememberQuick, toast } from "../lib/state.svelte";
   import { defaultSession, parseQuickSpec } from "../lib/session";
   import { isAndroid } from "../lib/shortcuts";
   import { filterHosts } from "../lib/search";
@@ -29,7 +28,7 @@
   onMount(() => {
     quickInput?.focus();
     // Los hosts pueden no estar cargados si aún no se visitó la vista Hosts.
-    hostsList().then((h) => (app.hosts = h)).catch(() => {});
+    fetchHosts().then((h) => (app.hosts = h)).catch(() => {});
     const away = (e: Event) => {
       const el = e.target as Element;
       if (!root?.contains(el) && !el.closest?.("[data-newtab-btn]")) onclose();

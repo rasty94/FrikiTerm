@@ -1,4 +1,4 @@
-// Lista blanca de comandos: debe coincidir con generate_handler! de main.rs y con capabilities/main.json.
+// Lista blanca de comandos: debe coincidir con generate_handler! de lib.rs y con capabilities/main.json.
 const COMMANDS: &[&str] = &[
     "app_subscribe",
     "app_to_back",
@@ -15,6 +15,7 @@ const COMMANDS: &[&str] = &[
     "lan_mac",
     "host_info",
     "hosts_import_ssh_config",
+    "hosts_import",
     "term_open",
     "term_write",
     "term_resize",

@@ -22,7 +22,7 @@ export const promptAnswer = (id: PromptId, answer: PromptAnswer): Promise<void> 
 
 // ---- Hosts ----
 
-export const hostsList = (): Promise<SessionConfig[]> => invoke("hosts_list");
+export const hostsList = (): Promise<{ hosts: SessionConfig[]; skipped: string[] }> => invoke("hosts_list");
 export const hostSave = (host: SessionConfig, previousName: string | null): Promise<void> =>
   invoke("host_save", { host, previousName });
 /** Contraseña de un host guardado, en el llavero del sistema. `null` la olvida. */
@@ -105,7 +105,8 @@ export const rdpClose = (id: RdpId): Promise<void> => invoke("rdp_close", { id }
 
 /** Con `tool` no activa las redirecciones del host ni cuenta como conexión reciente. */
 export const connOpen = (host: string, tool = false): Promise<ConnId> => invoke("conn_open", { host, tool });
-export const connClose = (conn: ConnId): Promise<void> => invoke("conn_close", { conn });
+/** `false`: la conexión es de un terminal abierto y sigue viva; solo se ha cerrado SFTP. */
+export const connClose = (conn: ConnId): Promise<boolean> => invoke("conn_close", { conn });
 
 // ---- SFTP y transferencias ----
 

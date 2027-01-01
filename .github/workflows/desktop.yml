@@ -8,6 +8,10 @@ on:
       - "crates/**"
       - "Cargo.lock"
       - ".github/workflows/desktop.yml"
+      - "scripts/test-sshd.sh"
+      - "scripts/test-ftpd.sh"
+      - "docker/sshd-test/**"
+      - "docker/ftpd-test/**"
       # Los negados van después de los positivos (con paths no se puede usar paths-ignore a la vez).
       - "!**/*.md"
   pull_request:
@@ -96,8 +100,26 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Tests (Rust)
+        if: runner.os != 'Linux'
         working-directory: apps/desktop/src-tauri
         run: cargo test --no-fail-fast
+
+      # Las de integración necesitan servidores en docker: solo en Linux, y sin ellos fallan.
+      - name: Tests (Rust, con integración)
+        if: runner.os == 'Linux'
+        env:
+          FRIKI_TEST_REQUIRED: "1"
+        run: |
+          eval "$(scripts/test-sshd.sh up)"
+          eval "$(scripts/test-ftpd.sh up)"
+          cd apps/desktop/src-tauri
+          cargo test --no-fail-fast -- --include-ignored
+
+      - name: Bajar servidores de pruebas
+        if: always() && runner.os == 'Linux'
+        run: |
+          scripts/test-ftpd.sh down || true
+          scripts/test-sshd.sh down
 
       - name: Instalar cargo-deny
         if: runner.os == 'Linux'

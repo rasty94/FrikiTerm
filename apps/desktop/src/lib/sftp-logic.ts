@@ -116,3 +116,10 @@ export function dropPoint(pos: { x: number; y: number }, dpr: number, windows: b
   const k = windows ? dpr || 1 : 1;
   return { x: pos.x / k, y: pos.y / k };
 }
+
+/** Nombres de `names` que ya existen. `ignoreCase`: el disco local (macOS, Windows) no distingue mayúsculas ni formas Unicode. */
+export function clashes(existing: string[], names: string[], ignoreCase: boolean): string[] {
+  const key = (n: string) => (ignoreCase ? n.normalize().toLowerCase() : n);
+  const have = new Set(existing.map(key));
+  return names.filter((n) => have.has(key(n)));
+}

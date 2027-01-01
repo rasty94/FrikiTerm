@@ -78,6 +78,7 @@
     "barsLoadError": "No se pudieron cargar las barras de botones: {error}",
     "closeTab": "¿Cerrar «{title}»? La sesión activa se cerrará.",
     "maxSplit": "Solo se admiten 2 niveles de división",
+    "skippedHosts": "No se han podido leer estas sesiones:\n{errors}",
     "closeOthers": "¿Cerrar las otras {n} pestañas? Sus sesiones activas se cerrarán.",
     "broadcastOn": "Enviar a todos activado: lo que escribas llega a todos los paneles de la pestaña",
     "broadcastOff": "Enviar a todos desactivado",

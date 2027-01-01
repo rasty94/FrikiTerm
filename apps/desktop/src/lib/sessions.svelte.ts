@@ -57,6 +57,15 @@ export function setConnSftp(conn: ConnId, sftp: SftpId): void {
   if (c) c.sftp = sftp;
 }
 
+/** SFTP cerrado sobre una conexión que sigue viva: se olvida su sesión y los trabajos sin terminar. */
+export function dropConnSftp(conn: ConnId): void {
+  const c = sessions.conns.find((x) => x.id === conn);
+  if (!c || c.sftp === null) return;
+  const sftp = c.sftp;
+  sessions.jobs = sessions.jobs.filter((j) => j.sftp !== sftp || !["queued", "running", "retrying"].includes(j.status));
+  c.sftp = null;
+}
+
 export function removeConn(conn: ConnId): void {
   sessions.conns = sessions.conns.filter((c) => c.id !== conn);
   delete sessions.forwards[conn];

@@ -124,6 +124,7 @@
       {:else}
         <form onsubmit={submitMulti}>
           <h2 id="pm-title">{p.name || t("cmpPromptModal.interactive")}</h2>
+          <p><strong>{p.host}</strong></p>
           {#if p.instructions}<p>{p.instructions}</p>{/if}
           {#each p.prompts as q, i (i)}
             <label class="field">{q.text}

@@ -32,8 +32,17 @@ pub fn prompt_answer(
 }
 
 #[tauri::command]
-pub async fn hosts_list() -> Result<Vec<SessionConfig>, CmdError> {
-    list_in(&paths::sessions_dir())
+pub async fn hosts_list() -> Result<HostList, CmdError> {
+    let (hosts, errors) = config::load_sessions_with_errors(&paths::sessions_dir())?;
+    let skipped = errors.iter().map(ToString::to_string).collect();
+    Ok(HostList { hosts, skipped })
+}
+
+/// Hosts guardados y un aviso por cada fichero que no se ha podido leer.
+#[derive(serde::Serialize)]
+pub struct HostList {
+    hosts: Vec<SessionConfig>,
+    skipped: Vec<String>,
 }
 
 #[tauri::command]

@@ -13,7 +13,7 @@
   import { ctrlChar, urlAt } from "../lib/extrakeys";
   import Icon from "./Icon.svelte";
   import { effectiveFontSize } from "../lib/settings";
-  import { needsPasteConfirm } from "../lib/paste";
+  import { cleanPaste, hasControlChars, needsPasteConfirm } from "../lib/paste";
   import { isAndroid, isMac } from "../lib/shortcuts";
   import { whenQuiet } from "../lib/host-tools";
   import FindBar from "./FindBar.svelte";
@@ -55,10 +55,21 @@
   const monoVar = () => getComputedStyle(document.documentElement).getPropertyValue("--font-mono");
   const fontFamily = () => (app.settings.fontFamily ? `${app.settings.fontFamily}, ${monoVar()}` : monoVar());
 
-  /** Pegado con la regla de confirmación para varias líneas; `paste` respeta el modo bracketed de la shell. */
-  async function pasteText(text: string) {
+  /** Con difusión, los bytes pegados llegan tal cual a los demás paneles: todos deben tener *bracketed paste*. */
+  function bracketedEverywhere(): boolean {
+    const tab = tabById(tabId);
+    const others = tab?.broadcast ? broadcastTargets(leavesOf(tab.root), leaf.id, true) : [];
+    return !!term?.modes.bracketedPasteMode && others.every((lid) => !paneWriters.has(lid) || paneInputs.get(lid)?.bracketed());
+  }
+  /** Única vía de pegado: limpia el texto y confirma si hace falta; `paste` respeta el modo bracketed de la shell. */
+  async function pasteText(raw: string) {
+    const text = cleanPaste(raw);
     if (!text) return;
-    if (needsPasteConfirm(text) && !(await askConfirm(t("cmpTerminalPane.pasteConfirm", { text: `${text.slice(0, 600)}${text.length > 600 ? "…" : ""}` }), t("cmpTerminalPane.paste")))) return;
+    if (needsPasteConfirm(text, bracketedEverywhere())) {
+      const key = hasControlChars(text) ? "cmpTerminalPane.pasteConfirmControl" : "cmpTerminalPane.pasteConfirm";
+      const shown = text.slice(0, 600).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "\u2426");
+      if (!(await askConfirm(t(key, { text: `${shown}${text.length > 600 ? "…" : ""}` }), t("cmpTerminalPane.paste")))) return;
+    }
     term?.paste(text);
   }
   async function pasteFromClipboard() {
@@ -220,10 +231,10 @@
     fit.fit();
     term = t;
 
-    // Se intercepta en captura para poder pedir confirmación antes de que xterm procese el pegado.
+    // Todo pegado (atajo, menú del sistema, botón central, arrastre) se intercepta en captura, antes que xterm.
     const onPaste = (ev: ClipboardEvent) => {
       const text = ev.clipboardData?.getData("text") ?? "";
-      if (!needsPasteConfirm(text)) return;
+      if (!text) return;
       ev.preventDefault();
       ev.stopPropagation();
       void pasteText(text);
@@ -231,7 +242,13 @@
     const onMouseUp = () => {
       if (app.settings.copyOnSelect && t.hasSelection()) copySelection();
     };
+    const onDrop = (ev: DragEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      void pasteText(ev.dataTransfer?.getData("text") ?? "");
+    };
     host.addEventListener("paste", onPaste, true);
+    host.addEventListener("drop", onDrop, true);
     host.addEventListener("mouseup", onMouseUp);
     // Táctil: el addon de enlaces necesita pasar el ratón por encima; un toque corto abre la URL de debajo.
     let tap: { x: number; y: number; at: number } | null = null;
@@ -297,7 +314,7 @@
       const tab = tabById(tabId);
       if (tab?.broadcast) for (const lid of broadcastTargets(leavesOf(tab.root), leaf.id, true)) paneWriters.get(lid)?.(bytes);
     });
-    paneInputs.set(leaf.id, { input: (d) => t.input(d, true), appCursor: () => t.modes.applicationCursorKeysMode });
+    paneInputs.set(leaf.id, { input: (d) => t.input(d, true), appCursor: () => t.modes.applicationCursorKeysMode, bracketed: () => t.modes.bracketedPasteMode });
     dims = `${t.cols}×${t.rows}`;
     const rs = t.onResize(({ cols, rows }) => {
       dims = `${cols}×${rows}`;
@@ -341,6 +358,7 @@
       // Antes de endSession, que pone `id` a null: si no, la sesión no se cerraba nunca.
       const tid = id;
       host.removeEventListener("paste", onPaste, true);
+      host.removeEventListener("drop", onDrop, true);
       host.removeEventListener("mouseup", onMouseUp);
       host.removeEventListener("pointerdown", onTouchDown);
       host.removeEventListener("pointerup", onTouchUp);

@@ -3,6 +3,7 @@
   "revealExplorer": "Show in Explorer",
   "revealFolder": "Show folder",
   "pasteConfirm": "You are about to paste several lines; each one will be executed:\n\n{text}",
+  "pasteConfirmControl": "The text you are about to paste contains control characters (shown as \u2426):\n\n{text}",
   "paste": "Paste",
   "readClipFailed": "Could not read the clipboard",
   "copyFailed": "Could not copy",

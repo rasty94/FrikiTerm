@@ -201,6 +201,8 @@ export interface PaneInput {
   input(data: string): void;
   /** Modo de cursor de aplicación (DECCKM): cambia la secuencia de las flechas. */
   appCursor(): boolean;
+  /** La shell pide *bracketed paste*. */
+  bracketed(): boolean;
 }
 export const paneInputs = new Map<number, PaneInput>();
 
@@ -417,12 +419,23 @@ export function persistWorkspace(): void {
   }
 }
 
+let skippedShown = "";
+
+/** Los hosts guardados; avisa de los ficheros omitidos solo cuando cambia la lista. */
+export async function fetchHosts(): Promise<SessionConfig[]> {
+  const { hosts, skipped } = await hostsList();
+  const now = skipped.join("\n");
+  if (now && now !== skippedShown) toast(t("lib.state.skippedHosts", { errors: now }));
+  skippedShown = now;
+  return hosts;
+}
+
 export async function restoreWorkspace(): Promise<void> {
   const ws = app.restore;
   app.restore = null;
   if (!ws) return;
   // Sin la lista de hosts, un host RDP guardado montaría un TerminalPane (SSH) en vez de RdpPane.
-  if (app.hosts.length === 0) app.hosts = await hostsList().catch(() => app.hosts);
+  if (app.hosts.length === 0) app.hosts = await fetchHosts().catch(() => app.hosts);
   const ids = ws.tabs.map((t) => addTab(buildNode(t.root), t.title, t.broadcast).id);
   app.activeTab = ids[ws.active] ?? ids[0];
 }

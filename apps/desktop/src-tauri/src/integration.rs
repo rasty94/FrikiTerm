@@ -1,5 +1,6 @@
 //! Pruebas de integración contra el sshd de docker (`eval "$(scripts/test-sshd.sh up)"`).
-//! Sin `FRIKI_TEST_*` en el entorno se saltan sin fallar.
+//! `#[ignore]`: `cargo test -- --include-ignored`. Sin `FRIKI_TEST_*` se saltan, y con
+//! `FRIKI_TEST_REQUIRED=1` esa falta es un fallo.
 
 use std::sync::Once;
 use std::time::Duration;
@@ -35,7 +36,21 @@ fn isolate() {
     });
 }
 
+/// `None` sin servidor; `panic!` si `FRIKI_TEST_REQUIRED=1`.
 fn env() -> Option<Env> {
+    let found = read_env();
+    assert!(
+        found.is_some() || !required(),
+        "FRIKI_TEST_REQUIRED=1 y faltan variables FRIKI_TEST_*"
+    );
+    found
+}
+
+fn required() -> bool {
+    std::env::var("FRIKI_TEST_REQUIRED").is_ok_and(|v| v == "1")
+}
+
+fn read_env() -> Option<Env> {
     let e = Env {
         host: std::env::var("FRIKI_TEST_HOST").ok()?,
         port: std::env::var("FRIKI_TEST_PORT").ok()?.parse().ok()?,
@@ -108,6 +123,7 @@ async fn recv_until(rx: &mut mpsc::UnboundedReceiver<InvokeResponseBody>, needle
 }
 
 #[tokio::test]
+#[ignore = "requiere servidores de pruebas"]
 async fn terminal_ssh_rapida() {
     let Some(e) = env() else { return };
     let state = AppState::default();
@@ -151,6 +167,7 @@ async fn terminal_ssh_rapida() {
 
 /// Cerrar una terminal cierra su conexión, salvo que SFTP la siga usando (entonces vive hasta `conn_close`).
 #[tokio::test]
+#[ignore = "requiere servidores de pruebas"]
 async fn terminal_cierra_su_conexion_salvo_sftp() {
     let Some(e) = env() else { return };
     let state = AppState::default();
@@ -185,6 +202,15 @@ async fn terminal_cierra_su_conexion_salvo_sftp() {
         .expect("la terminal SSH debe devolver su conexión");
     assert!(state.conns.contains(conn_id));
 
+    // «Desconectar» en SFTP con el terminal abierto: fuera el SFTP, la conexión sigue.
+    let sftp = crate::cmd::sftp::sftp_open_op(&state, conn_id)
+        .await
+        .unwrap();
+    assert!(!term::disconnect(&state, conn_id).await);
+    assert!(state.conns.contains(conn_id));
+    assert!(!state.sftps.contains(sftp));
+    term::write_term(&state, id, b"\n".to_vec()).unwrap();
+
     // SFTP sobre la misma conexión: al cerrar la terminal la conexión sigue viva.
     let sftp = crate::cmd::sftp::sftp_open_op(&state, conn_id)
         .await
@@ -197,8 +223,8 @@ async fn terminal_cierra_su_conexion_salvo_sftp() {
     assert!(state.conns.contains(conn_id));
     assert!(state.sftps.contains(sftp));
 
-    // Cerrar la conexión se lleva también su SFTP.
-    term::close_conn(&state, conn_id, None).await;
+    // Sin terminal, «Desconectar» la cierra y se lleva su SFTP.
+    assert!(term::disconnect(&state, conn_id).await);
     assert!(!state.conns.contains(conn_id));
     assert!(!state.sftps.contains(sftp));
 }
@@ -213,6 +239,7 @@ fn state_resize(state: &AppState, id: u64) {
 }
 
 #[tokio::test]
+#[ignore = "requiere servidores de pruebas"]
 async fn conexion_sftp_cola_llavero_y_redirecciones() {
     let Some(e) = env() else { return };
     let state = AppState::default();
@@ -313,6 +340,7 @@ async fn conexion_sftp_cola_llavero_y_redirecciones() {
 
 /// Redirecciones de la sesión (term_open las arranca): deben verse en `fwd_list`.
 #[tokio::test]
+#[ignore = "requiere servidores de pruebas"]
 async fn redirecciones_de_la_sesion_se_registran() {
     let Some(e) = env() else { return };
     let state = AppState::default();
@@ -337,6 +365,7 @@ async fn redirecciones_de_la_sesion_se_registran() {
 }
 
 #[tokio::test]
+#[ignore = "requiere servidores de pruebas"]
 async fn detecta_so_y_anota_metadatos() {
     let Some(e) = env() else { return };
     let state = AppState::default();
@@ -364,6 +393,7 @@ async fn detecta_so_y_anota_metadatos() {
 }
 
 #[tokio::test]
+#[ignore = "requiere servidores de pruebas"]
 async fn ficha_del_host() {
     let Some(e) = env() else { return };
     let state = AppState::default();
@@ -378,8 +408,10 @@ async fn ficha_del_host() {
 /// Host FTP con certificado autofirmado (`eval "$(scripts/test-ftpd.sh up)"`): pregunta contraseña y
 /// huella, y la segunda vez ya no pregunta la huella.
 #[tokio::test]
+#[ignore = "requiere servidores de pruebas"]
 async fn ftp_pregunta_la_huella_una_vez_y_comparte_la_conexion() {
     if std::env::var("FRIKI_TEST_FTP").is_err() {
+        assert!(!required(), "FRIKI_TEST_REQUIRED=1 y falta FRIKI_TEST_FTP");
         eprintln!("omitida: falta FRIKI_TEST_FTP");
         return;
     }

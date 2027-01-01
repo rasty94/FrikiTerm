@@ -21,6 +21,7 @@
     "allow-lan-mac",
     "allow-host-info",
     "allow-hosts-import-ssh-config",
+    "allow-hosts-import",
     "allow-term-open",
     "allow-term-write",
     "allow-term-resize",

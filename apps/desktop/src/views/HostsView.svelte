@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { hostCheck, hostDelete, hostSave, hostWake, hostsImport, hostsImportSshConfig, hostsList, hostsMeta } from "../lib/api";
+  import { hostCheck, hostDelete, hostSave, hostWake, hostsImport, hostsImportSshConfig, hostsMeta } from "../lib/api";
   import type { SessionConfig } from "../lib/types";
   import { navTarget, recentHosts, sortHosts, type MetaMap, type SortMode, type ViewMode } from "../lib/hostMeta";
   import { t } from "../lib/i18n.svelte";
-  import { app, askConfirm, openTab, toast } from "../lib/state.svelte";
+  import { app, askConfirm, fetchHosts, openTab, toast } from "../lib/state.svelte";
   import { errMsg } from "../lib/session";
   import { buildFolderTree, hostsInFolder } from "../lib/folderTree";
   import { filterHosts } from "../lib/search";
@@ -61,7 +61,7 @@
 
   async function refresh() {
     try {
-      app.hosts = await hostsList();
+      app.hosts = await fetchHosts();
     } catch (e) {
       toast(errMsg(e));
     }

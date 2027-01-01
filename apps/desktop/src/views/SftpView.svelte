@@ -22,10 +22,10 @@
     xferUploadPaths,
   } from "../lib/api";
   import { errorMessage } from "../lib/errors";
-  import { addConn, queueJobs, removeConn, sessions, setConnSftp } from "../lib/sessions.svelte";
-  import { app } from "../lib/state.svelte";
+  import { addConn, dropConnSftp, queueJobs, removeConn, sessions, setConnSftp } from "../lib/sessions.svelte";
+  import { app, askConfirm } from "../lib/state.svelte";
   import type { ConnId, EntryDto, FsRef } from "../lib/types";
-  import { dropPoint, isDir, joinPath, pickLocalHint, rootLabel, type SortKey, type SortState } from "../lib/sftp-logic";
+  import { clashes, dropPoint, isDir, joinPath, pickLocalHint, rootLabel, type SortKey, type SortState } from "../lib/sftp-logic";
   import { isAndroid, isWindows } from "../lib/shortcuts";
 
   type Side = "local" | "remote";
@@ -186,12 +186,12 @@
     if (activeConn === null) return;
     const id = activeConn;
     try {
-      await connClose(id);
+      if (await connClose(id)) removeConn(id);
+      else dropConnSftp(id);
     } catch (e) {
       topError = errorMessage(e);
       return;
     }
-    removeConn(id);
     activeConn = null;
     remote = newPane();
   }
@@ -219,11 +219,25 @@
     }
   }
 
+  /** Pregunta antes de pisar algo en `dir`. Lista de nuevo: el panel puede estar desfasado. */
+  async function overwriteOk(fs: FsRef, dir: string, names: string[], renaming?: string): Promise<boolean> {
+    const existing = (await fsList(fs, dir)).map((e) => e.name).filter((n) => n !== renaming);
+    const hit = clashes(existing, names, fs.kind === "local");
+    return hit.length === 0 || askConfirm(t("sftp.overwrite", { names: hit.slice(0, 10).join(", ") + (hit.length > 10 ? "…" : "") }), t("sftp.overwriteOk"));
+  }
+
   /** Pasa una entrada al otro panel: de local a remoto es subida, de remoto a local es descarga. */
-  function transfer(src: DragPayload) {
+  async function transfer(src: DragPayload) {
     const up = src.side === "local";
-    const dst = joinPath((up ? remote : local).path, src.name);
-    void enqueue([{ direction: up ? "upload" : "download", src: src.path, dst, recursive: src.dir, name: src.name }]);
+    const { fs, path } = up ? remote : local;
+    if (!fs) return void (topError = t("sftp.needConnAndFolder"));
+    const dst = joinPath(path, src.name);
+    try {
+      if (!(await overwriteOk(fs, path, [src.name]))) return;
+    } catch (e) {
+      return void (topError = errorMessage(e));
+    }
+    await enqueue([{ direction: up ? "upload" : "download", src: src.path, dst, recursive: src.dir, name: src.name }]);
   }
 
   async function pickAndUpload() {
@@ -274,8 +288,11 @@
       return;
     }
     topError = null;
+    const { fs, path } = remote;
+    if (!fs) return;
     try {
-      const ids = await xferUploadPaths(sftp, paths, remote.path);
+      if (!(await overwriteOk(fs, path, paths.map(fileName)))) return;
+      const ids = await xferUploadPaths(sftp, paths, path);
       queueJobs(sftp, ids, paths.map(fileName));
     } catch (e) {
       topError = errorMessage(e);
@@ -334,6 +351,7 @@
         await fsMkdir(p.fs, joinPath(p.path, opName.trim()));
       } else if (o.kind === "rename") {
         if (!opName.trim()) return;
+        if (!(await overwriteOk(p.fs, p.path, [opName.trim()], o.entry.name))) return;
         await fsRename(p.fs, o.entry.path, joinPath(p.path, opName.trim()));
       } else {
         await fsRemove(p.fs, o.entry.path, o.entry.kind === "dir");

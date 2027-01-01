@@ -50,7 +50,11 @@
     fit();
   }
 
+  /** Solo la sesión que se está viendo toca el portapapeles local, en los dos sentidos. */
+  const inView = () => active && app.view === "terminal" && app.activeTab === tabId;
+
   async function writeLocalClipboard(text: string) {
+    if (!inView()) return;
     lastClip = text;
     try {
       await navigator.clipboard.writeText(text);
@@ -61,8 +65,7 @@
 
   /** Ofrece al servidor el texto que haya en el portapapeles local (al volver a la ventana o al lienzo). */
   async function offerLocalClipboard() {
-    // Solo la sesión que se está viendo: el portapapeles local no se ofrece a las de otras pestañas.
-    if (!clipboardOn || ended || id === null || !(active && app.view === "terminal" && app.activeTab === tabId)) return;
+    if (!clipboardOn || ended || id === null || !inView()) return;
     let text: string;
     try {
       text = await navigator.clipboard.readText();
