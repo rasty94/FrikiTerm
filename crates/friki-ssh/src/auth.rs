@@ -12,7 +12,7 @@ use friki_core::config::{AuthMethod, SessionConfig};
 use friki_i18n::t;
 use russh::client::{AuthResult, Handle, KeyboardInteractiveAuthResponse};
 use russh::keys::ssh_key::{Certificate, PrivateKey};
-use russh::keys::{PrivateKeyWithHashAlg, load_secret_key};
+use russh::keys::{Algorithm, HashAlg, PrivateKeyWithHashAlg, load_secret_key};
 use russh::{MethodKind, MethodSet};
 
 use crate::errors::classify;
@@ -42,6 +42,8 @@ struct State<'a> {
     key_left: u32,
     /// Métodos que el servidor aún acepta (se conoce tras el primer fallo).
     offered: Option<MethodSet>,
+    /// `legacy_algorithms`: única forma de que se firme RSA con SHA-1.
+    legacy: bool,
 }
 
 impl State<'_> {
@@ -106,6 +108,7 @@ pub(crate) async fn authenticate(
         exhausted: false,
         key_left: KEY_TRIES,
         offered: None,
+        legacy: cfg!(feature = "legacy") && cfg.legacy_algorithms,
     };
     #[cfg(not(feature = "pkcs11"))]
     if cfg.pkcs11_provider.is_some() {
@@ -250,6 +253,37 @@ fn default_identities() -> Vec<PathBuf> {
         .collect()
 }
 
+/// Hash para firmar con RSA según lo que anuncia el servidor (`server-sig-algs`).
+/// `None` = `ssh-rsa` (SHA-1), solo con `legacy`.
+fn pick_rsa_hash(announced: Option<Option<HashAlg>>, legacy: bool) -> Option<HashAlg> {
+    announced
+        .flatten()
+        .or_else(|| (!legacy).then_some(HashAlg::Sha256))
+}
+
+/// `pick_rsa_hash` para una clave de algoritmo `alg`, con aviso si el servidor no anuncia rsa-sha2.
+async fn rsa_hash(st: &mut State<'_>, alg: Algorithm) -> Result<Option<HashAlg>> {
+    if !matches!(alg, Algorithm::Rsa { .. }) {
+        return Ok(None);
+    }
+    let announced = st
+        .handle
+        .best_supported_rsa_hash()
+        .await
+        .map_err(|e| st.err(e))?;
+    let hash = pick_rsa_hash(announced, st.legacy);
+    if announced.flatten().is_none() {
+        let w = match hash {
+            None => t!(CATALOG, "auth.rsa_sha1"),
+            Some(_) => t!(CATALOG, "auth.rsa_sha2_only"),
+        };
+        if !st.warnings.contains(&w) {
+            st.warnings.push(w);
+        }
+    }
+    Ok(hash)
+}
+
 async fn try_keys(st: &mut State<'_>, files: &[PathBuf], cert_files: &[PathBuf]) -> Result<bool> {
     if !st.offers(MethodKind::PublicKey) {
         return Ok(false);
@@ -263,12 +297,7 @@ async fn try_keys(st: &mut State<'_>, files: &[PathBuf], cert_files: &[PathBuf])
         let Some(key) = load_key(st, &path).await else {
             continue;
         };
-        let hash = st
-            .handle
-            .best_supported_rsa_hash()
-            .await
-            .map_err(|e| st.err(e))?
-            .flatten();
+        let hash = rsa_hash(st, key.algorithm()).await?;
         let key = Arc::new(key);
         // Como OpenSSH: primero el certificado de la clave, después la clave sola.
         for cert in certificates_for(&key, &path, cert_files) {
@@ -349,7 +378,6 @@ async fn try_gssapi(st: &mut State<'_>, delegate: bool) -> Result<bool> {
 #[cfg(feature = "pkcs11")]
 async fn try_pkcs11(st: &mut State<'_>, path: &std::path::Path) -> Result<bool> {
     use crate::pkcs11::Module;
-    use russh::keys::Algorithm;
     use zeroize::Zeroizing;
 
     let module = match Module::load(path) {
@@ -387,15 +415,7 @@ async fn try_pkcs11(st: &mut State<'_>, path: &std::path::Path) -> Result<bool> 
             if !st.spend_key() {
                 return Ok(false);
             }
-            let hash = match key.algorithm() {
-                Algorithm::Rsa { .. } => st
-                    .handle
-                    .best_supported_rsa_hash()
-                    .await
-                    .map_err(|e| st.err(e))?
-                    .flatten(),
-                _ => None,
-            };
+            let hash = rsa_hash(st, key.algorithm()).await?;
             match st
                 .handle
                 .authenticate_publickey_with(st.user, key, hash, &mut signer)
@@ -512,15 +532,7 @@ where
             if !st.spend_key() {
                 break;
             }
-            let hash = match certificate.algorithm() {
-                russh::keys::Algorithm::Rsa { .. } => st
-                    .handle
-                    .best_supported_rsa_hash()
-                    .await
-                    .map_err(|e| st.err(e))?
-                    .flatten(),
-                _ => None,
-            };
+            let hash = rsa_hash(st, certificate.algorithm()).await?;
             if let Ok(r) = st
                 .handle
                 .authenticate_certificate_with(st.user, certificate, hash, &mut agent)
@@ -537,12 +549,7 @@ where
         if !st.spend_key() {
             break;
         }
-        let hash = st
-            .handle
-            .best_supported_rsa_hash()
-            .await
-            .map_err(|e| st.err(e))?
-            .flatten();
+        let hash = rsa_hash(st, key.algorithm()).await?;
         // Un agente que se niega a firmar solo descarta esa identidad.
         if let Ok(r) = st
             .handle
@@ -600,5 +607,14 @@ mod tests {
         let extra = [PathBuf::from(p("suelto.pub"))];
         assert_eq!(certificates_for(&key, path, &extra).len(), 1);
         assert!(certificates_for(&key, path, &[]).is_empty());
+    }
+    #[test]
+    fn rsa_solo_firma_con_sha1_en_modo_heredado() {
+        for announced in [None, Some(None)] {
+            assert_eq!(pick_rsa_hash(announced, false), Some(HashAlg::Sha256));
+            assert_eq!(pick_rsa_hash(announced, true), None);
+        }
+        let best = Some(Some(HashAlg::Sha512));
+        assert_eq!(pick_rsa_hash(best, true), Some(HashAlg::Sha512));
     }
 }

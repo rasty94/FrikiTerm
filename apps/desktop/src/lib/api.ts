@@ -28,6 +28,12 @@ export const hostSave = (host: SessionConfig, previousName: string | null): Prom
 /** Contraseña de un host guardado, en el llavero del sistema. `null` la olvida. */
 export const hostPasswordSet = (name: string, password: string | null): Promise<void> =>
   invoke("host_password_set", { name, password });
+export interface SavedHostKeys {
+  keys: { algorithm: string; fingerprint: string }[];
+  manualLines: number[];
+}
+export const hostKeysSaved = (name: string): Promise<SavedHostKeys> => invoke("host_keys_saved", { name });
+export const hostKeysForget = (name: string, fingerprints: string[]): Promise<SavedHostKeys> => invoke("host_keys_forget", { name, fingerprints });
 export const hostDelete = (name: string): Promise<void> => invoke("host_delete", { name });
 /** Abre un TCP al puerto del host, sin identificarse. */
 export const hostCheck = (name: string): Promise<{ ip: string; ms: number }> => invoke("host_check", { name });
@@ -77,6 +83,7 @@ export const termWrite = (id: TermId, data: Uint8Array): Promise<void> => {
   void p.catch(() => {}).finally(() => writeQueues.get(id) === p && writeQueues.delete(id));
   return p;
 };
+export const termAck = (id: TermId, bytes: number): Promise<void> => invoke("term_ack", { id, bytes });
 export const termResize = (id: TermId, cols: number, rows: number): Promise<void> =>
   invoke("term_resize", { id, cols, rows });
 export const termClose = (id: TermId): Promise<void> => invoke("term_close", { id });

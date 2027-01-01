@@ -31,6 +31,11 @@ fn android_store() -> Result<()> {
     Ok(())
 }
 
+/// Cuenta del llavero de la contraseña de un servidor.
+pub fn password_account(user: &str, host: &str, port: u16) -> String {
+    format!("password:{user}@{host}:{port}")
+}
+
 pub fn get(account: &str) -> Result<Option<String>> {
     match entry(account)?.get_password() {
         Ok(s) => Ok(Some(s)),

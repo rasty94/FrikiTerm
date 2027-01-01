@@ -2,5 +2,7 @@
   "placeholder": "Find…",
   "label": "Find in terminal",
   "prev": "Previous (Shift+Enter)",
-  "next": "Next (Enter)"
+  "next": "Next (Enter)",
+  "closeLabel": "Close search (Esc)",
+  "closeTitle": "Close (Esc)"
 }

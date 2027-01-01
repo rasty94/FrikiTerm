@@ -93,3 +93,51 @@ test("las sesiones ilegibles se avisan una sola vez", async ({ page }) => {
   await expect.poll(async () => (await calls(page, "hosts_list")).length).toBeGreaterThan(2);
   await expect(aviso).toHaveCount(1);
 });
+
+test("un diálogo que llega mientras se teclea en un terminal no recibe esas teclas", async ({ page }) => {
+  await openWeb(page);
+  await page.locator(".xterm-helper-textarea").pressSequentially("sudo ls");
+  await page.evaluate(() =>
+    (window as any).__mock.emitApp({ type: "prompt", id: 7, prompt: { kind: "password", user: "ana", host: "otro.example", port: 22 } }),
+  );
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeFocused();
+  await page.keyboard.type("secreto");
+  await page.keyboard.press("Enter");
+  await expect(dialog.locator('input[type="password"]')).toHaveValue("");
+  expect(await calls(page, "prompt_answer")).toHaveLength(0);
+  // Sigue siendo accesible con teclado.
+  await page.keyboard.press("Tab");
+  await expect(dialog.locator('input[type="password"]')).toBeFocused();
+});
+
+test("la salida pintada se confirma al backend", async ({ page }) => {
+  await openWeb(page);
+  await page.evaluate(() => (window as any).__mock.emitOutput(200_000));
+  await expect.poll(async () => (await calls(page, "term_ack")).reduce((n: number, c: any) => n + c.args.bytes, 0)).toBeGreaterThanOrEqual(200_000);
+});
+
+test("la salida pintada antes de conocer el id también se confirma", async ({ page }) => {
+  await page.evaluate(() => { (window as any).__earlyOutput = 200_000; });
+  await openWeb(page);
+  await expect.poll(async () => (await calls(page, "term_ack")).reduce((n: number, c: any) => n + c.args.bytes, 0)).toBeGreaterThanOrEqual(200_000);
+});
+
+test("olvidar la clave guardada: enseña la huella, avisa y no confirma con Intro", async ({ page }) => {
+  const forget = async () => {
+    await page.getByTitle("Conectar a web-01").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Olvidar la clave guardada…" }).click();
+  };
+  const dialog = page.getByRole("alertdialog");
+  await forget();
+  await expect(dialog).toContainText("SHA256:guardada");
+  await expect(dialog).toContainText("suplantación");
+  await expect(dialog.getByRole("button", { name: "Cancelar" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  expect(await calls(page, "host_keys_forget")).toHaveLength(0);
+  await forget();
+  await dialog.getByRole("button", { name: "Olvidar clave" }).click();
+  await expect.poll(async () => (await calls(page, "host_keys_forget")).length).toBe(1);
+  expect(await calls(page, "term_open")).toHaveLength(0);
+});

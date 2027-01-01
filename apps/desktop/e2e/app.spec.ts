@@ -343,8 +343,8 @@ test("formulario: host SSH con archivo de identidad elegido y validación del pu
 test("menú contextual: iconos, teclado y peligro; tema rápido sincronizado", async ({ page }) => {
   await page.getByTitle("Conectar a web-01").click({ button: "right" });
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveCount(11);
-  await expect(menu.locator(".ico svg")).toHaveCount(11);
+  await expect(menu.getByRole("menuitem")).toHaveCount(12);
+  await expect(menu.locator(".ico svg")).toHaveCount(12);
   await expect(menu.getByRole("menuitem", { name: "Conectar" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "Abrir SFTP" })).toBeFocused();

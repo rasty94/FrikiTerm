@@ -27,5 +27,6 @@
   "destHost": "Destination host",
   "destPort": "Destination port",
   "add": "Add",
-  "nonLoopback": "Listening on a non-loopback interface: other machines will be able to connect."
+  "nonLoopback": "Listening on a non-loopback interface: other machines will be able to connect.",
+  "noLoopback": "not loopback"
 }

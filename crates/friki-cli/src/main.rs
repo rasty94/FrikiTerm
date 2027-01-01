@@ -528,7 +528,10 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
 }
 
 fn known_hosts_cmd(action: KnownHostsAction) -> anyhow::Result<()> {
-    let KnownHostsAction::Import { path } = action;
+    let path = match action {
+        KnownHostsAction::Remove { host, port } => return known_hosts_remove(&host, port),
+        KnownHostsAction::Import { path } => path,
+    };
     let path = match path {
         Some(p) => p,
         None => home_dir()?.join(".ssh").join("known_hosts"),
@@ -549,13 +552,45 @@ fn known_hosts_cmd(action: KnownHostsAction) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Enseña las huellas guardadas y solo retira si se escribe la palabra de confirmación.
+fn known_hosts_remove(host: &str, port: u16) -> anyhow::Result<()> {
+    let file = paths::known_hosts_file();
+    let plan = friki_core::known_hosts::removable_host_keys(&file, host, port)?;
+    for line in &plan.manual_lines {
+        warn(&m!(
+            "known_hosts_manual",
+            line = line,
+            path = file.display()
+        ));
+    }
+    if plan.keys.is_empty() {
+        bail!(m!("known_hosts_none", host = host, port = port));
+    }
+    for k in &plan.keys {
+        println!("{host}:{port} {} {}", k.algorithm, k.fingerprint_sha256());
+    }
+    if !std::io::stdin().is_terminal() {
+        bail!(m!("known_hosts_needs_tty"));
+    }
+    let yes = m!("yes");
+    eprint!("{}", m!("known_hosts_remove_ask", yes = yes));
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    if line.trim().to_lowercase() != yes {
+        bail!(m!("cancelled"));
+    }
+    let done = friki_core::known_hosts::remove_host_keys(&file, host, port, &plan.keys)?;
+    println!("{}", m!("known_hosts_removed", count = done.keys.len()));
+    Ok(())
+}
+
 /// Pide la passphrase dos veces sin eco; vacía = sin passphrase.
-fn read_new_passphrase() -> anyhow::Result<Option<String>> {
+fn read_new_passphrase() -> anyhow::Result<Option<Zeroizing<String>>> {
     if !std::io::stdin().is_terminal() {
         bail!(m!("passphrase_needs_tty"));
     }
-    let first = rpassword::prompt_password(m!("passphrase_prompt"))?;
-    let second = rpassword::prompt_password(m!("passphrase_repeat"))?;
+    let first = Zeroizing::new(rpassword::prompt_password(m!("passphrase_prompt"))?);
+    let second = Zeroizing::new(rpassword::prompt_password(m!("passphrase_repeat"))?);
     if first != second {
         bail!(m!("passphrase_mismatch"));
     }
@@ -579,7 +614,11 @@ fn keygen(args: KeygenArgs) -> anyhow::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let line = friki_ssh::keys::generate_ed25519(&path, &args.comment, passphrase.as_deref())?;
+    let line = friki_ssh::keys::generate_ed25519(
+        &path,
+        &args.comment,
+        passphrase.as_ref().map(|p| p.as_str()),
+    )?;
     println!("{line}");
     eprintln!("{}", m!("private_key_at", path = path.display()));
     Ok(())

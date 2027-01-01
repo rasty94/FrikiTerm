@@ -6,7 +6,8 @@
   import { SearchAddon } from "@xterm/addon-search";
   import { WebLinksAddon } from "@xterm/addon-web-links";
   import "@xterm/xterm/css/xterm.css";
-  import { openUrl, termOpen, termWrite, termResize, termClose, termLogStart, termLogStop, revealPath } from "../lib/api";
+  import { openUrl, termOpen, termWrite, termResize, termClose, termAck, termLogStart, termLogStop, revealPath } from "../lib/api";
+  import { acker } from "../lib/flow";
   import type { TermEvent, TermId } from "../lib/types";
   import { app, askConfirm, paneInputs, paneWriters, patchLeaf, pendingRuns, setActiveLeaf, tabById, toast, type Leaf } from "../lib/state.svelte";
   import { broadcastTargets, leavesOf } from "../lib/layout";
@@ -137,7 +138,7 @@
   }
 
   async function runGaveUp(command: string) {
-    if (await askConfirm(t("cmpTerminalPane.runGaveUp", { command }), t("cmpContextMenu.copy"))) {
+    if (await askConfirm(t("cmpTerminalPane.runGaveUp", { command }), t("cmpContextMenu.copy"), { unsolicited: true })) {
       navigator.clipboard.writeText(command).catch(() => toast(t("cmpTerminalPane.copyFailed")));
     }
   }
@@ -326,12 +327,21 @@
     ro.observe(host);
 
     patchLeaf(leaf, { status: { state: "connecting" } });
+    let acked = 0;
+    const ack = acker((n) => {
+      acked += n;
+      if (id === null) return;
+      termAck(id, acked).catch(() => {});
+      acked = 0;
+    });
     termOpen(
       leaf.target,
       t.cols,
       t.rows,
       (buf) => {
-        t.write(new Uint8Array(buf));
+        const data = new Uint8Array(buf);
+        // El callback llega cuando xterm lo ha procesado: así el backend no le adelanta sin límite.
+        t.write(data, () => ack(data.length));
         typer?.output();
       },
       (ev) => {
@@ -343,6 +353,9 @@
       .then((tid) => {
         if (closed || dead) return void termClose(tid).catch(() => {});
         id = tid;
+        // Lo pintado antes de conocer el id: sin esto, el backend podría quedarse parado esperándolo.
+        if (acked > 0) termAck(tid, acked).catch(() => {});
+        acked = 0;
         paneWriters.set(leaf.id, (b) => void termWrite(tid, b).catch(() => {}));
         addTerm({ id: tid, label: leaf.title });
         // Por si el panel cambió de tamaño mientras conectaba.

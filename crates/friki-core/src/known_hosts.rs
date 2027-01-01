@@ -225,16 +225,7 @@ impl KnownHosts {
     }
 
     pub fn add(&mut self, host: &str, port: u16, key: &HostKey) -> Result<()> {
-        if !valid_host(host) {
-            return Err(crate::Error::Parse {
-                path: self.path.display().to_string(),
-                msg: t!(
-                    CATALOG,
-                    "net.known_hosts.bad_host",
-                    host = format!("{host:?}")
-                ),
-            });
-        }
+        check_host(&self.path, host)?;
         let token = host_token(host, port);
         let path = self.path.clone();
         crate::fsutil::with_lock(&path, || {
@@ -254,6 +245,103 @@ impl KnownHosts {
             key: key.clone(),
         });
         Ok(())
+    }
+}
+
+/// Claves de un host que se pueden retirar de `known_hosts` (o se han retirado).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct HostRemoval {
+    pub keys: Vec<HostKey>,
+    /// Líneas (desde 1) que aplican al host por un patrón con comodín: no se tocan,
+    /// porque valen también para otros; se editan a mano.
+    pub manual_lines: Vec<usize>,
+}
+
+/// Lo que [`remove_host_keys`] retiraría, para enseñarlo antes de confirmar. No escribe.
+pub fn removable_host_keys(path: &Path, host: &str, port: u16) -> Result<HostRemoval> {
+    check_host(path, host)?;
+    Ok(strip_host(&read_bytes(path)?, &host_token(host, port), None).1)
+}
+
+/// Retira de `path` las entradas de `host:port` cuya clave esté en `confirmed` (las que
+/// ha visto el usuario). Las líneas con más hosts conservan los demás; `@revoked`,
+/// `@cert-authority` y el resto del fichero quedan igual. Solo a petición del usuario.
+pub fn remove_host_keys(
+    path: &Path,
+    host: &str,
+    port: u16,
+    confirmed: &[HostKey],
+) -> Result<HostRemoval> {
+    check_host(path, host)?;
+    let token = host_token(host, port);
+    crate::fsutil::with_lock(path, || {
+        let (data, removal) = strip_host(&read_bytes(path)?, &token, Some(confirmed));
+        if !removal.keys.is_empty() {
+            // Si es un enlace simbólico se reescribe el destino, con sus permisos.
+            let real = std::fs::canonicalize(path)?;
+            let perms = std::fs::metadata(&real)?.permissions();
+            crate::fsutil::write_atomic(&real, &data)?;
+            std::fs::set_permissions(&real, perms)?;
+        }
+        Ok(removal)
+    })
+}
+
+fn strip_host(text: &[u8], token: &str, only: Option<&[HostKey]>) -> (Vec<u8>, HostRemoval) {
+    let mut out = Vec::with_capacity(text.len());
+    let mut removal = HostRemoval::default();
+    for (n, raw) in text.split_inclusive(|b| *b == b'\n').enumerate() {
+        let line = String::from_utf8_lossy(raw);
+        let entry = Entry::parse(&line).filter(|e| {
+            !e.revoked && e.applies_to(token) && only.is_none_or(|k| k.contains(&e.key))
+        });
+        let (Some(entry), Some(hosts)) = (entry, line.split_whitespace().next()) else {
+            out.extend_from_slice(raw);
+            continue;
+        };
+        let wildcard = entry.patterns.iter().any(|p| {
+            matches!(p, Pattern::Plain { glob, negated: false }
+                if glob.contains(['*', '?']) && p.matches(token))
+        });
+        if wildcard {
+            removal.manual_lines.push(n + 1);
+            out.extend_from_slice(raw);
+            continue;
+        }
+        if !removal.keys.contains(&entry.key) {
+            removal.keys.push(entry.key);
+        }
+        let kept: Vec<&str> = hosts
+            .split(',')
+            .filter(|h| Pattern::parse(h).is_some_and(|p| !p.matches(token)))
+            .collect();
+        // Si solo quedan negaciones, la línea ya no vale para nadie.
+        if kept.iter().any(|h| !h.starts_with('!')) {
+            out.extend_from_slice(line.replacen(hosts, &kept.join(","), 1).as_bytes());
+        }
+    }
+    (out, removal)
+}
+
+fn check_host(path: &Path, host: &str) -> Result<()> {
+    if valid_host(host) {
+        return Ok(());
+    }
+    Err(crate::Error::Parse {
+        path: path.display().to_string(),
+        msg: t!(
+            CATALOG,
+            "net.known_hosts.bad_host",
+            host = format!("{host:?}")
+        ),
+    })
+}
+
+fn read_bytes(path: &Path) -> Result<Vec<u8>> {
+    match std::fs::read(path) {
+        Ok(b) => Ok(b),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -339,11 +427,7 @@ fn valid_host(host: &str) -> bool {
 }
 
 fn read_lossy(path: &Path) -> Result<String> {
-    match std::fs::read(path) {
-        Ok(b) => Ok(String::from_utf8_lossy(&b).into_owned()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        Err(e) => Err(e.into()),
-    }
+    Ok(String::from_utf8_lossy(&read_bytes(path)?).into_owned())
 }
 
 #[cfg(test)]
@@ -581,5 +665,51 @@ mod tests {
         let kh = KnownHosts::load(&dst).unwrap();
         assert_eq!(kh.check("example.com", 22, &key(K1)), HostKeyStatus::Known);
         assert_eq!(kh.check("bad.test", 22, &key(K2)), HostKeyStatus::Revoked);
+    }
+    #[test]
+    fn remove_host_keys_deja_el_resto_intacto() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("known_hosts");
+        let hashed = {
+            let mut mac = Hmac::<Sha1>::new_from_slice(b"sal").unwrap();
+            mac.update(b"srv");
+            format!(
+                "|1|{}|{}",
+                STANDARD.encode(b"sal"),
+                STANDARD.encode(mac.finalize().into_bytes())
+            )
+        };
+        let resto = "# comentario\r\n[srv]:2222 ssh-rsa QQ==\n@revoked srv ssh-rsa Ug==\notro ssh-rsa QQ== x@y\n";
+        let text = format!(
+            "{resto}{hashed} ssh-ed25519 QQ==\nSRV,10.0.0.1 ssh-rsa Qg== nota\ns?v,otro2 ecdsa Qw==\nsrv ssh-dss RA==\n"
+        );
+        std::fs::write(&p, &text).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o640)).unwrap();
+        }
+        let plan = removable_host_keys(&p, "srv", 22).unwrap();
+        let algs: Vec<&str> = plan.keys.iter().map(|k| k.algorithm.as_str()).collect();
+        assert_eq!(algs, ["ssh-ed25519", "ssh-rsa", "ssh-dss"]);
+        assert_eq!(plan.manual_lines, [7]);
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), text, "solo consulta");
+
+        // La clave que el usuario no ha visto (ssh-dss) no se toca.
+        let done = remove_host_keys(&p, "srv", 22, &plan.keys[..2]).unwrap();
+        assert_eq!(done.keys.len(), 2);
+        assert_eq!(
+            std::fs::read_to_string(&p).unwrap(),
+            format!("{resto}10.0.0.1 ssh-rsa Qg== nota\ns?v,otro2 ecdsa Qw==\nsrv ssh-dss RA==\n")
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&p).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o640);
+        }
+        let port = removable_host_keys(&p, "srv", 2222).unwrap();
+        assert_eq!(port.keys.len(), 1);
+        assert!(removable_host_keys(&p, "*", 22).is_err());
     }
 }

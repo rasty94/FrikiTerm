@@ -547,9 +547,9 @@
         {#each fwd as f, i (i)}
           <div class="fwd">
             <select bind:value={f.kind} aria-label={t("cmpHostForm.fwdKind")}>
-              <option value="local">local</option>
-              <option value="remote">remote</option>
-              <option value="dynamic">dynamic</option>
+              <option value="local">{t("forwards.kindLocal")}</option>
+              <option value="remote">{t("forwards.kindRemote")}</option>
+              <option value="dynamic">{t("forwards.kindDynamic")}</option>
             </select>
             <input bind:value={f.bind} aria-label={t("cmpHostForm.fwdBind")} placeholder="127.0.0.1" />
             <input type="number" bind:value={f.port} aria-label={t("cmpHostForm.fwdPort")} />

@@ -100,5 +100,6 @@
   "rdp": {
     "negotiatedNote": "La profundidad de color y los efectos del escritorio se negocian al conectar: cambian al reconectar. Los fotogramas por segundo y el agrupado se ajustan en vivo.",
     "now": " (ahora {level})"
-  }
+  },
+  "host": { "unknownOs": "SO sin detectar" }
 }

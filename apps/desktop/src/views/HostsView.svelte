@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { hostCheck, hostDelete, hostSave, hostWake, hostsImport, hostsImportSshConfig, hostsMeta } from "../lib/api";
+  import { hostCheck, hostDelete, hostSave, hostWake, hostsImport, hostsImportSshConfig, hostsMeta, hostKeysSaved, hostKeysForget } from "../lib/api";
   import type { SessionConfig } from "../lib/types";
   import { navTarget, recentHosts, sortHosts, type MetaMap, type SortMode, type ViewMode } from "../lib/hostMeta";
   import { t } from "../lib/i18n.svelte";
@@ -166,6 +166,22 @@
     }
   }
 
+  // No reconecta: el usuario vuelve a conectar y comprueba la huella nueva antes de aceptarla.
+  async function forgetKey(h: SessionConfig) {
+    try {
+      const { keys, manualLines } = await hostKeysSaved(h.name);
+      const manual = manualLines.length ? t("hosts.forgetKeyManual", { lines: manualLines.join(", ") }) : "";
+      if (keys.length === 0) return toast(manual || t("hosts.forgetKeyNone"), "info");
+      const list = keys.map((k) => `${k.algorithm} ${k.fingerprint}`).join("\n");
+      const text = [t("hosts.forgetKeyConfirm", { name: h.name, keys: list }), manual].filter(Boolean).join("\n");
+      if (!(await askConfirm(text, t("hosts.forgetKeyOk"), { safe: true }))) return;
+      await hostKeysForget(h.name, keys.map((k) => k.fingerprint));
+      toast(t("hosts.forgetKeyDone"), "info");
+    } catch (e) {
+      toast(errMsg(e));
+    }
+  }
+
   async function importSsh() {
     try {
       const r = await hostsImportSshConfig();
@@ -211,6 +227,7 @@
       ...(net ? [{ label: t("hosts.copyAddress"), icon: "copy" as const, run: () => void copy(h.host) }] : []),
       ...(ssh ? [{ label: t("hosts.copySsh"), icon: "copy" as const, run: () => void copy(sshCommand(h)) }] : []),
       ...(ssh ? [{ label: t("hosts.installKey"), icon: "key" as const, run: () => (installFor = h.name) }] : []),
+      ...(ssh ? [{ label: t("hosts.forgetKey"), icon: "key" as const, run: () => void forgetKey(h) }] : []),
       { label: t("cmpContextMenu.duplicate"), run: () => void duplicate(h) },
       { label: t("cmpContextMenu.edit"), run: () => (editor = { host: h }) },
       { label: t("cmpContextMenu.delete"), danger: true, run: () => void remove(h) },

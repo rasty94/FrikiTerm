@@ -34,6 +34,8 @@ pub enum TermCmd {
     Resize(u16, u16),
     /// Activa (`Some`) o desactiva el registro de sesión de esta terminal.
     Log(Option<Box<friki_term::SessionLogger>>),
+    /// Bytes de salida que la interfaz ya ha pintado (control de flujo).
+    Ack(usize),
     Close,
 }
 
@@ -48,6 +50,9 @@ pub struct TermHandle {
 pub struct RdpHandle {
     #[cfg(all(feature = "rdp", not(target_os = "android")))]
     pub tx: mpsc::UnboundedSender<friki_rdp::Input>,
+    /// Nunca se envía: al soltar el handle se cancela lo que espere una respuesta del usuario.
+    #[cfg(all(feature = "rdp", not(target_os = "android")))]
+    pub _alive: tokio::sync::watch::Sender<()>,
 }
 
 /// Conexión SSH compartida por terminal, SFTP y redirecciones, o la de un host FTP.
@@ -102,6 +107,9 @@ impl<T> Registry<T> {
     pub fn remove(&self, id: u64) -> Option<T> {
         lock(&self.map).remove(&id)
     }
+    pub fn ids(&self) -> Vec<u64> {
+        lock(&self.map).keys().copied().collect()
+    }
     pub fn count(&self) -> usize {
         lock(&self.map).len()
     }
@@ -149,6 +157,11 @@ impl Prompts {
         };
         pending.insert(id, (kind, tx));
         (id, rx)
+    }
+
+    /// Rechaza todo lo pendiente (la interfaz que debía contestar ya no existe).
+    pub fn cancel_all(&self) {
+        lock(&self.pending).clear();
     }
 
     /// Id desconocido, ya contestado o de otro tipo: `invalid`. Un tipo equivocado no consume el prompt.
@@ -223,6 +236,8 @@ pub struct AppState {
     pub prompts: Arc<Prompts>,
     /// Secuencia de colas (`QueueHandle::seq`): monótona aunque se liberen colas.
     pub queue_seq: Arc<AtomicU64>,
+    /// Sube con cada recarga de la interfaz: una conexión que empezó antes ya no tiene dueño.
+    pub epoch: Arc<AtomicU64>,
     events: Arc<Mutex<Option<Channel<AppEvent>>>>,
 }
 

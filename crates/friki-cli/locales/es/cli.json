@@ -158,6 +158,13 @@
   },
   "known-hosts": {
     "about": "Gestiona el fichero known_hosts propio",
+    "remove": {
+      "about": "Retira las claves guardadas de un host (p. ej. tras reinstalarlo); pide confirmación",
+      "args": {
+        "host": "Nombre o IP tal como se usa al conectar",
+        "port": "Puerto"
+      }
+    },
     "import": {
       "about": "Añade las entradas de un known_hosts de OpenSSH sin duplicar las existentes",
       "args": {

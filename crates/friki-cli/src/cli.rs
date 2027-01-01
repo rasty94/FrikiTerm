@@ -355,6 +355,13 @@ pub enum KnownHostsAction {
         /// Por defecto `~/.ssh/known_hosts`.
         path: Option<PathBuf>,
     },
+    /// Retira las claves guardadas de un host (p. ej. tras reinstalarlo); pide confirmación.
+    Remove {
+        /// Nombre o IP tal como se usa al conectar.
+        host: String,
+        #[arg(short, long, default_value_t = 22)]
+        port: u16,
+    },
 }
 
 #[derive(Debug, clap::Args)]

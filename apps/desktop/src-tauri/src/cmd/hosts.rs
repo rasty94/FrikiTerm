@@ -5,20 +5,23 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 use tauri::ipc::Channel;
 
-use crate::dto::{AppEvent, ImportReport, PromptAnswer, PromptId};
+use crate::dto::{AppEvent, ImportReport, PromptAnswer, PromptId, SavedHostKey, SavedHostKeys};
 use crate::error::{CmdError, ErrorKind};
 use crate::i18n::t;
 use crate::state::AppState;
 use friki_core::config::{self, Protocol, SessionConfig};
-use friki_core::paths;
+use friki_core::{known_hosts, paths};
 use friki_xfer::safe_name;
 
 #[tauri::command]
-pub fn app_subscribe(
+pub async fn app_subscribe(
     state: State<'_, AppState>,
     events: Channel<AppEvent>,
 ) -> Result<(), CmdError> {
+    // Una sola vez por carga de página: lo que quede abierto es de la anterior.
     state.subscribe(events);
+    super::lan::lan_stop().await;
+    super::term::discard_sessions(&state).await;
     Ok(())
 }
 
@@ -56,8 +59,13 @@ pub async fn host_save(host: SessionConfig, previous_name: Option<String>) -> Re
 }
 
 #[tauri::command]
-pub async fn host_delete(name: String) -> Result<(), CmdError> {
-    delete_in(&paths::sessions_dir(), &name)?;
+pub async fn host_delete(state: State<'_, AppState>, name: String) -> Result<(), CmdError> {
+    let failed = delete_in(&paths::sessions_dir(), &name, friki_core::secrets::delete)?;
+    if let Some(e) = failed {
+        state.emit(AppEvent::Notice {
+            message: t!("hosts.password_not_forgotten", error = e),
+        });
+    }
     super::meta::on_deleted(&name);
     Ok(())
 }
@@ -70,7 +78,9 @@ fn host_account(h: &SessionConfig) -> Option<String> {
         Protocol::Ftp => h.user.clone().filter(|u| !u.trim().is_empty())?,
         _ => return None,
     };
-    Some(super::term::password_account(&user, &h.host, h.port))
+    Some(friki_core::secrets::password_account(
+        &user, &h.host, h.port,
+    ))
 }
 
 /// Guarda en el llavero la contraseña de un host ya guardado; sin contraseña, la olvida.
@@ -281,10 +291,87 @@ pub fn save_in(
     Ok(())
 }
 
-pub fn delete_in(dir: &Path, name: &str) -> Result<(), CmdError> {
+/// Borra el host y olvida con `forget` su contraseña. `Some` = borrado, pero el llavero falló.
+pub fn delete_in(
+    dir: &Path,
+    name: &str,
+    forget: impl FnOnce(&str) -> friki_core::Result<()>,
+) -> Result<Option<friki_core::Error>, CmdError> {
     check_name(name)?;
-    config::delete_session(dir, name)?;
-    Ok(())
+    Ok(config::delete_session_and_password(
+        dir,
+        name,
+        friki_ssh::default_user().as_deref(),
+        forget,
+    )?)
+}
+
+/// Claves guardadas en `known_hosts` para el host SSH `name`.
+pub fn host_keys_in(dir: &Path, known_hosts: &Path, name: &str) -> Result<SavedHostKeys, CmdError> {
+    let cfg = ssh_host(dir, name)?;
+    Ok(removal_dto(known_hosts::removable_host_keys(
+        known_hosts,
+        &cfg.host,
+        cfg.port,
+    )?))
+}
+
+/// Retira solo las claves cuya huella ha confirmado el usuario. Devuelve las retiradas.
+pub fn forget_host_keys_in(
+    dir: &Path,
+    known_hosts: &Path,
+    name: &str,
+    fingerprints: &[String],
+) -> Result<SavedHostKeys, CmdError> {
+    let cfg = ssh_host(dir, name)?;
+    let mut keys = known_hosts::removable_host_keys(known_hosts, &cfg.host, cfg.port)?.keys;
+    keys.retain(|k| fingerprints.contains(&k.fingerprint_sha256()));
+    Ok(removal_dto(known_hosts::remove_host_keys(
+        known_hosts,
+        &cfg.host,
+        cfg.port,
+        &keys,
+    )?))
+}
+
+fn ssh_host(dir: &Path, name: &str) -> Result<SessionConfig, CmdError> {
+    let cfg = find_in(dir, name)?;
+    if cfg.protocol != Protocol::Ssh {
+        return Err(CmdError::invalid(t!("term.ssh_only")));
+    }
+    Ok(cfg)
+}
+
+fn removal_dto(r: known_hosts::HostRemoval) -> SavedHostKeys {
+    SavedHostKeys {
+        keys: r
+            .keys
+            .iter()
+            .map(|k| SavedHostKey {
+                algorithm: k.algorithm.clone(),
+                fingerprint: k.fingerprint_sha256(),
+            })
+            .collect(),
+        manual_lines: r.manual_lines,
+    }
+}
+
+#[tauri::command]
+pub async fn host_keys_saved(name: String) -> Result<SavedHostKeys, CmdError> {
+    host_keys_in(&paths::sessions_dir(), &paths::known_hosts_file(), &name)
+}
+
+#[tauri::command]
+pub async fn host_keys_forget(
+    name: String,
+    fingerprints: Vec<String>,
+) -> Result<SavedHostKeys, CmdError> {
+    forget_host_keys_in(
+        &paths::sessions_dir(),
+        &paths::known_hosts_file(),
+        &name,
+        &fingerprints,
+    )
 }
 
 /// Importa `ssh_config` sin sobrescribir hosts existentes (como `sessions import-ssh-config`).
@@ -415,12 +502,56 @@ mod tests {
     fn borrar_es_idempotente_y_valida_el_nombre() {
         let dir = tempfile::tempdir().unwrap();
         save_in(dir.path(), host("uno"), None).unwrap();
-        delete_in(dir.path(), "uno").unwrap();
-        delete_in(dir.path(), "uno").unwrap();
+        let keep = |_: &str| -> friki_core::Result<()> { Ok(()) };
+        delete_in(dir.path(), "uno", keep).unwrap();
+        delete_in(dir.path(), "uno", keep).unwrap();
         assert!(list_in(dir.path()).unwrap().is_empty());
         assert_eq!(
-            delete_in(dir.path(), "../uno").unwrap_err().kind,
+            delete_in(dir.path(), "../uno", keep).unwrap_err().kind,
             ErrorKind::Invalid
+        );
+    }
+
+    #[test]
+    fn borrar_un_host_olvida_su_contrasena() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = host("uno");
+        h.user = Some("ana".into());
+        let account = friki_core::secrets::password_account("ana", &h.host, h.port);
+        save_in(dir.path(), h, None).unwrap();
+        let mut forgotten = Vec::new();
+        delete_in(dir.path(), "uno", |a| {
+            forgotten.push(a.to_string());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(forgotten, [account]);
+    }
+
+    #[test]
+    fn retirar_la_clave_guardada_solo_con_la_huella_confirmada() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = host("uno");
+        let known = dir.path().join("known_hosts");
+        let key = "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+        let line = if h.port == 22 {
+            format!("{} ssh-ed25519 {key}\n", h.host)
+        } else {
+            format!("[{}]:{} ssh-ed25519 {key}\n", h.host, h.port)
+        };
+        std::fs::write(&known, &line).unwrap();
+        save_in(dir.path(), h, None).unwrap();
+        let saved = host_keys_in(dir.path(), &known, "uno").unwrap();
+        assert!(saved.keys[0].fingerprint.starts_with("SHA256:"));
+        forget_host_keys_in(dir.path(), &known, "uno", &["SHA256:otra".into()]).unwrap();
+        assert_eq!(std::fs::read_to_string(&known).unwrap(), line);
+        let print = saved.keys[0].fingerprint.clone();
+        forget_host_keys_in(dir.path(), &known, "uno", &[print]).unwrap();
+        assert!(
+            host_keys_in(dir.path(), &known, "uno")
+                .unwrap()
+                .keys
+                .is_empty()
         );
     }
 

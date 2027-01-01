@@ -219,8 +219,9 @@ fn spawn_connect(
         if tx.send(Msg::Opened(id, Box::new(opened))).is_err() {
             return;
         }
-        // shortcut: SSH sin límite, porque friki-ssh corta la sesión si no se le drena
-        // (32 MiB); acotarlo cuando su lector admita contrapresión.
+        // shortcut: SSH sin límite, porque friki-ssh corta la sesión si no se le drena (32 MiB).
+        // russh (0.65) repone la ventana al recibir, no al consumir, y no leer un canal para toda
+        // la conexión (keepalives incluidos); acotarlo cuando russh deje gobernar la ventana.
         let queue =
             (session.protocol != Protocol::Ssh).then(|| Arc::new(Semaphore::new(PANE_QUEUE)));
         loop {

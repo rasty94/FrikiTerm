@@ -67,6 +67,7 @@ export function installBackend(): void {
     w["_" + channelId]({ message, index });
   };
   let appChannel: number | null = null;
+  let lastOutput: number | undefined;
   let lanDone = () => {};
   const chOf = (c: any) => (typeof c === "object" ? c.id : Number(String(c).replace("__CHANNEL__:", "")));
 
@@ -85,14 +86,22 @@ export function installBackend(): void {
     term_open: ({ output, events }) => {
       const id = nextId++;
       const out = chOf(output), ev = chOf(events);
+      lastOutput = out;
       setTimeout(() => {
         push(out, new Uint8Array([...("hola https://example.com/doc\r\n")].map((c) => c.charCodeAt(0))).buffer);
         push(ev, { type: "opened", conn: 1, warnings: [], negotiated: "chacha20-poly1305@openssh.com", forwards: [fwd] });
       }, 50);
+      if (w.__earlyOutput) {
+        push(out, new Uint8Array(w.__earlyOutput).fill(46).buffer);
+        return new Promise((r) => setTimeout(() => r(id), 500));
+      }
       return id;
     },
     rdp_open: () => 9, rdp_input: () => null, rdp_close: () => null,
   term_write: () => null, term_resize: () => null, term_close: () => null,
+  term_ack: () => null,
+    host_keys_saved: () => ({ keys: [{ algorithm: "ssh-ed25519", fingerprint: "SHA256:guardada" }], manualLines: [] }),
+    host_keys_forget: () => ({ keys: [], manualLines: [] }),
     pick_upload_files: () => ["/home/e2e/Desktop/copia.tar"],
     // Terminan al momento y dejan el fichero en el destino, como haría el servidor.
     xfer_upload_paths: ({ sftp, paths, remoteDir }) => paths.map((p: string) => {
@@ -232,5 +241,6 @@ export function installBackend(): void {
     calls, unhandled,
     called: (cmd: string) => calls.filter((c) => c.cmd === cmd),
     emitApp: (ev: any) => push(appChannel!, ev),
+    emitOutput: (bytes: number) => push(lastOutput!, new Uint8Array(bytes).fill(46).buffer),
   };
 }

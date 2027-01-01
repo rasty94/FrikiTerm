@@ -4,6 +4,7 @@
   import { promptAnswer } from "../lib/api";
   import type { PromptAnswer } from "../lib/types";
   import { errMsg } from "../lib/session";
+  import { typingInTerminal } from "../lib/dialogFocus";
   import { t } from "../lib/i18n.svelte";
 
   const cur = $derived(app.prompts[0]);
@@ -18,7 +19,9 @@
     secret = "";
     remember = false;
     values = p?.kind === "kbdInteractive" ? p.prompts.map(() => "") : [];
-    if (p) tick().then(() => dialog?.querySelector<HTMLElement>("input, button")?.focus());
+    // Si se estaba tecleando en un terminal, el foco va al diálogo (se anuncia) y no a un control.
+    const busy = typingInTerminal();
+    if (p) tick().then(() => (busy ? dialog : dialog?.querySelector<HTMLElement>("input, button"))?.focus());
   });
 
   function send(a: PromptAnswer) {
@@ -60,7 +63,7 @@
     if (els.length === 0) return;
     const first = els[0];
     const last = els[els.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
       e.preventDefault();
       last.focus();
     } else if (!e.shiftKey && document.activeElement === last) {

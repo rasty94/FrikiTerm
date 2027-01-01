@@ -20,6 +20,13 @@
 - Un fichero de sesión con una errata ya no impide cargar los demás hosts, ni se sobrescribe.
 - Importar de `ssh_config`: los alias de `ProxyJump` se resuelven con los datos del salto.
 - El reenvío X11 se describe como lo que es: confiable, como `ssh -Y`.
+- **Claves RSA: ya no se firma con SHA-1.** Si el servidor no admite `rsa-sha2`, la conexión falla; para un equipo antiguo, activa los algoritmos heredados en ese host.
+- **Olvidar la clave guardada de un servidor**: `friki known-hosts remove <host> [-p puerto]` y, en Desktop, desde el host. Enseña las huellas y pide confirmación.
+- Al borrar un host se borra también su contraseña del llavero.
+- Desktop: una salida masiva en sesiones locales y Telnet ya no llena la memoria (en SSH y serie, pendiente).
+- Desktop: recargar la ventana cierra las sesiones que quedaban abiertas sin dueño.
+- Desktop: un diálogo que aparece mientras escribes en el terminal ya no recibe esas teclas.
+- Android: los datos de la app quedan fuera de la copia de seguridad y de la transferencia a otro dispositivo.
 - Dependencias al día: Tauri 2.13, y `glib` 0.22 en Linux (corrige GHSA-wrw7-89jp-8q8g).
 
 ## v0.1.9 (2026-12-27) — SFTP más rápido, herramientas de host y parámetros de SSH y SFTP en Ajustes

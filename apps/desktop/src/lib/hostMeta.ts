@@ -1,5 +1,6 @@
 import type { HostMeta, SessionConfig } from "./types";
 import type { IconName } from "./icons";
+import { t } from "./i18n.svelte";
 
 export type MetaMap = Record<string, HostMeta>;
 export type SortMode = "name" | "recent";
@@ -50,7 +51,7 @@ export function osInfo(os?: string): OsInfo {
   if (k === "windows") return { glyph: "windows", label: "Windows" };
   if (k.endsWith("bsd")) return { glyph: "bsd", label: k.replace("bsd", "BSD").replace(/^./, (c) => c.toUpperCase()) };
   if (k) return { glyph: "linux", label: k === "linux" ? "Linux" : k };
-  return { glyph: "server", label: "SO sin detectar" };
+  return { glyph: "server", label: t("lib.host.unknownOs") };
 }
 
 /** "router-casa" -> "RC"; "web-01" -> "WE" (un sufijo numérico no aporta). */

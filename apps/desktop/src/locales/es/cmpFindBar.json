@@ -2,5 +2,7 @@
   "placeholder": "Buscar…",
   "label": "Buscar en el terminal",
   "prev": "Anterior (Mayús+Intro)",
-  "next": "Siguiente (Intro)"
+  "next": "Siguiente (Intro)",
+  "closeLabel": "Cerrar búsqueda (Esc)",
+  "closeTitle": "Cerrar (Esc)"
 }

@@ -25,5 +25,6 @@
   "lan_not_private": "solo se puede buscar en redes privadas",
   "lan_too_big": "la red es demasiado grande: como mucho /{prefix}",
   "lan_bad_ports": "indica entre 1 y {n} puertos válidos",
-  "bad_chars": "la dirección, el usuario o el salto tienen caracteres no válidos"
+  "bad_chars": "la dirección, el usuario o el salto tienen caracteres no válidos",
+  "password_not_forgotten": "El host se ha borrado, pero no su contraseña del llavero: {error}"
 }

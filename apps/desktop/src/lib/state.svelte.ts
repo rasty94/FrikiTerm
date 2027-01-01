@@ -99,7 +99,7 @@ export const app = $state({
   /** Editor de botones abierto desde la terminal: en qué barra y botón empieza, o si añade uno. */
   barEditor: null as { bar?: string; button?: number; add?: boolean } | null,
   /** Confirmación modal pendiente (ConfirmModal). */
-  confirm: null as { text: string; ok: string; resolve: (v: boolean) => void } | null,
+  confirm: null as ({ text: string; ok: string; resolve: (v: boolean) => void } & ConfirmFocus) | null,
   /** Host a conectar por SFTP al entrar en la vista (lo consume SftpView). */
   sftpHost: null as string | null,
   /** Host cuya ficha se enseña en lugar de la lista. */
@@ -173,10 +173,13 @@ export async function updateSettings(patch: Partial<DesktopSettings>): Promise<v
 }
 
 /** Modal propio: `window.confirm` no funciona sin permisos del plugin de diálogo. */
-export function askConfirm(text: string, ok = t("common.ok")): Promise<boolean> {
+/** `unsolicited`: no lo ha pedido el usuario (no le quita las teclas a un terminal). `safe`: el foco empieza en Cancelar. */
+type ConfirmFocus = { unsolicited?: boolean; safe?: boolean };
+
+export function askConfirm(text: string, ok = t("common.ok"), focus: ConfirmFocus = {}): Promise<boolean> {
   app.confirm?.resolve(false);
   return new Promise((resolve) => {
-    app.confirm = { text, ok, resolve };
+    app.confirm = { text, ok, ...focus, resolve };
   });
 }
 

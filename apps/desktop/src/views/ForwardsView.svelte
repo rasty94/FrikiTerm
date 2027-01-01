@@ -126,7 +126,7 @@
               <td><span class="badge kind">{kindLabel(f.spec.kind)}</span></td>
               <td class="mono">
                 {describe(f.spec)}
-                {#if !isLoopbackBind(f.spec.bind)}<span class="badge warn" title={t("forwards.reachable")}>no loopback</span>{/if}
+                {#if !isLoopbackBind(f.spec.bind)}<span class="badge warn" title={t("forwards.reachable")}>{t("forwards.noLoopback")}</span>{/if}
               </td>
               <td class="mono dim">{f.listen}</td>
               <td>

@@ -12,5 +12,6 @@
   "searchHostLabel": "Buscar host guardado",
   "savedHosts": "Hosts guardados",
   "noMatch": "Ningún host coincide",
-  "noHosts": "Sin hosts guardados"
+  "noHosts": "Sin hosts guardados",
+  "quickPlaceholder": "usuario@host:22"
 }

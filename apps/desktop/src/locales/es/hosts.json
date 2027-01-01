@@ -51,5 +51,11 @@
   "installKeyTitle": "Instalar una clave en «{name}»",
   "installKeyHint": "Se añade la clave pública a authorized_keys del usuario del host. Si ya estaba, no cambia nada.",
   "installing": "Instalando…",
-  "info": "Ficha del host"
+  "info": "Ficha del host",
+  "forgetKey": "Olvidar la clave guardada…",
+  "forgetKeyConfirm": "Claves guardadas de «{name}»:\n{keys}\n\nSi la clave del servidor ha cambiado y no sabes por qué, puede ser una suplantación. Comprueba la huella nueva con quien administra el servidor antes de aceptarla.",
+  "forgetKeyOk": "Olvidar clave",
+  "forgetKeyDone": "Clave olvidada. Al volver a conectar se te pedirá que compruebes la nueva.",
+  "forgetKeyNone": "No hay ninguna clave guardada para este host.",
+  "forgetKeyManual": "Las líneas {lines} de known_hosts usan comodines y hay que editarlas a mano."
 }

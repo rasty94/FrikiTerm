@@ -100,5 +100,6 @@
   "rdp": {
     "negotiatedNote": "Color depth and desktop effects are negotiated on connect: they change on reconnect. Frames per second and batching are adjusted live.",
     "now": " (now {level})"
-  }
+  },
+  "host": { "unknownOs": "OS not detected" }
 }

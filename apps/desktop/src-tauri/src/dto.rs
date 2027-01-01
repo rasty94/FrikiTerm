@@ -537,6 +537,22 @@ impl Default for DesktopSettings {
     }
 }
 
+/// Clave de `known_hosts` que se puede retirar.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedHostKey {
+    pub algorithm: String,
+    pub fingerprint: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedHostKeys {
+    pub keys: Vec<SavedHostKey>,
+    /// Líneas con patrones que también valen para otros hosts: se editan a mano.
+    pub manual_lines: Vec<usize>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -12,5 +12,6 @@
   "searchHostLabel": "Search saved hosts",
   "savedHosts": "Saved hosts",
   "noMatch": "No host matches",
-  "noHosts": "No saved hosts"
+  "noHosts": "No saved hosts",
+  "quickPlaceholder": "user@host:22"
 }

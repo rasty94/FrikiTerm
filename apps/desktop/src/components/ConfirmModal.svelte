@@ -2,11 +2,15 @@
   import { tick } from "svelte";
   import { app } from "../lib/state.svelte";
   import { t } from "../lib/i18n.svelte";
+  import { typingInTerminal } from "../lib/dialogFocus";
 
   let okBtn = $state<HTMLButtonElement>();
+  let cancelBtn = $state<HTMLButtonElement>();
+  let dialog = $state<HTMLDivElement>();
   const c = $derived(app.confirm);
   $effect(() => {
-    if (c) tick().then(() => okBtn?.focus());
+    const busy = c?.unsolicited && typingInTerminal();
+    if (c) tick().then(() => (busy ? dialog : c.safe ? cancelBtn : okBtn)?.focus());
   });
 
   function done(v: boolean) {
@@ -19,10 +23,10 @@
 {#if c}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="scrim" onkeydown={(e) => e.key === "Escape" && done(false)}>
-    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="cm-text">
-      <p id="cm-text">{c.text}</p>
+    <div class="modal" role="alertdialog" tabindex="-1" aria-modal="true" aria-labelledby="cm-text" bind:this={dialog}>
+      <p id="cm-text" style="white-space: pre-line; overflow-wrap: anywhere">{c.text}</p>
       <div class="actions">
-        <button onclick={() => done(false)}>{t("common.cancel")}</button>
+        <button bind:this={cancelBtn} onclick={() => done(false)}>{t("common.cancel")}</button>
         <button class="primary" bind:this={okBtn} onclick={() => done(true)}>{c.ok}</button>
       </div>
     </div>

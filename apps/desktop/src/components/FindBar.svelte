@@ -35,7 +35,7 @@
   />
   <button class="icon-btn" aria-label={t("cmpFindBar.prev")} title={t("cmpFindBar.prev")} onclick={() => (miss = q !== "" && !onfind(q, -1, false))}><Icon name="chevronUp" /></button>
   <button class="icon-btn" aria-label={t("cmpFindBar.next")} title={t("cmpFindBar.next")} onclick={() => (miss = q !== "" && !onfind(q, 1, false))}><Icon name="chevronDown" /></button>
-  <button class="icon-btn" aria-label="Cerrar búsqueda (Esc)" title="Cerrar (Esc)" onclick={onclose}><Icon name="x" /></button>
+  <button class="icon-btn" aria-label={t("cmpFindBar.closeLabel")} title={t("cmpFindBar.closeTitle")} onclick={onclose}><Icon name="x" /></button>
 </div>
 
 <style>

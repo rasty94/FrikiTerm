@@ -25,5 +25,6 @@
   "lan_not_private": "only private networks can be searched",
   "lan_too_big": "the network is too big: /{prefix} at most",
   "lan_bad_ports": "enter between 1 and {n} valid ports",
-  "bad_chars": "the address, the user or the jump host contain invalid characters"
+  "bad_chars": "the address, the user or the jump host contain invalid characters",
+  "password_not_forgotten": "The host was deleted, but its password is still in the keychain: {error}"
 }

@@ -71,6 +71,16 @@ pub async fn rdp_input(
     }
 }
 
+/// Cierra todos los escritorios (recarga de la interfaz).
+pub(crate) fn close_all(state: &AppState) {
+    #[cfg(all(not(target_os = "android"), feature = "rdp"))]
+    for id in state.rdps.ids() {
+        real::close(state, id);
+    }
+    #[cfg(not(all(not(target_os = "android"), feature = "rdp")))]
+    let _ = state;
+}
+
 /// Idempotente: cerrar un id desconocido no es error.
 #[tauri::command]
 pub async fn rdp_close(state: State<'_, AppState>, id: RdpId) -> Result<(), CmdError> {
@@ -95,7 +105,7 @@ mod real {
     use friki_rdp::{CertAsker, CertDecision, Drive, End, Error as RdpError, Event, Input, Params};
     use friki_session::{Asker, HostKeyDecision, Prompt, Reply};
     use tauri::ipc::{Channel, InvokeResponseBody};
-    use tokio::sync::mpsc;
+    use tokio::sync::{mpsc, watch};
     use zeroize::Zeroizing;
 
     use super::super::hosts::find_in;
@@ -134,7 +144,11 @@ mod real {
             size.1.clamp(MIN_DIM, MAX_DIM),
         );
         let (tx, rx) = mpsc::unbounded_channel();
-        let id = state.rdps.insert(RdpHandle { tx });
+        let (alive_tx, alive) = tokio::sync::watch::channel(());
+        let id = state.rdps.insert(RdpHandle {
+            tx,
+            _alive: alive_tx,
+        });
         tokio::spawn(run(
             state.clone(),
             id,
@@ -144,6 +158,7 @@ mod real {
             rx,
             frames,
             events,
+            alive,
         ));
         Ok(id)
     }
@@ -192,7 +207,7 @@ mod real {
 
     /// Pregunta al usuario por el certificado con el mismo diálogo que las claves de host de SSH.
     #[derive(Clone)]
-    struct RdpAsker(DeskAsker);
+    struct RdpAsker(DeskAsker, watch::Receiver<()>);
 
     impl CertAsker for RdpAsker {
         async fn ask(&self, trust: CertTrust, host: &str, port: u16) -> CertDecision {
@@ -217,7 +232,10 @@ mod real {
                 // Conocido o revocado no se pregunta (la librería no llega a aquí).
                 _ => return CertDecision::Reject,
             };
-            match self.0.ask(prompt).await {
+            match unless_closed(self.1.clone(), self.0.ask(prompt))
+                .await
+                .flatten()
+            {
                 Some(Reply::HostKey(HostKeyDecision::AcceptOnce)) => CertDecision::AcceptOnce,
                 Some(Reply::HostKey(HostKeyDecision::AcceptAndSave)) => CertDecision::AcceptAndSave,
                 _ => CertDecision::Reject,
@@ -261,6 +279,18 @@ mod real {
         }
     }
 
+    /// `None` si el escritorio se cerró antes de que `f` terminara; al soltar `f` se retira su diálogo.
+    pub(super) async fn unless_closed<T>(
+        mut alive: watch::Receiver<()>,
+        f: impl std::future::Future<Output = T>,
+    ) -> Option<T> {
+        tokio::select! {
+            biased;
+            _ = alive.changed() => None,
+            r = f => Some(r),
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     async fn run(
         state: AppState,
@@ -271,6 +301,7 @@ mod real {
         mut rx: mpsc::UnboundedReceiver<Input>,
         frames: Channel<InvokeResponseBody>,
         events: Channel<RdpEvent>,
+        alive: watch::Receiver<()>,
     ) {
         let desk = DeskAsker::new(state.clone());
         let user = cfg.user.clone().unwrap_or_default();
@@ -278,28 +309,29 @@ mod real {
         // Con `rdp_via` la sesión SSH del bastión se abre una vez y vive mientras dure el escritorio
         // (no por cada intento de contraseña).
         let bastion = match cfg.rdp_via.as_deref() {
-            Some(via) => match open_bastion(&state, &dir, via).await {
-                Ok(conn) => Some(conn),
-                Err(error) => {
-                    state.rdps.remove(id);
-                    let _ = events.send(RdpEvent::Failed { error });
-                    return;
+            Some(via) => {
+                match unless_closed(alive.clone(), open_bastion(&state, &dir, via)).await {
+                    None => return,
+                    Some(Ok(conn)) => Some(conn),
+                    Some(Err(error)) => {
+                        state.rdps.remove(id);
+                        let _ = events.send(RdpEvent::Failed { error });
+                        return;
+                    }
                 }
-            },
+            }
             None => None,
         };
         let mut attempts = 0;
         let outcome = loop {
             attempts += 1;
             // El llavero se consulta en el primer intento; los siguientes van a la interfaz.
-            let password = match desk
-                .ask(Prompt::Password {
-                    user: user.clone(),
-                    host: cfg.host.clone(),
-                    port: cfg.port,
-                })
-                .await
-            {
+            let ask = desk.ask(Prompt::Password {
+                user: user.clone(),
+                host: cfg.host.clone(),
+                port: cfg.port,
+            });
+            let password = match unless_closed(alive.clone(), ask).await.flatten() {
                 Some(Reply::Secret(Some(p))) => p,
                 _ => break Err(RdpError::Auth(t!("rdp.no_password"))),
             };
@@ -328,7 +360,7 @@ mod real {
                 desk.clone(),
                 last_level.clone(),
             );
-            let asker = RdpAsker(desk.clone());
+            let asker = RdpAsker(desk.clone(), alive.clone());
             let emit = move |ev: Event| match ev {
                 Event::Connected {
                     width,
@@ -546,5 +578,42 @@ mod tests {
             (c["type"].as_str(), c["text"].as_str()),
             (Some("clipboard"), Some("x"))
         );
+    }
+
+    #[cfg(all(not(target_os = "android"), feature = "rdp"))]
+    #[tokio::test]
+    async fn cerrar_el_escritorio_cancela_la_contrasena_pendiente() {
+        use crate::dto::{AppEvent, Prompt};
+        use crate::state::{AppState, RdpHandle};
+        use std::time::Duration;
+        use tauri::ipc::{Channel, InvokeResponseBody};
+
+        let state = AppState::default();
+        let (etx, mut events) = tokio::sync::mpsc::unbounded_channel();
+        state.subscribe(Channel::<AppEvent>::new(move |b| {
+            let InvokeResponseBody::Json(j) = b else {
+                return Ok(());
+            };
+            let _ = etx.send(j);
+            Ok(())
+        }));
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let (alive_tx, alive) = tokio::sync::watch::channel(());
+        let id = state.rdps.insert(RdpHandle {
+            tx,
+            _alive: alive_tx,
+        });
+        let st = state.clone();
+        let waiting = tokio::spawn(async move {
+            let prompt = Prompt::Passphrase {
+                key_path: "k".into(),
+            };
+            super::real::unless_closed(alive, st.ask(prompt, Duration::from_secs(60))).await
+        });
+        assert!(events.recv().await.unwrap().contains(r#""prompt""#));
+        super::real::close(&state, id);
+        let r = tokio::time::timeout(Duration::from_secs(5), waiting).await;
+        assert!(r.expect("sigue esperando").unwrap().is_none());
+        assert!(events.recv().await.unwrap().contains("promptDone"));
     }
 }

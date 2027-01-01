@@ -27,5 +27,6 @@
   "destHost": "Host destino",
   "destPort": "Puerto destino",
   "add": "Añadir",
-  "nonLoopback": "Escucha en una interfaz no loopback: otras máquinas podrán conectar."
+  "nonLoopback": "Escucha en una interfaz no loopback: otras máquinas podrán conectar.",
+  "noLoopback": "no loopback"
 }

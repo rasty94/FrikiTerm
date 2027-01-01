@@ -46,7 +46,7 @@
   <div class="sep"></div>
   <form class="quick" onsubmit={(e) => { e.preventDefault(); connect(spec); }}>
     <span class="zap"><Icon name="zap" size={14} /></span>
-    <input bind:value={spec} bind:this={quickInput} placeholder="usuario@host:22" aria-label={t("cmpNewTabMenu.quickLabel")} title={isAndroid() ? undefined : t("cmpNewTabMenu.quickTitle")} />
+    <input bind:value={spec} bind:this={quickInput} placeholder={t("cmpNewTabMenu.quickPlaceholder")} aria-label={t("cmpNewTabMenu.quickLabel")} title={isAndroid() ? undefined : t("cmpNewTabMenu.quickTitle")} />
     <button class="primary sm">{t("cmpNewTabMenu.connect")}</button>
   </form>
   {#if history.length}

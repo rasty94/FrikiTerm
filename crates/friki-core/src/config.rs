@@ -972,6 +972,42 @@ pub fn delete_session(dir: &Path, name: &str) -> Result<()> {
     }
 }
 
+/// Cuenta del llavero que usa la conexión de esta sesión; `None` = no pide contraseña.
+fn session_account(s: &SessionConfig, default_user: Option<&str>) -> Option<String> {
+    let user = match s.protocol {
+        Protocol::Ssh => s.user.as_deref().or(default_user)?,
+        Protocol::Rdp => s.user.as_deref().unwrap_or_default(),
+        Protocol::Ftp => s.user.as_deref().filter(|u| !u.trim().is_empty())?,
+        _ => return None,
+    };
+    Some(crate::secrets::password_account(user, &s.host, s.port))
+}
+
+/// [`delete_session`] y además olvida su contraseña con `forget` (en la app,
+/// [`crate::secrets::delete`]) si ninguna otra sesión guardada usa la misma entrada.
+/// `default_user` es el usuario SSH de las sesiones sin `user`. Si hay sesiones
+/// ilegibles no se olvida nada: podrían usarla.
+///
+/// `Err` = la sesión no se ha borrado. `Ok(Some(e))` = borrada, pero falló `forget`.
+pub fn delete_session_and_password(
+    dir: &Path,
+    name: &str,
+    default_user: Option<&str>,
+    forget: impl FnOnce(&str) -> Result<()>,
+) -> Result<Option<Error>> {
+    let (sessions, errors) = load_sessions_with_errors(dir)?;
+    delete_session(dir, name)?;
+    let (gone, rest): (Vec<_>, Vec<_>) = sessions.into_iter().partition(|s| s.name == name);
+    let Some(account) = gone.first().and_then(|s| session_account(s, default_user)) else {
+        return Ok(None);
+    };
+    let shared = !errors.is_empty()
+        || rest
+            .iter()
+            .any(|s| session_account(s, default_user).as_ref() == Some(&account));
+    Ok(if shared { None } else { forget(&account).err() })
+}
+
 /// Escribe `<dir>/<name>.toml` de forma atómica y devuelve la ruta.
 pub fn save_session(dir: &Path, session: &SessionConfig) -> Result<PathBuf> {
     let path = session_path(dir, &session.name)?;
@@ -2627,5 +2663,33 @@ Host late
             }
         );
         assert!(avisos.is_empty());
+    }
+    #[test]
+    fn borrar_un_host_olvida_su_contrasena_solo_si_nadie_la_usa() {
+        let d = tempfile::tempdir().unwrap();
+        for (n, user) in [
+            ("a", "user = \"ana\"\n"),
+            ("b", "user = \"ana\"\n"),
+            ("c", ""),
+        ] {
+            std::fs::write(
+                d.path().join(format!("{n}.toml")),
+                format!("host = \"srv\"\n{user}"),
+            )
+            .unwrap();
+        }
+        let mut olvidadas = Vec::new();
+        let mut borrar = |n: &str| {
+            delete_session_and_password(d.path(), n, Some("yo"), |a| {
+                olvidadas.push(a.to_string());
+                Ok(())
+            })
+            .unwrap();
+        };
+        borrar("a"); // "b" usa la misma entrada
+        borrar("b");
+        borrar("c"); // sin usuario: el local
+        borrar("c"); // ya no existe
+        assert_eq!(olvidadas, ["password:ana@srv:22", "password:yo@srv:22"]);
     }
 }

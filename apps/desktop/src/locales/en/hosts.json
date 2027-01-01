@@ -51,5 +51,11 @@
   "installKeyTitle": "Install a key on “{name}”",
   "installKeyHint": "The public key is added to the host user's authorized_keys. If it was already there, nothing changes.",
   "installing": "Installing…",
-  "info": "Host status"
+  "info": "Host status",
+  "forgetKey": "Forget saved host key…",
+  "forgetKeyConfirm": "Saved keys for “{name}”:\n{keys}\n\nIf the server key changed and you don't know why, someone may be impersonating it. Check the new fingerprint with the server administrator before accepting it.",
+  "forgetKeyOk": "Forget key",
+  "forgetKeyDone": "Key forgotten. You will be asked to check the new one next time you connect.",
+  "forgetKeyNone": "There is no saved key for this host.",
+  "forgetKeyManual": "Lines {lines} of known_hosts use wildcards and must be edited by hand."
 }

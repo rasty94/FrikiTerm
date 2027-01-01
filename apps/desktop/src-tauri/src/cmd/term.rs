@@ -31,6 +31,8 @@ use crate::state::{AppState, ConnHandle, PROMPT_TIMEOUT, SftpHandle, TermCmd, Te
 /// Trozo de salida: se envía al llenarse o a los 16 ms del primer byte pendiente.
 const FLUSH_BYTES: usize = 64 * 1024;
 const FLUSH_EVERY: Duration = Duration::from_millis(16);
+/// Salida enviada y sin pintar a partir de la que se deja de leer (xterm descarta a los ~50 MB).
+const FLOW_HIGH: usize = 1 << 20;
 /// Tope por bloque de entrada y por dimensión de la ventana.
 const MAX_WRITE: usize = 1 << 20;
 const MAX_DIM: u16 = 1000;
@@ -76,15 +78,10 @@ impl DeskAsker {
     }
 }
 
-/// Cuenta del llavero de la contraseña de un servidor.
-pub(crate) fn password_account(user: &str, host: &str, port: u16) -> String {
-    format!("password:{user}@{host}:{port}")
-}
-
 fn secret_account(p: &friki_session::Prompt) -> Option<String> {
     match p {
         friki_session::Prompt::Password { user, host, port } => {
-            Some(password_account(user, host, *port))
+            Some(friki_core::secrets::password_account(user, host, *port))
         }
         friki_session::Prompt::Passphrase { key_path } => Some(format!("passphrase:{key_path}")),
         _ => None,
@@ -264,6 +261,7 @@ fn to_remote(charset: &Option<Charset>, d: Vec<u8>) -> Vec<u8> {
 }
 
 /// Bombea la salida (agrupada) y las órdenes hasta que termina el flujo o se cierra. Devuelve el evento final.
+#[allow(clippy::too_many_arguments)]
 async fn pump(
     writer: &dyn StreamWriter,
     reader: &mut dyn StreamReader,
@@ -272,8 +270,10 @@ async fn pump(
     logger: &mut Option<Box<SessionLogger>>,
     size: &mut (u16, u16),
     charset: &mut Option<Charset>,
+    flow: bool,
 ) -> TermEvent {
     let mut buf = Vec::new();
+    let mut unacked = 0usize;
     let mut due: Option<Instant> = None;
     let end = loop {
         let timer = tokio::time::sleep_until(due.unwrap_or_else(Instant::now));
@@ -293,9 +293,10 @@ async fn pump(
                     let _ = writer.resize(c, r).await;
                 }
                 Some(TermCmd::Log(l)) => *logger = l,
+                Some(TermCmd::Ack(n)) => unacked = unacked.saturating_sub(n),
                 Some(TermCmd::Close) | None => break TermEvent::Closed,
             },
-            ev = reader.next_event() => match ev {
+            ev = reader.next_event(), if !flow || unacked < FLOW_HIGH => match ev {
                 Some(StreamEvent::Data(d)) => {
                     if logger.as_mut().is_some_and(|l| l.log_output(&d).is_err()) {
                         *logger = None;
@@ -309,6 +310,7 @@ async fn pump(
                     }
                     buf.extend_from_slice(&d);
                     if buf.len() >= FLUSH_BYTES {
+                        unacked += buf.len();
                         if !flush(output, &mut buf) {
                             break TermEvent::Closed;
                         }
@@ -320,6 +322,7 @@ async fn pump(
                 Some(StreamEvent::Lost(reason)) => break TermEvent::Lost { reason: Some(reason) },
             },
             _ = timer, if due.is_some() => {
+                unacked += buf.len();
                 if !flush(output, &mut buf) {
                     break TermEvent::Closed;
                 }
@@ -359,6 +362,7 @@ async fn run_term(
                 Some(TermCmd::Write(d)) => early.push(d),
                 Some(TermCmd::Resize(c, r)) => latest = Some((c, r)),
                 Some(TermCmd::Log(l)) => logger = l,
+                Some(TermCmd::Ack(_)) => {}
                 Some(TermCmd::Close) | None => {
                     unregister(&state, id);
                     return;
@@ -375,6 +379,9 @@ async fn run_term(
         }
     };
     let mut size = latest.unwrap_or(size);
+    // shortcut: SSH queda fuera porque friki-ssh corta la sesión con 32 MiB sin leer; incluirlo cuando
+    // su lector tenga contrapresión. En serie, dejar de leer perdería datos y no hay velocidad que lo pida.
+    let flow = !matches!(cfg.protocol, Protocol::Ssh | Protocol::Serial);
     loop {
         // Conectado y autenticado: solo ahora se guardan los secretos marcados para recordar.
         asker.commit();
@@ -419,6 +426,7 @@ async fn run_term(
             &mut logger,
             &mut size,
             &mut charset,
+            flow,
         )
         .await;
         let retry = matches!(end, TermEvent::Lost { .. })
@@ -490,7 +498,7 @@ async fn reconnect(
                 cmd = rx.recv() => match cmd {
                     Some(TermCmd::Resize(c, r)) => *size = (c, r),
                     Some(TermCmd::Log(l)) => *logger = l,
-                    Some(TermCmd::Write(_)) => {}
+                    Some(TermCmd::Write(_) | TermCmd::Ack(_)) => {}
                     Some(TermCmd::Close) | None => return None,
                 },
             }
@@ -572,6 +580,15 @@ pub async fn term_resize(
 ) -> Result<(), CmdError> {
     check_size((cols, rows))?;
     send(&state, id, TermCmd::Resize(cols, rows))
+}
+
+#[tauri::command]
+pub async fn term_ack(
+    state: State<'_, AppState>,
+    id: TermId,
+    bytes: usize,
+) -> Result<(), CmdError> {
+    send(&state, id, TermCmd::Ack(bytes))
 }
 
 #[tauri::command]
@@ -694,8 +711,17 @@ pub async fn open_conn(
     tool: bool,
 ) -> Result<ConnId, CmdError> {
     let cfg = find_in(dir, host)?;
+    let epoch = state.epoch.load(Relaxed);
+    // La interfaz se recargó mientras conectaba: la conexión no tendría quien la cerrara.
+    let stale = || {
+        (state.epoch.load(Relaxed) != epoch)
+            .then(|| CmdError::new(ErrorKind::Other, t!("app.state.conn_unknown")))
+    };
     if cfg.protocol == Protocol::Ftp && !tool {
         let fs = super::ftp::connect(state, &cfg, &paths::known_ftp_hosts_file()).await?;
+        if let Some(e) = stale() {
+            return Err(e);
+        }
         let id = state.conns.insert(ConnHandle {
             conn: None,
             term: AtomicBool::new(false),
@@ -716,6 +742,10 @@ pub async fn open_conn(
     let conn =
         Arc::new(friki_session::connect_ssh(asker.clone(), &cfg, paths::known_hosts_file()).await?);
     asker.commit();
+    if let Some(e) = stale() {
+        let _ = conn.close().await;
+        return Err(e);
+    }
     let id = state.conns.insert(ConnHandle {
         conn: Some(conn.clone()),
         term: AtomicBool::new(false),
@@ -747,6 +777,26 @@ pub async fn disconnect(state: &AppState, conn: ConnId) -> bool {
     }
     close_conn(state, conn, None).await;
     true
+}
+
+/// La interfaz se ha (re)cargado: nada de lo abierto se puede recuperar desde la nueva, se cierra.
+/// Solo hay una ventana; si llega a haber más, esto tendrá que filtrar por ventana.
+pub async fn discard_sessions(state: &AppState) {
+    state.epoch.fetch_add(1, Relaxed);
+    state.prompts.cancel_all();
+    for id in state.terms.ids() {
+        close_term(state, id);
+    }
+    super::rdp::close_all(state);
+    state
+        .queues
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+    state.sftps.remove_where(|_| true);
+    for id in state.conns.ids() {
+        close_conn(state, id, None).await;
+    }
 }
 
 /// Quita las sesiones SFTP de la conexión y sus colas.
@@ -989,5 +1039,76 @@ mod tests {
             std::os::unix::fs::symlink(&outside, &link).unwrap();
             assert!(rej(link.to_str().unwrap()), "enlace que escapa");
         }
+    }
+
+    /// Salida sin fin: 64 KiB por evento.
+    struct Yes;
+    #[async_trait::async_trait]
+    impl StreamReader for Yes {
+        async fn next_event(&mut self) -> Option<StreamEvent> {
+            tokio::task::yield_now().await;
+            Some(StreamEvent::Data(vec![b'y'; FLUSH_BYTES]))
+        }
+    }
+
+    struct Keys(mpsc::UnboundedSender<Vec<u8>>);
+    #[async_trait::async_trait]
+    impl StreamWriter for Keys {
+        async fn write(&self, d: &[u8]) -> std::io::Result<()> {
+            let _ = self.0.send(d.to_vec());
+            Ok(())
+        }
+        async fn resize(&self, _: u16, _: u16) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn sin_confirmacion_la_salida_se_detiene_y_las_teclas_siguen() {
+        let (output, mut sent) = sink::<InvokeResponseBody>();
+        let (ktx, mut keys) = mpsc::unbounded_channel();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            let (mut log, mut size, mut cs) = (None, (80, 24), None);
+            let w = Keys(ktx);
+            pump(
+                &w, &mut Yes, &mut rx, &output, &mut log, &mut size, &mut cs, true,
+            )
+            .await
+        });
+        let mut total = 0;
+        while let Ok(Some(InvokeResponseBody::Raw(b))) =
+            tokio::time::timeout(Duration::from_millis(300), sent.recv()).await
+        {
+            total += b.len();
+            assert!(total <= FLOW_HIGH + FLUSH_BYTES, "sin freno: {total}");
+        }
+        assert!(total >= FLOW_HIGH);
+        tx.send(TermCmd::Write(vec![3])).ok().unwrap();
+        assert_eq!(keys.recv().await, Some(vec![3]));
+        tx.send(TermCmd::Ack(total)).ok().unwrap();
+        let more = tokio::time::timeout(Duration::from_secs(5), sent.recv()).await;
+        assert!(more.is_ok(), "no se reanudó tras confirmar");
+        tx.send(TermCmd::Close).ok().unwrap();
+    }
+
+    #[tokio::test]
+    async fn la_recarga_cierra_lo_abierto_y_rechaza_los_dialogos() {
+        let state = AppState::default();
+        let (ttx, mut trx) = mpsc::unbounded_channel();
+        state.terms.insert(TermHandle {
+            tx: ttx,
+            name: "a".into(),
+            host: "a".into(),
+        });
+        state.conns.insert(ConnHandle {
+            conn: None,
+            term: AtomicBool::new(true),
+        });
+        let (_id, answer) = state.prompts.register(crate::dto::PromptKind::Secret);
+        discard_sessions(&state).await;
+        assert!(matches!(trx.try_recv(), Ok(TermCmd::Close)));
+        assert_eq!((state.terms.count(), state.conns.count()), (0, 0));
+        assert!(answer.await.is_err());
     }
 }

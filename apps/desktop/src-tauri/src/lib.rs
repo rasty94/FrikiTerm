@@ -42,6 +42,8 @@ pub fn run() {
             hosts::host_save,
             hosts::host_password_set,
             hosts::host_delete,
+            hosts::host_keys_saved,
+            hosts::host_keys_forget,
             tools::host_check,
             tools::host_wake,
             info::host_info,
@@ -55,6 +57,7 @@ pub fn run() {
             term::term_write,
             term::term_resize,
             term::term_close,
+            term::term_ack,
             term::conn_open,
             term::conn_close,
             sftp::sftp_open,
@@ -102,4 +105,22 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error al arrancar FrikiTerm");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn android_no_copia_ni_transfiere_los_datos() {
+        let manifest = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
+        assert!(manifest.contains(r#"android:allowBackup="false""#));
+        assert!(manifest.contains(r#"android:dataExtractionRules="@xml/data_extraction_rules""#));
+        let rules = include_str!("../gen/android/app/src/main/res/xml/data_extraction_rules.xml");
+        for section in ["cloud-backup", "device-transfer"] {
+            let body = rules.split(&format!("<{section}>")).nth(1).unwrap();
+            let body = body.split(&format!("</{section}>")).next().unwrap();
+            for domain in ["root", "file", "database", "sharedpref", "external"] {
+                assert!(body.contains(&format!(r#"<exclude domain="{domain}" path="." />"#)));
+            }
+        }
+    }
 }

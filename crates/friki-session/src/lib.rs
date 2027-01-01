@@ -82,6 +82,8 @@ pub struct Prompter<A: Asker> {
     otp: Option<OtpLink>,
     /// El código ya se envió en esta conexión: si el servidor vuelve a pedirlo, se pregunta.
     otp_used: AtomicBool,
+    /// Carpeta de `otp.toml`; las pruebas la cambian para no tocar la real.
+    otp_dir: PathBuf,
 }
 
 /// Parte de los prompts que casan con `needle` (sin distinguir mayúsculas; vacío no casa nada).
@@ -134,6 +136,7 @@ impl<A: Asker> Prompter<A> {
             host: host.into(),
             otp: None,
             otp_used: AtomicBool::new(false),
+            otp_dir: friki_core::paths::config_dir(),
         }
     }
 
@@ -169,8 +172,7 @@ impl<A: Asker> Prompter<A> {
             return None;
         }
         let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
-        let (code, _) =
-            friki_core::otp::code(&friki_core::paths::config_dir(), &link.entry, now).ok()?;
+        let (code, _) = friki_core::otp::code(&self.otp_dir, &link.entry, now).ok()?;
         self.otp_used.store(true, Ordering::SeqCst);
         Some((code, matched))
     }

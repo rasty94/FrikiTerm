@@ -365,11 +365,17 @@ async fn kbd_que_pide_otra_cosa_no_recibe_la_contrasena() {
     }
     // OTP vinculado con el texto «password»: sigue el camino del código.
     let f = Fake::with(vec![]);
-    let p = Prompter::new(f.clone(), "h").with_otp(Some(OtpLink {
+    let d = tempfile::tempdir().unwrap();
+    let mut p = Prompter::new(f.clone(), "h").with_otp(Some(OtpLink {
         entry: "no-existe".into(),
         prompt: "password".into(),
     }));
+    p.otp_dir = d.path().into();
     p.keyboard_interactive_on("u", "h", 22, "", "", &[("Password: ".into(), false)])
         .await;
     assert!(matches!(f.asked()[0], Prompt::KbdInteractive { .. }));
+    assert!(
+        d.path().join("otp.toml.lock").exists(),
+        "se usa esa carpeta"
+    );
 }

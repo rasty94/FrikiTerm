@@ -158,6 +158,13 @@
   },
   "known-hosts": {
     "about": "Manage FrikiTerm's own known_hosts file",
+    "remove": {
+      "about": "Remove the stored keys of a host (e.g. after reinstalling it); asks for confirmation",
+      "args": {
+        "host": "Name or IP as used to connect",
+        "port": "Port"
+      }
+    },
     "import": {
       "about": "Add the entries of an OpenSSH known_hosts file without duplicating existing ones",
       "args": {

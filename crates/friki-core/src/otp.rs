@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use zeroize::Zeroizing;
 
 use hmac::{EagerHash, Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
@@ -103,11 +104,12 @@ pub fn totp(secret: &[u8], unix_time: u64, period: u32, digits: u8, alg: Algorit
 
 /// Decodifica Base32 (RFC 4648) ignorando espacios, mayúsculas/minúsculas y el relleno `=`.
 pub fn decode_secret(b32: &str) -> Result<Vec<u8>> {
-    let clean: String = b32
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '=')
-        .map(|c| c.to_ascii_uppercase())
-        .collect();
+    let clean: Zeroizing<String> = Zeroizing::new(
+        b32.chars()
+            .filter(|c| !c.is_whitespace() && *c != '=')
+            .map(|c| c.to_ascii_uppercase())
+            .collect(),
+    );
     if clean.is_empty() {
         return Err(otp_err("otp.secret_empty"));
     }
@@ -158,9 +160,9 @@ pub fn parse_uri(uri: &str) -> Result<(OtpEntry, Vec<u8>)> {
     let mut params = HashMap::new();
     for pair in query.split('&').filter(|p| !p.is_empty()) {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-        params.insert(k.to_ascii_lowercase(), percent_decode(v)?);
+        params.insert(k.to_ascii_lowercase(), Zeroizing::new(percent_decode(v)?));
     }
-    let param = |k: &str| params.get(k).map(String::as_str).filter(|v| !v.is_empty());
+    let param = |k: &str| params.get(k).map(|v| v.as_str()).filter(|v| !v.is_empty());
 
     // El emisor del parámetro `issuer` gana al del prefijo de la etiqueta.
     let (label_issuer, account) = match label.split_once(':') {
@@ -296,7 +298,7 @@ pub fn add(dir: &Path, mut entry: OtpEntry, secret: &[u8]) -> Result<OtpEntry> {
         }
         secrets::set(
             &account(&entry.id),
-            &data_encoding::BASE32_NOPAD.encode(secret),
+            &Zeroizing::new(data_encoding::BASE32_NOPAD.encode(secret)),
         )?;
         entries.push(entry.clone());
         if let Err(e) = write_store(dir, &entries) {
@@ -332,7 +334,8 @@ pub fn code(dir: &Path, id: &str, now: u64) -> Result<(String, u32)> {
             .ok_or_else(|| otp_err("otp.not_found"))?;
         entry.check()?;
         let b32 = secrets::get(&account(id))?.ok_or_else(|| otp_err("otp.no_secret"))?;
-        let secret = decode_secret(&b32)?;
+        let b32 = Zeroizing::new(b32);
+        let secret = Zeroizing::new(decode_secret(&b32)?);
         let (digits, alg) = (entry.digits, entry.algorithm);
         let (out, is_hotp) = match &mut entry.kind {
             Kind::Totp { period } => {
