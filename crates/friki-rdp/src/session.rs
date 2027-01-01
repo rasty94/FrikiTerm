@@ -471,12 +471,16 @@ async fn connect<A: CertAsker, S: Transport>(
 
     // La validación de la cadena TLS se sustituye por la huella (TOFU), y se hace antes de
     // enviar nada sensible: las credenciales viajan en CredSSP, dentro de `connect_finalize`.
-    let (tls, cert) = ironrdp_tls::upgrade_with_certificate_validation(
-        framed.into_inner_no_leftover(),
-        &p.host,
-        ironrdp_tls::CertificateValidation::DangerouslyAcceptInvalidCertificate,
+    let (tls, cert) = tokio::time::timeout(
+        p.connect_timeout,
+        ironrdp_tls::upgrade_with_certificate_validation(
+            framed.into_inner_no_leftover(),
+            &p.host,
+            ironrdp_tls::CertificateValidation::DangerouslyAcceptInvalidCertificate,
+        ),
     )
     .await
+    .map_err(|_| Error::Connect(t!(CATALOG, "rdp.timeout_negotiation")))?
     .map_err(|e| Error::Connect(format!("TLS: {e}")))?;
     let der = {
         use x509_cert::der::Encode as _;
@@ -629,6 +633,14 @@ fn clip_frame(
         .process_svc_processor_messages(out)
         .map(Some)
         .map_err(proto)
+}
+
+/// Escribe al servidor con plazo: si deja de leer, la sesión no se queda colgada sin atender nada.
+async fn send<S: Transport>(framed: &mut TokioFramed<S>, frame: &[u8]) -> Result<(), Error> {
+    tokio::time::timeout(Duration::from_secs(30), framed.write_all(frame))
+        .await
+        .map_err(|_| Error::Protocol(t!(CATALOG, "rdp.timeout_write")))?
+        .map_err(|e| Error::Protocol(e.to_string()))
 }
 
 /// Deactivation-Reactivation Sequence (MS-RDPBCGR 1.3.1.3): el servidor renegocia capacidades y
@@ -798,7 +810,7 @@ pub async fn run_over<A: CertAsker, S: Transport>(
                 for out in outs {
                     match out {
                         ActiveStageOutput::ResponseFrame(f) if !f.is_empty() => {
-                            framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                            send(&mut framed, &f).await?;
                         }
                         ActiveStageOutput::Terminate(reason) => break 'main End::Server(format!("{reason:?}")),
                         ActiveStageOutput::GraphicsUpdate(r) => {
@@ -858,7 +870,7 @@ pub async fn run_over<A: CertAsker, S: Transport>(
                         if (w, h) != (image.width(), image.height())
                             && let Some(frame) = stage.encode_resize(u32::from(w), u32::from(h), None, None)
                         {
-                            framed.write_all(&frame.map_err(proto)?).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                            send(&mut framed, &frame.map_err(proto)?).await?;
                         }
                     }
                     Input::Clipboard(text) => {
@@ -871,7 +883,7 @@ pub async fn run_over<A: CertAsker, S: Transport>(
                                 ClipboardFormatId::CF_UNICODETEXT,
                             )]);
                             if let Some(f) = clip_frame(&mut stage, offer, true)? {
-                                framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                                send(&mut framed, &f).await?;
                             }
                         }
                     }
@@ -890,7 +902,7 @@ pub async fn run_over<A: CertAsker, S: Transport>(
                             let outs = stage.process_fastpath_input(&mut image, &events).map_err(proto)?;
                             for out in outs {
                                 if let ActiveStageOutput::ResponseFrame(f) = out {
-                                    framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                                    send(&mut framed, &f).await?;
                                 }
                             }
                             // Con el puntero por software, moverlo puede cambiar píxeles.
@@ -907,7 +919,7 @@ pub async fn run_over<A: CertAsker, S: Transport>(
                 match msg {
                     Some(FromBackend::Msg(m)) => {
                         if let Some(f) = clip_frame(&mut stage, m, false)? {
-                            framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                            send(&mut framed, &f).await?;
                         }
                     }
                     Some(FromBackend::Text(t)) => {
@@ -933,7 +945,7 @@ pub async fn run_over<A: CertAsker, S: Transport>(
             }
             _ = drive_poll.tick(), if deferred_drive => {
                 if let Some(f) = drive_frame(&mut stage)? {
-                    framed.write_all(&f).await.map_err(|e| Error::Protocol(e.to_string()))?;
+                    send(&mut framed, &f).await?;
                 }
             }
             _ = tick.tick() => {
@@ -981,7 +993,7 @@ pub async fn run_over<A: CertAsker, S: Transport>(
         if let Ok(outs) = stage.graceful_shutdown() {
             for out in outs {
                 if let ActiveStageOutput::ResponseFrame(f) = out {
-                    let _ = framed.write_all(&f).await;
+                    let _ = send(&mut framed, &f).await;
                 }
             }
         }
@@ -1030,10 +1042,8 @@ mod tests {
         ));
     }
 
-    #[tokio::test]
-    async fn certificado_cambiado_aceptado_no_se_guarda() {
-        let d = tempfile::tempdir().unwrap();
-        let p = Params {
+    fn params() -> Params {
+        Params {
             host: "win".into(),
             port: 3389,
             user: "u".into(),
@@ -1042,11 +1052,20 @@ mod tests {
             height: 600,
             quality: RdpQuality::Auto,
             last_profile: None,
-            known_hosts: d.path().join("known_rdp_hosts"),
+            known_hosts: Default::default(),
             connect_timeout: Duration::from_secs(1),
             clipboard: true,
             audio: false,
             drive: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn certificado_cambiado_aceptado_no_se_guarda() {
+        let d = tempfile::tempdir().unwrap();
+        let p = Params {
+            known_hosts: d.path().join("known_rdp_hosts"),
+            ..params()
         };
         let guardar = Guardar;
         check_cert(&p, &guardar, b"cert-a").await.unwrap();
@@ -1072,5 +1091,45 @@ mod tests {
             stats_line(0, &Stats { rtt_ms: None, ..s }),
             "0,,300,9,1,2,medium,low,1"
         );
+    }
+
+    /// Servidor que acepta TLS en la negociación y después calla.
+    #[tokio::test]
+    async fn un_tls_que_no_contesta_caduca() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut buf = [0u8; 512];
+            let _ = s.read(&mut buf).await.unwrap();
+            // Confirmación X.224 con `RDP_NEG_RSP` y CredSSP (HYBRID).
+            let _ = s
+                .write_all(&[3, 0, 0, 19, 14, 0xd0, 0, 0, 0, 0, 0, 2, 0, 8, 0, 2, 0, 0, 0])
+                .await;
+            while s.read(&mut buf).await.unwrap_or(0) > 0 {}
+        });
+        let d = tempfile::tempdir().unwrap();
+        let p = Params {
+            host: "127.0.0.1".into(),
+            port,
+            known_hosts: d.path().join("known_rdp_hosts"),
+            ..params()
+        };
+        let (_tx, mut rx) = mpsc::unbounded_channel();
+        let r = tokio::time::timeout(Duration::from_secs(10), run(p, Guardar, &mut rx, |_| true))
+            .await
+            .expect("sin plazo en el TLS");
+        assert!(matches!(r, Err(Error::Connect(_))), "{:?}", r.err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn una_escritura_que_nadie_lee_caduca() {
+        let (a, _b) = tokio::io::duplex(1);
+        let mut framed = TokioFramed::new(a);
+        let r = tokio::time::timeout(Duration::from_secs(300), send(&mut framed, b"datos"))
+            .await
+            .expect("sin plazo en la escritura");
+        assert!(matches!(r, Err(Error::Protocol(_))));
     }
 }

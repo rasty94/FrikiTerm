@@ -208,3 +208,16 @@ async fn sftp_replace_sustituye_el_destino() {
     assert!(fs.replace(&p("nuevo"), &p("f")).await.is_err());
     assert_eq!(std::fs::read(dir.path().join("f")).unwrap(), b"nuevo");
 }
+
+#[tokio::test]
+async fn sftp_fecha_fuera_de_32_bits_no_falla() {
+    let Some((fs, _child)) = start().await else {
+        return;
+    };
+    let d = tempfile::tempdir().expect("tmp");
+    let f = format!("{}/f", d.path().canonicalize().expect("canon").display());
+    put(&*fs, &f, 0, b"x").await;
+    for mtime in [-1, i64::from(u32::MAX) + 1] {
+        fs.set_mtime(&f, mtime).await.expect("set_mtime");
+    }
+}

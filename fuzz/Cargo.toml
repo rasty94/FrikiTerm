@@ -18,6 +18,8 @@ libfuzzer-sys = "0.4"
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "io-util", "time"] }
 friki-core = { path = "../crates/friki-core" }
+friki-rdp = { path = "../crates/friki-rdp" }
+ironrdp = { version = "0.18", default-features = false, features = ["graphics"] }
 friki-term = { path = "../crates/friki-term" }
 friki-tftp = { path = "../crates/friki-tftp" }
 friki-tn3270 = { path = "../crates/friki-tn3270" }
@@ -76,5 +78,29 @@ doc = false
 [[bin]]
 name = "tftp"
 path = "fuzz_targets/tftp.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "import"
+path = "fuzz_targets/import.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "otpauth"
+path = "fuzz_targets/otpauth.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "rdp"
+path = "fuzz_targets/rdp.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "zmodem_send"
+path = "fuzz_targets/zmodem_send.rs"
 test = false
 doc = false

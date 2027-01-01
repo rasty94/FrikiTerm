@@ -13,6 +13,7 @@
   "timeout_auth": "timed out while authenticating",
   "redirect": "the server requested a session redirect (not supported)",
   "bad_chunk": "invalid channel chunk size",
+  "timeout_write": "timed out while sending data to the server",
   "timeout_resize": "timed out while changing the resolution",
   "read": "read: {e}"
 }

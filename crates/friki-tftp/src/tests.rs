@@ -242,3 +242,33 @@ async fn transferencias_simultaneas_limitadas() {
     assert_eq!(out.unwrap_err().0, 0);
     drop(hold);
 }
+
+#[tokio::test]
+async fn basura_no_ocupa_ranuras() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("f"), b"hola").unwrap();
+    let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let srv = sock.local_addr().unwrap();
+    // Encolada antes de que el servidor empiece: la lee toda antes de atender nada.
+    let junk = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    for _ in 0..MAX_TRANSFERS + 8 {
+        junk.send_to(b"basura", srv).await.unwrap();
+    }
+    let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    client.send_to(&rq(1, "f", &[]), srv).await.unwrap();
+    let cfg = Config {
+        root: d.path().to_path_buf(),
+        allow_write: false,
+        overwrite: false,
+        max_size: 1 << 20,
+        log: |_| {},
+    };
+    let server = tokio::spawn(async move { drop(serve(sock, cfg).await) });
+    let mut buf = [0u8; 600];
+    let (n, _) = timeout(Duration::from_secs(5), client.recv_from(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&buf[..n], b"\0\x03\0\x01hola");
+    server.abort();
+}

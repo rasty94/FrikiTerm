@@ -31,4 +31,4 @@ bytes = "1"
 ironrdp-server = { version = "0.14", features = ["helper"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["ring", "pem"] }
 tempfile = "3"
-tokio = { version = "1", features = ["rt-multi-thread"] }
+tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }

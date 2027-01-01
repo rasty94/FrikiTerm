@@ -78,26 +78,48 @@ impl Merge {
     }
 }
 
-pub fn coalesce(mut rects: Vec<Rect>, merge: Merge) -> Vec<Rect> {
-    'again: loop {
-        for i in 0..rects.len() {
-            for j in i + 1..rects.len() {
-                let u = rects[i].union(rects[j]);
-                if u.area() * 100 <= (rects[i].area() + rects[j].area()) * merge.factor() {
-                    rects[i] = u;
-                    rects.swap_remove(j);
-                    continue 'again;
-                }
-            }
+/// Más rectángulos sueltos que esto ya no se comparan entre sí: el coste crecería al cuadrado, y
+/// cuántos llegan lo decide el servidor.
+const MAX_PENDING: usize = 256;
+
+pub fn coalesce(rects: Vec<Rect>, merge: Merge) -> Vec<Rect> {
+    let mut out = Vec::new();
+    // shortcut: por encima de `MAX_PENDING` se agrupa por tandas, y si ni así bajan se manda la caja
+    // de todos; un índice espacial si eso repinta de más.
+    for chunk in rects.chunks(MAX_PENDING) {
+        out.extend_from_slice(chunk);
+        merge_pairs(&mut out, merge.factor());
+        if out.len() > MAX_PENDING {
+            break;
         }
-        break;
     }
-    if rects.len() > merge.max_rects()
+    if out.len() > merge.max_rects()
         && let Some(all) = rects.iter().copied().reduce(Rect::union)
     {
         return vec![all];
     }
-    rects
+    out
+}
+
+/// Funde parejas hasta que no quede ninguna, siempre la primera posible por orden.
+fn merge_pairs(rects: &mut Vec<Rect>, factor: u64) {
+    let fits = |a: Rect, b: Rect| a.union(b).area() * 100 <= (a.area() + b.area()) * factor;
+    let mut i = 0;
+    while i < rects.len() {
+        let mut j = i + 1;
+        while j < rects.len() {
+            if fits(rects[i], rects[j]) {
+                rects[i] = rects[i].union(rects[j]);
+                rects.swap_remove(j);
+                // Lo anterior a `i` ya estaba comprobado entre sí: solo puede casar con el nuevo.
+                i = (0..i).find(|&k| fits(rects[k], rects[i])).unwrap_or(i);
+                j = i + 1;
+            } else {
+                j += 1;
+            }
+        }
+        i += 1;
+    }
 }
 
 /// Lote binario con los píxeles de `rects`. `data` es la imagen RGBA completa con `stride` bytes por fila.
@@ -199,5 +221,74 @@ mod tests {
         assert_eq!(&out[2..10], &[1, 0, 1, 0, 2, 0, 1, 0]);
         // Fila 1, columna 1: bytes 20..28 con el alfa (índices 3 y 7) a 255.
         assert_eq!(&out[10..], &[20, 21, 22, 255, 24, 25, 26, 255]);
+    }
+
+    /// La versión anterior (reinicia tras cada fusión), como referencia.
+    fn naive(mut rects: Vec<Rect>, merge: Merge) -> Vec<Rect> {
+        'again: loop {
+            for i in 0..rects.len() {
+                for j in i + 1..rects.len() {
+                    let u = rects[i].union(rects[j]);
+                    if u.area() * 100 <= (rects[i].area() + rects[j].area()) * merge.factor() {
+                        rects[i] = u;
+                        rects.swap_remove(j);
+                        continue 'again;
+                    }
+                }
+            }
+            break;
+        }
+        if rects.len() > merge.max_rects()
+            && let Some(all) = rects.iter().copied().reduce(Rect::union)
+        {
+            return vec![all];
+        }
+        rects
+    }
+
+    #[test]
+    fn mismo_resultado_que_sin_limite_y_nada_sin_cubrir() {
+        let mut seed = 1u64;
+        let mut rnd = move |n: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            ((seed >> 33) % n) as u16
+        };
+        for case in 0..400 {
+            let n = if case % 20 == 0 { 700 } else { rnd(60) + 1 };
+            let span = 40 + u64::from(rnd(900));
+            let rs: Vec<Rect> = (0..n)
+                .map(|_| r(rnd(span), rnd(span), rnd(30) + 1, rnd(30) + 1))
+                .collect();
+            for merge in [Merge::Light, Merge::Medium, Merge::Aggressive] {
+                let got = coalesce(rs.clone(), merge);
+                if rs.len() <= MAX_PENDING {
+                    assert_eq!(got, naive(rs.clone(), merge), "caso {case}");
+                }
+                for a in &rs {
+                    for (x, y) in
+                        (a.x..a.x + a.w).flat_map(|x| (a.y..a.y + a.h).map(move |y| (x, y)))
+                    {
+                        assert!(
+                            got.iter()
+                                .any(|g| (g.x..g.x + g.w).contains(&x)
+                                    && (g.y..g.y + g.h).contains(&y)),
+                            "caso {case}: ({x},{y}) sin cubrir"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Con la versión anterior estas dos entradas tardaban minutos.
+    #[test]
+    fn muchos_rectangulos_no_disparan_el_coste() {
+        let mut v: Vec<Rect> = (0..32_000u16)
+            .map(|i| r((i % 250) * 16, (i / 250) * 16, 1, 1))
+            .collect();
+        v.extend((0..2000).map(|k| r(4100, k * 2, 2, 2)));
+        let start = std::time::Instant::now();
+        assert_eq!(coalesce(v, Merge::Light).len(), 1);
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
     }
 }

@@ -71,9 +71,6 @@
     "not_file_or_dir": "neither a file nor a directory: {path}",
     "wrong_name": "the server sends {name} instead of {exp}: transfer rejected"
   },
-  "sftp": {
-    "mtime_range": "mtime out of range: {mtime}"
-  },
   "sync": {
     "pattern": "pattern `{p}`: {e}",
     "side_local": "local",

@@ -14,6 +14,10 @@ Esta carpeta está fuera del workspace (necesita nightly; no afecta a stable ni 
 | `tn3270`       | analizador Telnet/TN3270E y flujo de datos 3270 |
 | `wyse`         | `Terminal::process` con los perfiles Wyse50/60 y TVI910/925 |
 | `tftp`         | análisis de RRQ/WRQ y opciones (`friki_tftp::parse`) |
+| `import`       | importadores de sesiones (PuTTY, SecureCRT, `.rdp`, mRemoteNG, Remmina) |
+| `otpauth`      | análisis de URI `otpauth://` |
+| `rdp`          | código propio de RDP: agrupado y codificado de rectángulos, punteros, huellas guardadas |
+| `zmodem_send`  | envío Xmodem/Ymodem/Zmodem frente a respuestas arbitrarias del receptor |
 
 ## Requisitos
 

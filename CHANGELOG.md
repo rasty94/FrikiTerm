@@ -27,6 +27,10 @@
 - Desktop: recargar la ventana cierra las sesiones que quedaban abiertas sin dueño.
 - Desktop: un diálogo que aparece mientras escribes en el terminal ya no recibe esas teclas.
 - Android: los datos de la app quedan fuera de la copia de seguridad y de la transferencia a otro dispositivo.
+- FTPS: una descarga cortada a medias ya no se da por buena si el servidor informa del tamaño del fichero.
+- SFTP: un fichero con una fecha anterior a 1970 o posterior a 2106 se copia igualmente, sin conservar la fecha.
+- Servidor TFTP: los paquetes no válidos ya no ocupan un hueco, y a los de error no se les contesta.
+- RDP: un servidor que deja de contestar ya no cuelga la sesión, y una pantalla muy fragmentada ya no la bloquea.
 - Dependencias al día: Tauri 2.13, y `glib` 0.22 en Linux (corrige GHSA-wrw7-89jp-8q8g).
 
 ## v0.1.9 (2026-12-27) — SFTP más rápido, herramientas de host y parámetros de SSH y SFTP en Ajustes

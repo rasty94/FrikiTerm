@@ -68,6 +68,17 @@ pub async fn serve(sock: UdpSocket, cfg: Config) -> io::Result<()> {
     loop {
         let (n, peer) = sock.recv_from(&mut buf).await?;
         while tasks.try_join_next().is_some() {}
+        // Lo que no es una petición no ocupa ranura.
+        let Some(req) = parse(&buf[..n]) else {
+            (cfg.log)(&t!(CATALOG, "tftp.invalid_log", peer = peer));
+            // A un ERROR no se contesta: dos servidores se responderían sin fin.
+            if !buf[..n].starts_with(&[0, 5]) {
+                let _ = sock
+                    .send_to(&error_pkt(4, &t!(CATALOG, "tftp.invalid")), peer)
+                    .await;
+            }
+            continue;
+        };
         let Ok(permit) = slots.clone().try_acquire_owned() else {
             (cfg.log)(&t!(CATALOG, "tftp.busy_log", peer = peer));
             let _ = sock
@@ -75,7 +86,7 @@ pub async fn serve(sock: UdpSocket, cfg: Config) -> io::Result<()> {
                 .await;
             continue;
         };
-        let (req, root, cfg) = (buf[..n].to_vec(), root.clone(), cfg.clone());
+        let (root, cfg) = (root.clone(), cfg.clone());
         tasks.spawn(async move {
             let _permit = permit;
             handle(req, peer, ip, root, cfg).await;
@@ -83,18 +94,19 @@ pub async fn serve(sock: UdpSocket, cfg: Config) -> io::Result<()> {
     }
 }
 
-async fn handle(req: Vec<u8>, peer: SocketAddr, ip: IpAddr, root: PathBuf, cfg: Arc<Config>) {
+async fn handle(
+    (op, name, opts): Req,
+    peer: SocketAddr,
+    ip: IpAddr,
+    root: PathBuf,
+    cfg: Arc<Config>,
+) {
     let Ok(sock) = UdpSocket::bind((ip, 0)).await else {
         return;
     };
     if sock.connect(peer).await.is_err() {
         return;
     }
-    let Some((op, name, opts)) = parse(&req) else {
-        (cfg.log)(&t!(CATALOG, "tftp.invalid_log", peer = peer));
-        let _ = sock.send(&error_pkt(4, &t!(CATALOG, "tftp.invalid"))).await;
-        return;
-    };
     let desc = t!(
         CATALOG,
         "tftp.request_desc",

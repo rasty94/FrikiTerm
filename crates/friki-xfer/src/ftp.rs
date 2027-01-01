@@ -674,6 +674,9 @@ impl RemoteFs for Ftp {
             idle: self.idle.clone(),
             t: Some(t),
             fin: None,
+            path: path.to_string(),
+            got: offset,
+            unclosed: false,
         }))
     }
 
@@ -722,6 +725,8 @@ fn release(c: &mut Option<Stream>, idle: &Pool) {
 
 type Fin = Pin<Box<dyn Future<Output = std::result::Result<(), FtpError>> + Send>>;
 
+type ReadFin = Pin<Box<dyn Future<Output = std::io::Result<Stream>> + Send>>;
+
 /// Lector: conserva el cliente (conexión de control) mientras dura la transferencia. Al
 /// llegar a EOF espera la respuesta final: un 426 (aborto del servidor) es un error, no un
 /// fichero truncado dado por bueno.
@@ -729,7 +734,35 @@ struct Rd {
     c: Option<Stream>,
     idle: Pool,
     t: Option<Transfer>,
-    fin: Option<Fin>,
+    fin: Option<ReadFin>,
+    path: String,
+    /// Posición alcanzada en el fichero.
+    got: u64,
+    /// El canal de datos TLS se cerró sin `close_notify`.
+    unclosed: bool,
+}
+
+/// Espera la respuesta final. Sin `close_notify`, alguien en la red puede haber cortado el canal
+/// de datos y el servidor contestar 226 igualmente: además se compara con `SIZE`.
+// shortcut: si el servidor no tiene `SIZE`, se acepta el 226.
+async fn finish_read(
+    t: Transfer,
+    mut c: Stream,
+    path: String,
+    got: u64,
+    unclosed: bool,
+) -> std::io::Result<Stream> {
+    t.finish().await.map_err(std::io::Error::other)?;
+    if unclosed {
+        match c.size(&path).await {
+            Ok(size) if got < size as u64 => {
+                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            }
+            Ok(_) | Err(FtpError::UnexpectedResponse(_) | FtpError::BadResponse) => {}
+            Err(e) => return Err(std::io::Error::other(e)),
+        }
+    }
+    Ok(c)
 }
 
 impl AsyncRead for Rd {
@@ -744,15 +777,21 @@ impl AsyncRead for Rd {
                 return Poll::Ready(Ok(()));
             };
             let before = buf.filled().len();
-            match Pin::new(t).poll_read(cx, buf) {
-                Poll::Ready(Ok(())) if buf.filled().len() == before && buf.remaining() > 0 => {}
-                // Muchos servidores cierran el canal de datos sin `close_notify`. Si faltaran
-                // datos, la respuesta final no sería un 226.
-                Poll::Ready(Err(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {}
+            let r = Pin::new(t).poll_read(cx, buf);
+            let read = buf.filled().len() - before;
+            this.got += read as u64;
+            match r {
+                Poll::Ready(Ok(())) if read == 0 && buf.remaining() > 0 => {}
+                // Muchos servidores cierran el canal de datos sin `close_notify`: se comprueba
+                // en `finish_read`.
+                Poll::Ready(Err(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    this.unclosed = true;
+                }
                 r => return r,
             }
-            if let Some(t) = this.t.take() {
-                this.fin = Some(Box::pin(t.finish()));
+            if let (Some(t), Some(c)) = (this.t.take(), this.c.take()) {
+                let path = std::mem::take(&mut this.path);
+                this.fin = Some(Box::pin(finish_read(t, c, path, this.got, this.unclosed)));
             }
         }
         match this.fin.as_mut() {
@@ -760,10 +799,7 @@ impl AsyncRead for Rd {
                 Poll::Pending => Poll::Pending,
                 Poll::Ready(r) => {
                     this.fin = None;
-                    if r.is_ok() {
-                        release(&mut this.c, &this.idle);
-                    }
-                    Poll::Ready(r.map_err(std::io::Error::other))
+                    Poll::Ready(r.map(|c| release(&mut Some(c), &this.idle)))
                 }
             },
             None => Poll::Ready(Ok(())),

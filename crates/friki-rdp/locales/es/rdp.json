@@ -13,6 +13,7 @@
   "timeout_auth": "tiempo de espera agotado autenticando",
   "redirect": "el servidor pidió una redirección de sesión (no soportada)",
   "bad_chunk": "tamaño de fragmento de canal no válido",
+  "timeout_write": "tiempo de espera agotado al enviar datos al servidor",
   "timeout_resize": "tiempo de espera agotado al cambiar la resolución",
   "read": "lectura: {e}"
 }
