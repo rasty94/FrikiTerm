@@ -369,3 +369,101 @@ async fn both_con_cache_aborta_si_una_raiz_falta_o_se_vacia() {
         .unwrap_err();
     assert!(matches!(e, friki_xfer::Error::UnsafeSync(_)), "{e}");
 }
+
+/// La referencia solo apunta lo que coincide: lo no copiado no se da después por borrado y un
+/// conflicto lo sigue siendo.
+#[tokio::test]
+async fn both_la_referencia_no_apunta_lo_que_no_coincide() {
+    let (a, b, d) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    put(a.path(), "comun", "x", 100);
+    put(b.path(), "comun", "x", 100);
+    put(a.path(), "sin_subir", "x", 100); // copia fallida
+    put(a.path(), "x.log", "x", 100); // excluido
+    put(a.path(), "choque", "aa", 100);
+    put(b.path(), "choque", "b", 100);
+    put(a.path(), "resto.friki-part", "x", 100);
+    let (lfs, rfs) = (LocalFs::new(a.path()), LocalFs::new(b.path()));
+    let cache = DirCache::open(&d.path().join("c.db")).unwrap();
+    let mut o = opts(SyncMode::Both, true);
+    o.filters.exclude = vec!["*.log".into()];
+    let conflictos = vec!["choque".to_string()];
+    friki_xfer::sync::record(&lfs, "", &rfs, "", &o, &cache, &conflictos)
+        .await
+        .unwrap();
+    // Editar un lado del conflicto no lo convierte en ganador.
+    put(a.path(), "choque", "editado", 500);
+    let acts = run(
+        a.path(),
+        b.path(),
+        &opts(SyncMode::Both, true),
+        Some(&cache),
+    )
+    .await;
+    assert_eq!(
+        acts,
+        vec![
+            Action::Conflict { path: s("choque") },
+            Action::Upload {
+                path: s("sin_subir")
+            },
+            Action::Upload { path: s("x.log") },
+        ]
+    );
+
+    // Una edición local que no llegó a subirse sigue ganando a la versión vieja del remoto.
+    put(a.path(), "comun", "edit", 100);
+    friki_xfer::sync::record(&lfs, "", &rfs, "", &o, &cache, &conflictos)
+        .await
+        .unwrap();
+    let acts = run(a.path(), b.path(), &o, Some(&cache)).await;
+    assert!(
+        acts.contains(&Action::Upload { path: s("comun") }),
+        "{acts:?}"
+    );
+}
+
+/// Un enlace existe: su pareja del otro lado no se borra ni se pisa, en ningún modo.
+#[cfg(unix)]
+#[tokio::test]
+async fn un_enlace_no_cuenta_como_ausente() {
+    use std::os::unix::fs::symlink;
+    for mode in [SyncMode::Upload, SyncMode::Download, SyncMode::Both] {
+        for enlazado in [0, 1] {
+            let (a, b, d) = (
+                tempfile::tempdir().unwrap(),
+                tempfile::tempdir().unwrap(),
+                tempfile::tempdir().unwrap(),
+            );
+            for root in [a.path(), b.path()] {
+                put(root, "f", "x", 100);
+                put(root, "dir/dentro", "x", 100);
+                put(root, "queda", "x", 100);
+            }
+            let (lfs, rfs) = (LocalFs::new(a.path()), LocalFs::new(b.path()));
+            let cache = DirCache::open(&d.path().join("c.db")).unwrap();
+            let o = opts(mode, true);
+            friki_xfer::sync::record(&lfs, "", &rfs, "", &o, &cache, &[])
+                .await
+                .unwrap();
+            let lado = [a.path(), b.path()][enlazado];
+            std::fs::remove_file(lado.join("f")).unwrap();
+            std::fs::remove_dir_all(lado.join("dir")).unwrap();
+            symlink("queda", lado.join("f")).unwrap();
+            symlink("no-existe", lado.join("dir")).unwrap();
+            let c = (mode == SyncMode::Both).then_some(&cache);
+            let acts = run(a.path(), b.path(), &o, c).await;
+            assert_eq!(
+                acts,
+                vec![
+                    Action::Skip { path: s("dir") },
+                    Action::Skip { path: s("f") }
+                ],
+                "{mode:?} {enlazado}"
+            );
+        }
+    }
+}

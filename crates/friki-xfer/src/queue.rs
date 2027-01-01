@@ -307,8 +307,18 @@ impl Inner {
             {
                 return Ok(0);
             }
+            // Solo se continúa si el origen no ha cambiado desde que se escribió el parcial: si
+            // no, quedarían mezcladas dos versiones. Se vuelve a mirar porque `s` puede ser de
+            // antes de un reintento.
+            // shortcut: compara los relojes de los dos lados; un origen sustituido por otro con
+            // fecha antigua no se nota. Comparar contenido si hiciera falta.
             if let Some(p) = p.filter(|p| p.kind == Kind::File)
                 && p.size < s.size
+                && matches!((p.mtime, s.mtime), (Some(p), Some(s)) if p > s)
+                && sfs
+                    .target(src)
+                    .await?
+                    .is_some_and(|n| n.size == s.size && n.mtime == s.mtime)
             {
                 offset = p.size;
             }
@@ -372,14 +382,8 @@ impl Inner {
             }
         };
         tokio::try_join!(mtime, mode)?;
-        if !direct && let Err(e) = dfs.rename(&part, dst).await {
-            // Solo un rechazo del servidor con el destino presente (SFTP no sobrescribe) borra
-            // el anterior; un fallo de red o E/S deja el destino intacto.
-            if !matches!(e, Error::Protocol(_)) || dfs.stat(dst).await?.is_none() {
-                return Err(e);
-            }
-            dfs.remove_file(dst).await?;
-            dfs.rename(&part, dst).await?;
+        if !direct {
+            dfs.replace(&part, dst).await?;
         }
         Ok(done - offset)
     }

@@ -105,7 +105,7 @@ pub struct SessionConfig {
     pub forwards: Vec<Forward>,
     /// Reenvío del agente SSH al remoto (opt-in, TODO.md §2).
     pub forward_agent: bool,
-    /// Reenvío de X11 no confiable, como `ssh -X` (opt-in): el remoto accede a tu pantalla y
+    /// Reenvío de X11 confiable, como `ssh -Y` (opt-in): el remoto accede a tu pantalla y
     /// teclado mientras dure la sesión. Solo en escritorio.
     pub forward_x11: bool,
     /// Exigir strict KEX: si el servidor no lo anuncia, se aborta (mitigación Terrapin).
@@ -781,11 +781,14 @@ const NO_HEREDADAS: &[&str] = &["name", "template", "is_template", "version"];
 /// Un TOML de sesión ya migrado pero sin resolver plantillas: (nombre, ruta, tabla).
 type Crudo = (String, PathBuf, toml::Table);
 
+/// Los ficheros leídos y los que no se han podido leer.
+type Leidas = (Vec<Crudo>, Vec<(PathBuf, Error)>);
+
 /// Lee los `*.toml` de `dir` (inexistente = lista vacía), ordenados por nombre, sin resolver plantillas.
-fn leer_crudos(dir: &Path) -> Result<Vec<Crudo>> {
+fn leer_crudos(dir: &Path) -> Result<Leidas> {
     let rd = match std::fs::read_dir(dir) {
         Ok(rd) => rd,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
         Err(e) => return Err(e.into()),
     };
     let mut files = Vec::new();
@@ -797,9 +800,22 @@ fn leer_crudos(dir: &Path) -> Result<Vec<Crudo>> {
     }
     files.sort();
     let mut out = Vec::with_capacity(files.len());
+    let mut rotas = Vec::new();
     for p in files {
-        let text = std::fs::read_to_string(&p)?;
-        let tabla: toml::Table = parse_versioned(&text, &p)?;
+        // Un fichero roto no puede dejar sin los demás.
+        let leido = std::fs::read_to_string(&p)
+            .map_err(|e| Error::Parse {
+                path: p.display().to_string(),
+                msg: e.to_string(),
+            })
+            .and_then(|text| parse_versioned::<toml::Table>(&text, &p));
+        let tabla = match leido {
+            Ok(t) => t,
+            Err(e) => {
+                rotas.push((p, e));
+                continue;
+            }
+        };
         let nombre = tabla
             .get("name")
             .and_then(toml::Value::as_str)
@@ -812,7 +828,7 @@ fn leer_crudos(dir: &Path) -> Result<Vec<Crudo>> {
             });
         out.push((nombre, p, tabla));
     }
-    Ok(out)
+    Ok((out, rotas))
 }
 
 /// Mezcla `sobre` en `base` clave a clave; las sub-tablas (`[terminal]`…) se mezclan a su vez.
@@ -880,28 +896,46 @@ fn a_sesion(tabla: toml::Table, path: &Path) -> Result<SessionConfig> {
 
 /// Lee todos los `*.toml` de `dir` (inexistente = lista vacía), ordenados por nombre.
 /// Las sesiones con `template` heredan de su plantilla (ver [`tabla_efectiva`]).
+/// Los ficheros con errores se omiten; [`load_sessions_with_errors`] dice cuáles.
 pub fn load_sessions(dir: &Path) -> Result<Vec<SessionConfig>> {
-    let crudos = leer_crudos(dir)?;
+    load_sessions_with_errors(dir).map(|(s, _)| s)
+}
+
+/// Como [`load_sessions`], y además un error por cada fichero omitido, para avisar de él.
+pub fn load_sessions_with_errors(dir: &Path) -> Result<(Vec<SessionConfig>, Vec<Error>)> {
+    let (crudos, rotas) = leer_crudos(dir)?;
+    let mut rotas: Vec<Error> = rotas.into_iter().map(|(_, e)| e).collect();
     let mut out = Vec::with_capacity(crudos.len());
     for (nombre, path, _) in &crudos {
-        let tabla = tabla_efectiva(&crudos, nombre, &mut Vec::new())?;
-        let mut s = a_sesion(tabla, path)?;
-        s.name = nombre.clone();
-        if let Some(px) = s.proxy.as_deref().filter(|p| !p.trim().is_empty()) {
-            parse_proxy(px).map_err(|msg| Error::Parse {
-                path: path.display().to_string(),
-                msg,
-            })?;
+        match cargar(&crudos, nombre, path) {
+            Ok(s) => out.push(s),
+            Err(e) => rotas.push(e),
         }
-        check_encoding(&s.encoding).map_err(|msg| Error::Parse {
+    }
+    Ok((out, rotas))
+}
+
+fn cargar(crudos: &[Crudo], nombre: &str, path: &Path) -> Result<SessionConfig> {
+    // Un fallo de la plantilla se atribuye al fichero que la usa.
+    let tabla = tabla_efectiva(crudos, nombre, &mut Vec::new()).map_err(|e| Error::Parse {
+        path: path.display().to_string(),
+        msg: e.to_string(),
+    })?;
+    let mut s = a_sesion(tabla, path)?;
+    s.name = nombre.to_string();
+    if let Some(px) = s.proxy.as_deref().filter(|p| !p.trim().is_empty()) {
+        parse_proxy(px).map_err(|msg| Error::Parse {
             path: path.display().to_string(),
             msg,
         })?;
-        // Carpeta inválida al cargar = raíz; no rompe la carga.
-        s.folder = normalize_folder(&s.folder).unwrap_or_default();
-        out.push(s);
     }
-    Ok(out)
+    check_encoding(&s.encoding).map_err(|msg| Error::Parse {
+        path: path.display().to_string(),
+        msg,
+    })?;
+    // Carpeta inválida al cargar = raíz; no rompe la carga.
+    s.folder = normalize_folder(&s.folder).unwrap_or_default();
+    Ok(s)
 }
 
 /// `<dir>/<name>.toml`, rechazando nombres que no valen como nombre de fichero.
@@ -921,6 +955,7 @@ pub fn delete_session(dir: &Path, name: &str) -> Result<()> {
     let path = session_path(dir, name)?;
     // Borrar una plantilla en uso dejaría sin cargar todas las sesiones (plantilla inexistente).
     let usan: Vec<String> = leer_crudos(dir)?
+        .0
         .into_iter()
         .filter(|(_, _, t)| t.get("template").and_then(toml::Value::as_str) == Some(name))
         .map(|(n, _, _)| n)
@@ -958,6 +993,15 @@ pub fn save_session(dir: &Path, session: &SessionConfig) -> Result<PathBuf> {
         path: path.display().to_string(),
         msg,
     })?;
+    // Un fichero con errores no se ve en la lista: guardar encima lo destruiría sin querer.
+    let (crudos, rotas) = leer_crudos(dir)?;
+    let roto = match crudos.iter().find(|c| c.1 == path) {
+        Some((nombre, p, _)) => cargar(&crudos, nombre, p).err(),
+        None => rotas.into_iter().find(|r| r.0 == path).map(|r| r.1),
+    };
+    if let Some(e) = roto {
+        return Err(perr(t!(CATALOG, "config.session_broken", e = e)));
+    }
     let mut session = session.clone();
     session.folder = folder;
     let text = match session.template.clone() {
@@ -965,7 +1009,7 @@ pub fn save_session(dir: &Path, session: &SessionConfig) -> Result<PathBuf> {
         Some(t) => {
             // Con plantilla se escriben solo los campos que difieren de ella, para no aplanar
             // la herencia. Antes se valida la cadena que resultaría (ciclos, plantilla ausente).
-            let mut crudos = leer_crudos(dir)?;
+            let (mut crudos, _) = leer_crudos(dir)?;
             crudos.retain(|c| c.0 != session.name);
             let propia = toml::Table::try_from(&session).map_err(|e| perr(e.to_string()))?;
             crudos.push((session.name.clone(), path.clone(), propia.clone()));
@@ -1223,7 +1267,83 @@ fn import_with_env(
             }
         }
     }
+    // Los saltos se conectan tal como están escritos: un alias se sustituye por sus datos.
+    let originales = out.clone();
+    for s in &mut out {
+        let Some(spec) = s.proxy_jump.take() else {
+            continue;
+        };
+        if spec.trim().eq_ignore_ascii_case("none") {
+            continue;
+        }
+        let mut usados = vec![s.name.clone()];
+        let saltos = expandir_saltos(&spec, &originales, &by_alias, local_user, &mut usados);
+        for j in usados[1..].iter().filter_map(|a| by_alias.get(a)) {
+            let j = &originales[*j];
+            if !j.identity_files.is_empty() && j.identity_files != s.identity_files {
+                warnings.push(t!(
+                    CATALOG,
+                    "config.import.jump_identity",
+                    label = s.name,
+                    jump = j.name
+                ));
+            }
+        }
+        s.proxy_jump = Some(saltos);
+    }
     Ok((out, warnings))
+}
+
+/// Cambia cada alias de `spec` por `[user@]host[:port]`. Como `ssh`, el `ProxyJump` propio de
+/// un salto solo cuenta para el primero. `usados` evita ciclos.
+fn expandir_saltos(
+    spec: &str,
+    sesiones: &[SessionConfig],
+    by_alias: &std::collections::HashMap<String, usize>,
+    local_user: Option<&str>,
+    usados: &mut Vec<String>,
+) -> String {
+    let mut saltos = Vec::new();
+    for (n, salto) in spec.split(',').map(str::trim).enumerate() {
+        let (user, resto) = match salto.rsplit_once('@') {
+            Some((u, r)) => (Some(u), r),
+            None => (None, salto),
+        };
+        let (alias, port) = match resto.split_once(':') {
+            Some((a, p)) => (a, p.parse::<u16>().ok()),
+            None => (resto, None),
+        };
+        let Some(j) = by_alias.get(alias).map(|i| &sesiones[*i]) else {
+            saltos.push(salto.to_string());
+            continue;
+        };
+        if usados.iter().any(|u| u == alias) && n == 0 && j.proxy_jump.is_some() {
+            saltos.push(salto.to_string());
+            continue;
+        }
+        usados.push(alias.to_string());
+        if n == 0
+            && let Some(previos) = j.proxy_jump.as_deref()
+            && !previos.eq_ignore_ascii_case("none")
+        {
+            saltos.push(expandir_saltos(
+                previos, sesiones, by_alias, local_user, usados,
+            ));
+        }
+        let user = user.or(j.user.as_deref()).or(local_user);
+        let user = user.map_or_else(String::new, |u| format!("{u}@"));
+        let host = if j.host.contains(':') {
+            format!("[{}]", j.host)
+        } else {
+            j.host.clone()
+        };
+        let port = match port.unwrap_or(j.port) {
+            22 => String::new(),
+            p => format!(":{p}"),
+        };
+        saltos.push(format!("{user}{host}{port}"));
+    }
+    saltos.join(",")
 }
 
 /// Escapa un valor para `ssh_config`: `%` → `%%` (lo expanden `ssh` y el import) y
@@ -1431,6 +1551,60 @@ pub fn resolve_target(sessions: &[SessionConfig], target: &str) -> Option<Sessio
 
 #[cfg(test)]
 mod tests {
+
+    /// El primer fichero roto como error.
+    fn estricta(dir: &Path) -> Result<Vec<SessionConfig>> {
+        let (s, rotas) = load_sessions_with_errors(dir)?;
+        rotas.into_iter().next().map_or(Ok(s), Err)
+    }
+
+    #[test]
+    fn un_fichero_roto_no_oculta_los_demas_ni_se_sobrescribe() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("buena.toml"), "host = \"h\"\n").unwrap();
+        std::fs::write(d.path().join("rota.toml"), "host = \"h\n").unwrap();
+        std::fs::write(d.path().join("bin.toml"), [0xff, 0xfe]).unwrap();
+        let nombres: Vec<String> = load_sessions(d.path())
+            .unwrap()
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(nombres, ["buena"]);
+        assert_eq!(load_sessions_with_errors(d.path()).unwrap().1.len(), 2);
+        let nueva = SessionConfig {
+            name: "rota".into(),
+            host: "otro".into(),
+            ..Default::default()
+        };
+        assert!(save_session(d.path(), &nueva).is_err());
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("rota.toml")).unwrap(),
+            "host = \"h\n"
+        );
+    }
+
+    #[test]
+    fn import_ssh_config_resuelve_el_alias_del_salto() {
+        let d = tempfile::tempdir().unwrap();
+        let cfg = d.path().join("config");
+        std::fs::write(
+            &cfg,
+            "Host web\n ProxyJump bastion\nHost suelta\n ProxyJump ops@otro:23\n\
+             Host sin\n ProxyJump none\n\
+             Host bastion\n HostName 10.0.0.1\n User salto\n Port 2222\n ProxyJump fuera\n\
+             Host fuera\n HostName ::1\n IdentityFile /k\n",
+        )
+        .unwrap();
+        let (s, avisos) = import_with_env(&cfg, None, Some("yo")).unwrap();
+        let salto = |n: &str| s.iter().find(|s| s.name == n).unwrap().proxy_jump.clone();
+        assert_eq!(
+            salto("web").as_deref(),
+            Some("yo@[::1],salto@10.0.0.1:2222")
+        );
+        assert_eq!(salto("suelta").as_deref(), Some("ops@otro:23"));
+        assert_eq!(salto("sin"), None);
+        assert!(avisos.iter().any(|a| a.contains("fuera")), "{avisos:?}");
+    }
     use super::*;
 
     fn s(name: &str) -> SessionConfig {
@@ -1483,13 +1657,13 @@ mod tests {
     fn proxy_invalido_falla_al_cargar_y_el_ausente_no() {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("a.toml"), "host = \"h\"\n").unwrap();
-        assert_eq!(load_sessions(d.path()).unwrap()[0].proxy, None);
+        assert_eq!(estricta(d.path()).unwrap()[0].proxy, None);
         std::fs::write(
             d.path().join("b.toml"),
             "host = \"h\"\nproxy = \"ftp://x:1\"\n",
         )
         .unwrap();
-        assert!(load_sessions(d.path()).is_err());
+        assert!(estricta(d.path()).is_err());
     }
 
     #[test]
@@ -1508,14 +1682,14 @@ mod tests {
             "host = \"h\"\nencoding = \"latin7-no\"\n",
         )
         .unwrap();
-        assert!(load_sessions(d.path()).is_err());
+        assert!(estricta(d.path()).is_err());
         std::fs::remove_file(d.path().join("a.toml")).unwrap();
         std::fs::write(
             d.path().join("b.toml"),
             "host = \"h\"\nencoding = \"koi8-r\"\n",
         )
         .unwrap();
-        assert_eq!(load_sessions(d.path()).unwrap()[0].encoding, "koi8-r");
+        assert_eq!(estricta(d.path()).unwrap()[0].encoding, "koi8-r");
     }
 
     #[test]
@@ -1662,7 +1836,7 @@ mod tests {
     fn load_invalid_toml_is_parse_error() {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("bad.toml"), "port = \"no\"").unwrap();
-        assert!(matches!(load_sessions(d.path()), Err(Error::Parse { .. })));
+        assert!(matches!(estricta(d.path()), Err(Error::Parse { .. })));
     }
 
     #[test]
@@ -2153,7 +2327,7 @@ Host late
             "version = 0",
         ] {
             std::fs::write(&f, malo).unwrap();
-            let e = load_sessions(d.path()).unwrap_err().to_string();
+            let e = estricta(d.path()).unwrap_err().to_string();
             assert!(
                 e.contains("version") || e.contains("esquema"),
                 "{malo}: {e}"
@@ -2161,7 +2335,7 @@ Host late
         }
         std::fs::write(&f, "version = 2").unwrap();
         assert!(
-            load_sessions(d.path())
+            estricta(d.path())
                 .unwrap_err()
                 .to_string()
                 .contains("actualiza")
@@ -2355,7 +2529,7 @@ Host late
         let dir = d.path();
         escribe(dir, "x", "template = \"y\"\n");
         escribe(dir, "y", "template = \"x\"\n");
-        let msg = load_sessions(dir).unwrap_err().to_string();
+        let msg = estricta(dir).unwrap_err().to_string();
         assert!(
             msg.contains("circular") && msg.contains("x -> y -> x"),
             "{msg}"
@@ -2370,7 +2544,7 @@ Host late
                 &format!("template = \"s{}\"\n", i - 1),
             );
         }
-        let msg = load_sessions(d2.path()).unwrap_err().to_string();
+        let msg = estricta(d2.path()).unwrap_err().to_string();
         assert!(msg.contains("más profunda"), "{msg}");
     }
 
@@ -2390,7 +2564,7 @@ Host late
     fn plantilla_inexistente_nombra_la_plantilla() {
         let d = tempfile::tempdir().unwrap();
         escribe(d.path(), "web", "template = \"fantasma\"\nhost = \"h\"\n");
-        let msg = load_sessions(d.path()).unwrap_err().to_string();
+        let msg = estricta(d.path()).unwrap_err().to_string();
         assert!(msg.contains("`fantasma` no existe"), "{msg}");
     }
 

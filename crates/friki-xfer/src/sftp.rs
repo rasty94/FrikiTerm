@@ -135,6 +135,14 @@ impl RemoteFs for Sftp {
         self.session.rename(from, to).await.map_err(map_err)
     }
 
+    async fn replace(&self, from: &str, to: &str) -> Result<()> {
+        // `posix-rename@openssh.com` sustituye de forma atómica.
+        if self.session.posix_rename(from, to).await.map_err(map_err)? {
+            return Ok(());
+        }
+        crate::replace_by_move(self, from, to).await
+    }
+
     async fn open_read(&self, path: &str, offset: u64) -> Result<Reader> {
         let mut f = self.session.open(path).await.map_err(map_err)?;
         if offset > 0 {

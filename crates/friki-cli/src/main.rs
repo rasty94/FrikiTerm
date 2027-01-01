@@ -193,8 +193,27 @@ fn home_dir() -> anyhow::Result<PathBuf> {
         .ok_or_else(|| anyhow!(m!("no_home")))
 }
 
+/// Las sesiones válidas; las que tienen errores se avisan por stderr.
+fn cargar_sesiones(dir: &Path) -> anyhow::Result<Vec<SessionConfig>> {
+    let (sesiones, rotas) = config::load_sessions_with_errors(dir)?;
+    for e in rotas {
+        warn(&m!("session_skipped", error = e));
+    }
+    Ok(sesiones)
+}
+
 fn load_target(target: &str) -> anyhow::Result<SessionConfig> {
-    let sessions = config::load_sessions(&paths::sessions_dir())?;
+    let dir = paths::sessions_dir();
+    let (sessions, rotas) = config::load_sessions_with_errors(&dir)?;
+    let propio = dir.join(format!("{target}.toml")).display().to_string();
+    let existe = sessions.iter().any(|s| s.name == target);
+    for e in rotas {
+        // Pedir una sesión rota no es pedir un host que se llame igual.
+        if !existe && matches!(&e, friki_core::Error::Parse { path, .. } if *path == propio) {
+            return Err(e.into());
+        }
+        warn(&m!("session_skipped", error = e));
+    }
     resolver_destino(&sessions, target)
 }
 
@@ -398,7 +417,7 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
     let dir = paths::sessions_dir();
     match action {
         SessionsAction::List { json } => {
-            let sessions = config::load_sessions(&dir)?;
+            let sessions = cargar_sesiones(&dir)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&sessions)?);
             } else {
@@ -408,7 +427,7 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
             }
         }
         SessionsAction::Add { name, target } => {
-            if config::load_sessions(&dir)?.iter().any(|s| s.name == name) {
+            if cargar_sesiones(&dir)?.iter().any(|s| s.name == name) {
                 bail!(m!("session_exists", name = name));
             }
             let mut session = resolver_destino(&[], &target)?;
@@ -449,10 +468,8 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
             let (importadas, mut avisos) = friki_core::import::import(origen, &path)?;
             if dry_run {
                 // Misma regla que `guardar_importadas` (sin force): nombre existente = omitida.
-                let existentes: Vec<String> = config::load_sessions(&dir)?
-                    .into_iter()
-                    .map(|s| s.name)
-                    .collect();
+                let existentes: Vec<String> =
+                    cargar_sesiones(&dir)?.into_iter().map(|s| s.name).collect();
                 for s in &importadas {
                     let estado = if existentes.contains(&s.name) {
                         m!("import_would_skip")
@@ -491,7 +508,7 @@ fn sessions(action: SessionsAction) -> anyhow::Result<()> {
             }
         }
         SessionsAction::ExportSshConfig { output, force } => {
-            let (texto, avisos) = config::export_ssh_config(&config::load_sessions(&dir)?);
+            let (texto, avisos) = config::export_ssh_config(&cargar_sesiones(&dir)?);
             for aviso in avisos {
                 warn(&aviso);
             }

@@ -1,4 +1,4 @@
-//! Reenvío de X11 (`ssh -X`, no confiable): cookie falsa hacia el servidor, cookie real
+//! Reenvío de X11 (`ssh -Y`, confiable: sin la restricción SECURITY de `-X`): cookie falsa hacia el servidor, cookie real
 //! hacia el servidor X local. El servidor remoto nunca ve la cookie real de `xauth`.
 
 use std::path::PathBuf;

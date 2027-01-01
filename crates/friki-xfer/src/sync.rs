@@ -71,18 +71,23 @@ pub enum Action {
     Conflict {
         path: String,
     },
+    /// En un lado es un enlace u otra cosa que no se recorre: no se toca en ninguno.
+    Skip {
+        path: String,
+    },
 }
 
 /// Clave de la caché para un par de raíces; el llamador guarda con ella el estado tras
-/// sincronizar (`DirCache::store`), p. ej. las entradas de ficheros de un lado.
+/// sincronizar; para `Both` la guarda [`record`].
 pub fn cache_key(
     local: &dyn RemoteFs,
     local_root: &str,
     remote: &dyn RemoteFs,
     remote_root: &str,
 ) -> String {
+    // `v2`: las referencias antiguas copiaban el lado local entero y hacían borrar de más.
     format!(
-        "{}{}|{}{}",
+        "v2|{}{}|{}{}",
         local.label(),
         local_root,
         remote.label(),
@@ -98,7 +103,8 @@ fn action_path(a: &Action) -> &str {
         | Action::MkdirLocal { path }
         | Action::DeleteRemote { path }
         | Action::DeleteLocal { path }
-        | Action::Conflict { path } => path,
+        | Action::Conflict { path }
+        | Action::Skip { path } => path,
     }
 }
 
@@ -109,7 +115,62 @@ pub async fn snapshot(fs: &dyn RemoteFs, root: &str) -> Result<Vec<Entry>> {
         inc: vec![],
         exc: vec![],
     };
-    Ok(walk(fs, root, &f, true).await?.into_values().collect())
+    Ok(walk(fs, root, &f, true).await?.0.into_values().collect())
+}
+
+/// Guarda la referencia tras una sincronización `Both`, también si ha fallado a medias: solo
+/// lo que coincide en los dos lados; lo demás conserva lo que ya hubiera. `conflicts` son las
+/// rutas sin resolver, que deben seguir siendo conflicto.
+pub async fn record(
+    local: &dyn RemoteFs,
+    local_root: &str,
+    remote: &dyn RemoteFs,
+    remote_root: &str,
+    opts: &SyncOptions,
+    cache: &crate::cache::DirCache,
+    conflicts: &[String],
+) -> Result<()> {
+    let f = Filter {
+        inc: compile(&opts.filters.include)?,
+        exc: compile(&opts.filters.exclude)?,
+    };
+    let (mut l, mut opacas) = walk(local, local_root, &f, true).await?;
+    let (mut r, otras) = walk(remote, remote_root, &f, true).await?;
+    opacas.extend(otras);
+    hold_back(&mut l, &mut r, &opacas);
+    let key = cache_key(local, local_root, remote, remote_root);
+    let mut next: Tree = cache
+        .load(&key)?
+        .into_iter()
+        // Lo que ya no está en ningún lado se olvida; lo excluido no se ha mirado. Lo tapado por
+        // un enlace también se olvida: al quitarlo se volverá a copiar, nunca a borrar.
+        .filter(|e| {
+            !blocked(&opacas, &e.path)
+                && (l.contains_key(&e.path)
+                    || r.contains_key(&e.path)
+                    || f.skipped(&e.path, is_dir(e)))
+        })
+        .map(|e| (e.path.clone(), e))
+        .collect();
+    for (p, a) in &l {
+        let Some(b) = r.get(p) else { continue };
+        if a.kind == b.kind && (is_dir(a) || !differs(a, b, opts.mtime_tolerance)) {
+            next.insert(p.clone(), a.clone());
+        }
+    }
+    for p in conflicts {
+        // Sin referencia previa, una que no coincide con nada: si no, la siguiente edición
+        // ganaría por fecha y pisaría el otro lado.
+        if let Some(a) = l.get(p) {
+            next.entry(p.clone()).or_insert_with(|| Entry {
+                kind: Kind::File,
+                size: u64::MAX,
+                mtime: None,
+                ..a.clone()
+            });
+        }
+    }
+    cache.store(&key, &next.into_values().collect::<Vec<_>>())
 }
 
 struct Pat {
@@ -166,15 +227,65 @@ impl Filter {
         }
         false
     }
+    /// Si `walk` no habría llegado a `rel`: excluido él o un directorio ascendente.
+    fn skipped(&self, rel: &str, is_dir: bool) -> bool {
+        let mut p = rel;
+        while let Some((parent, _)) = p.rsplit_once('/') {
+            if self.excluded(parent, true) {
+                return true;
+            }
+            p = parent;
+        }
+        self.excluded(rel, is_dir) || (!is_dir && !self.included(rel))
+    }
 }
 
 type Tree = BTreeMap<String, Entry>;
 
+/// Si `rel` o un directorio ascendente está en `opacas`.
+fn blocked(opacas: &BTreeSet<String>, rel: &str) -> bool {
+    let mut p = rel;
+    loop {
+        if opacas.contains(p) {
+            return true;
+        }
+        match p.rsplit_once('/') {
+            Some((parent, _)) => p = parent,
+            None => return false,
+        }
+    }
+}
+
+/// Quita de los dos árboles lo que en cualquiera de ellos es `opacas`: existe, así que no
+/// cuenta como ausente. Devuelve las rutas que en el otro lado sí tenían algo.
+fn hold_back(l: &mut Tree, r: &mut Tree, opacas: &BTreeSet<String>) -> Vec<String> {
+    let held = opacas
+        .iter()
+        .filter(|o| {
+            let pre = format!("{o}/");
+            l.keys()
+                .chain(r.keys())
+                .any(|p| p == *o || p.starts_with(&pre))
+        })
+        .cloned()
+        .collect();
+    l.retain(|p, _| !blocked(opacas, p));
+    r.retain(|p, _| !blocked(opacas, p));
+    held
+}
+
 /// Recorre `root` (solo ficheros y directorios; nombres inseguros y excluidos se ignoran).
+/// Devuelve además las rutas que existen y no son ni fichero ni directorio (enlaces, sockets).
 /// Una raíz inexistente solo se tolera con `missing_ok` (la de destino): la de origen
 /// inexistente no es un árbol vacío, y con `delete` borraría todo el destino.
-async fn walk(fs: &dyn RemoteFs, root: &str, f: &Filter, missing_ok: bool) -> Result<Tree> {
+async fn walk(
+    fs: &dyn RemoteFs,
+    root: &str,
+    f: &Filter,
+    missing_ok: bool,
+) -> Result<(Tree, BTreeSet<String>)> {
     let mut out = Tree::new();
+    let mut opacas = BTreeSet::new();
     let mut stack = vec![String::new()];
     while let Some(rel) = stack.pop() {
         let dir = if rel.is_empty() {
@@ -187,7 +298,8 @@ async fn walk(fs: &dyn RemoteFs, root: &str, f: &Filter, missing_ok: bool) -> Re
             r => r?,
         };
         for mut e in list {
-            if !safe_name(&e.name) || !matches!(e.kind, Kind::File | Kind::Dir) {
+            // Un parcial de una transferencia cortada no es contenido que copiar.
+            if !safe_name(&e.name) || e.name.ends_with(crate::queue::PART_SUFFIX) {
                 continue;
             }
             let p = if rel.is_empty() {
@@ -195,6 +307,10 @@ async fn walk(fs: &dyn RemoteFs, root: &str, f: &Filter, missing_ok: bool) -> Re
             } else {
                 format!("{rel}/{}", e.name)
             };
+            if !matches!(e.kind, Kind::File | Kind::Dir) {
+                opacas.insert(p);
+                continue;
+            }
             let is_dir = e.kind == Kind::Dir;
             if f.excluded(&p, is_dir) || (!is_dir && !f.included(&p)) {
                 continue;
@@ -206,11 +322,16 @@ async fn walk(fs: &dyn RemoteFs, root: &str, f: &Filter, missing_ok: bool) -> Re
             out.insert(p, e);
         }
     }
-    Ok(out)
+    Ok((out, opacas))
 }
 
 fn differs(a: &Entry, b: &Entry, tol: i64) -> bool {
     a.size != b.size || matches!((a.mtime, b.mtime), (Some(x), Some(y)) if (x - y).abs() > tol)
+}
+
+/// Sigue como en la referencia `c`, así que su ausencia en el otro lado es un borrado.
+fn unchanged(a: &Entry, c: &Entry, tol: i64) -> bool {
+    a.kind == c.kind && (is_dir(a) || !differs(a, c, tol))
 }
 
 fn is_dir(e: &Entry) -> bool {
@@ -238,8 +359,10 @@ pub async fn plan(
         exc: compile(&opts.filters.exclude)?,
     };
     // En `Both` no hay origen único ni borrados: se toleran las dos.
-    let l = walk(local, local_root, &f, opts.mode != SyncMode::Upload).await?;
-    let r = walk(remote, remote_root, &f, opts.mode != SyncMode::Download).await?;
+    let (mut l, mut opacas) = walk(local, local_root, &f, opts.mode != SyncMode::Upload).await?;
+    let (mut r, otras) = walk(remote, remote_root, &f, opts.mode != SyncMode::Download).await?;
+    opacas.extend(otras);
+    let held = hold_back(&mut l, &mut r, &opacas);
     let tol = opts.mtime_tolerance;
     let mut acts = Vec::new();
     let mut dels: Vec<(bool, Action)> = Vec::new(); // (es directorio, acción)
@@ -282,13 +405,13 @@ pub async fn plan(
                 // Con caché y `delete`: lo que estaba en la última sincronización y sigue
                 // sin cambios en un lado se borró en el otro; si cambió, se conserva.
                 (Some(a), None) => match last.get(p) {
-                    Some(c) if opts.delete && (is_dir(a) || !differs(a, c, tol)) => {
+                    Some(c) if opts.delete && unchanged(a, c, tol) => {
                         dels.push((is_dir(a), Action::DeleteLocal { path }))
                     }
                     _ => acts.push(up_act(true, path, is_dir(a))),
                 },
                 (None, Some(b)) => match last.get(p) {
-                    Some(c) if opts.delete && (is_dir(b) || !differs(b, c, tol)) => {
+                    Some(c) if opts.delete && unchanged(b, c, tol) => {
                         dels.push((is_dir(b), Action::DeleteRemote { path }))
                     }
                     _ => acts.push(up_act(false, path, is_dir(b))),
@@ -373,5 +496,7 @@ pub async fn plan(
     // Ficheros primero; directorios después, del más profundo al más superficial.
     acts.extend(dels.iter().filter(|(d, _)| !d).map(|(_, a)| a.clone()));
     acts.extend(dels.into_iter().rev().filter(|(d, _)| *d).map(|(_, a)| a));
+    // Al final: no son creaciones que obliguen a recrear un directorio.
+    acts.extend(held.into_iter().map(|path| Action::Skip { path }));
     Ok(acts)
 }

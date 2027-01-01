@@ -6,6 +6,12 @@
 - **«Buscar en la red» también encuentra servidores FTP** (puerto 21 por defecto).
 - La vista «SFTP» se llama ahora «Ficheros».
 - `friki ftp`: ya no da por fallida una subida cuando el servidor no permite cambiar la fecha (vsftpd), y reutiliza las conexiones en vez de abrir una por fichero.
+- **`friki sync --both` ya no pisa ediciones locales ni borra ficheros que no se habían subido.** La referencia guarda solo lo que coincide en los dos lados, y con alguna copia fallida no se borra nada. La primera sincronización tras actualizar empieza sin referencia: no borra, gana la fecha más nueva y pueden reaparecer ficheros borrados desde la última.
+- `friki sync` no borra ni pisa en un lado lo que en el otro es un enlace simbólico o un fichero especial.
+- Subidas y descargas: reanudar ya no mezcla dos versiones del fichero, y sobrescribir por SFTP no destruye el anterior si algo falla.
+- Un fichero de sesión con una errata ya no impide cargar los demás hosts, ni se sobrescribe.
+- Importar de `ssh_config`: los alias de `ProxyJump` se resuelven con los datos del salto.
+- El reenvío X11 se describe como lo que es: confiable, como `ssh -Y`.
 - Dependencias al día: Tauri 2.13, y `glib` 0.22 en Linux (corrige GHSA-wrw7-89jp-8q8g).
 
 ## v0.1.9 (2026-12-27) — SFTP más rápido, herramientas de host y parámetros de SSH y SFTP en Ajustes

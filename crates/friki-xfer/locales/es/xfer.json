@@ -33,7 +33,8 @@
   },
   "queue": {
     "reconnect": "reconexión: {e}",
-    "is_dir": "{s} es un directorio"
+    "is_dir": "{s} es un directorio",
+    "left_aside": "no se pudo sustituir el destino ({e}); el anterior está en {path}"
   },
   "s3": {
     "insecure_endpoint": "endpoint S3 http:// no local; usa https o FRIKI_S3_INSECURE=1",

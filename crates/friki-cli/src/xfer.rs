@@ -12,7 +12,7 @@ use friki_xfer::cache::DirCache;
 use friki_xfer::ftp::{self, FtpOptions};
 use friki_xfer::local::LocalFs;
 use friki_xfer::queue::{Direction, Job, Queue, QueueEvent, QueueOptions, Resume};
-use friki_xfer::sync::{Action, Filters, SyncMode, SyncOptions, cache_key, plan, snapshot};
+use friki_xfer::sync::{Action, Filters, SyncMode, SyncOptions, plan, record};
 use friki_xfer::{Entry, Kind, RemoteFs, join, safe_name, scp, sftp};
 use serde_json::json;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -594,6 +594,7 @@ fn action_parts(a: &Action) -> (&'static str, &str) {
         Action::DeleteRemote { path } => ("delete-remote", path),
         Action::DeleteLocal { path } => ("delete-local", path),
         Action::Conflict { path } => ("conflict", path),
+        Action::Skip { path } => ("skip", path),
     }
 }
 
@@ -613,12 +614,21 @@ async fn mkdir_p(fs: &dyn RemoteFs, path: &str) -> friki_xfer::Result<()> {
     Ok(())
 }
 
-async fn remove(fs: &dyn RemoteFs, path: &str) -> friki_xfer::Result<()> {
+/// `false` si es un directorio que se queda porque aún tiene algo dentro (p. ej. excluidos).
+async fn remove(fs: &dyn RemoteFs, path: &str) -> friki_xfer::Result<bool> {
     match fs.stat(path).await? {
-        None => Ok(()),
-        Some(e) if e.kind == Kind::Dir => fs.remove_dir(path).await,
-        Some(_) => fs.remove_file(path).await,
+        None => {}
+        Some(e) if e.kind == Kind::Dir => {
+            if let Err(e) = fs.remove_dir(path).await {
+                return match fs.list(path).await {
+                    Ok(l) if !l.is_empty() => Ok(false),
+                    _ => Err(e),
+                };
+            }
+        }
+        Some(_) => fs.remove_file(path).await?,
     }
+    Ok(true)
 }
 
 const MAX_DELETES_SIN_CONFIRMAR: usize = 20;
@@ -738,22 +748,22 @@ async fn sync_run(args: SyncArgs, remote: Fs, rroot: &str) -> anyhow::Result<()>
             }
             Action::DeleteRemote { .. } | Action::DeleteLocal { .. } => deletes.push(a),
             Action::Conflict { path } => conflicts.push(path.clone()),
+            Action::Skip { path } => {
+                eprintln!("{}", m!("sync_skipped", path = sanitize_remote(path)))
+            }
         }
     }
-    run_jobs(local.clone(), remote.clone(), jobs, args.json).await?;
-    for a in deletes {
-        match a {
-            Action::DeleteRemote { path } => remove(&*remote, &join(rroot, path)).await?,
-            Action::DeleteLocal { path } => remove(&*local, path).await?,
-            _ => {}
-        }
-        let (name, path) = action_parts(a);
-        if args.json {
-            println!("{}", json!({"event":"deleted","action":name,"path":path}));
-        } else {
-            eprintln!("{name} {}", sanitize_remote(path));
-        }
+    let mut res = run_jobs(local.clone(), remote.clone(), jobs, args.json).await;
+    // Con alguna copia fallida no se borra nada.
+    if res.is_ok() {
+        res = delete_all(&*local, &*remote, rroot, &deletes, args.json).await;
     }
+    // También tras un fallo: `record` solo apunta lo que ha quedado igual en los dos lados.
+    if let Some(c) = cache {
+        let saved = record(&*local, "", &*remote, rroot, &opts, &c, &conflicts).await;
+        res = res.and(saved.map_err(Into::into));
+    }
+    res?;
     if !conflicts.is_empty() {
         return Err(CodedError(
             EXIT_OTHER,
@@ -761,10 +771,30 @@ async fn sync_run(args: SyncArgs, remote: Fs, rroot: &str) -> anyhow::Result<()>
         )
         .into());
     }
-    // Solo tras una ejecución completa: el estado local pasa a ser la referencia.
-    if let Some(c) = cache {
-        let key = cache_key(&*local, "", &*remote, rroot);
-        c.store(&key, &snapshot(&*local, "").await?)?;
+    Ok(())
+}
+
+async fn delete_all(
+    local: &dyn RemoteFs,
+    remote: &dyn RemoteFs,
+    rroot: &str,
+    deletes: &[&Action],
+    json: bool,
+) -> anyhow::Result<()> {
+    for &a in deletes {
+        let removed = match a {
+            Action::DeleteRemote { path } => remove(remote, &join(rroot, path)).await?,
+            Action::DeleteLocal { path } => remove(local, path).await?,
+            _ => continue,
+        };
+        let (name, path) = action_parts(a);
+        if !removed {
+            eprintln!("{}", m!("dir_kept", path = sanitize_remote(path)));
+        } else if json {
+            println!("{}", json!({"event":"deleted","action":name,"path":path}));
+        } else {
+            eprintln!("{name} {}", sanitize_remote(path));
+        }
     }
     Ok(())
 }
@@ -932,6 +962,18 @@ mod tests {
         c.tls = false;
         c.user = "anonymous".into();
         assert!(check_plaintext(&c).is_ok());
+    }
+
+    #[tokio::test]
+    async fn un_directorio_con_contenido_se_conserva() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("dir")).unwrap();
+        std::fs::write(d.path().join("dir/x.log"), b"x").unwrap();
+        let fs = LocalFs::new(d.path());
+        assert!(!remove(&fs, "dir").await.unwrap());
+        assert!(remove(&fs, "dir/x.log").await.unwrap());
+        assert!(remove(&fs, "dir").await.unwrap());
+        assert!(!d.path().join("dir").exists());
     }
 
     #[test]

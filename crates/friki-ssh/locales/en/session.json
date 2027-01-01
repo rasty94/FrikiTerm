@@ -7,7 +7,7 @@
   "legacy_missing": "legacy_algorithms is enabled but friki-ssh was built without the `legacy` feature: only secure algorithms are offered",
   "agent_on": "agent forwarding is on: a server administrator could use your keys for as long as the session lasts",
   "agent_unsupported": "forward_agent is not supported on this platform: the agent is not forwarded",
-  "x11_on": "X11 forwarding is on (untrusted, like ssh -X): the server could read your screen and keyboard for as long as the session lasts",
+  "x11_on": "X11 forwarding is on (trusted, like ssh -Y): the server could read your screen and keyboard for as long as the session lasts",
   "x11_unsupported": "forward_x11 is not supported on this platform: X11 is not forwarded",
   "connect_timeout": "connection to {host}:{port} timed out ({secs}s)",
   "hop_failed": "the jump host could not open {host}:{port}: {e}",

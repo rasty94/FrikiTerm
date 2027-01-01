@@ -22,9 +22,11 @@
   "template_missing": "la plantilla `{t}` no existe",
   "session_name_invalid": "nombre de sesión no válido como nombre de fichero",
   "template_in_use": "es la plantilla de: {users}",
+  "session_broken": "no se sobrescribe: el fichero actual tiene errores ({e})",
   "folder_invalid": "carpeta no válida: `{folder}`",
   "import": {
     "directive_ignored": "{label}: directiva {key} ignorada ({val})",
+    "jump_identity": "{label}: el salto {jump} tiene clave propia; en los saltos se usa la de la sesión",
     "wildcard_skipped": "Host {h}: patrón con comodines omitido",
     "token_unsupported": "{alias}: {key} omitida, token {t} no soportado",
     "global": "(global)"

@@ -105,6 +105,35 @@ pub type Reader = Box<dyn AsyncRead + Send + Unpin>;
 pub type Writer = Box<dyn AsyncWrite + Send + Unpin>;
 
 /// Sistema de ficheros (remoto o local) sobre el que trabajan la cola y la sincronización.
+/// `rename` y, si el servidor no sobrescribe, aparta el anterior en vez de borrarlo.
+async fn replace_by_move<F: RemoteFs + ?Sized>(fs: &F, from: &str, to: &str) -> Result<()> {
+    let refused = match fs.rename(from, to).await {
+        // Un fallo de red o E/S no es un «ya existe»: no se toca el destino.
+        Err(e @ Error::Protocol(_)) => e,
+        r => return r,
+    };
+    if fs.stat(to).await?.is_none_or(|d| d.kind == Kind::Dir) {
+        return Err(refused);
+    }
+    let nanos = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos());
+    let aside = format!("{to}.friki-old-{nanos}");
+    fs.rename(to, &aside).await?;
+    if let Err(e) = fs.rename(from, to).await {
+        if fs.rename(&aside, to).await.is_err() {
+            return Err(Error::Protocol(i18n::t!(
+                i18n::CATALOG,
+                "xfer.queue.left_aside",
+                path = aside,
+                e = e
+            )));
+        }
+        return Err(e);
+    }
+    // Si no se puede borrar queda una copia de más, no de menos.
+    let _ = fs.remove_file(&aside).await;
+    Ok(())
+}
+
 #[async_trait::async_trait]
 pub trait RemoteFs: Send + Sync {
     /// Entradas del directorio (sin `.` ni `..`).
@@ -124,6 +153,11 @@ pub trait RemoteFs: Send + Sync {
     async fn remove_file(&self, path: &str) -> Result<()>;
     async fn remove_dir(&self, path: &str) -> Result<()>;
     async fn rename(&self, from: &str, to: &str) -> Result<()>;
+    /// Como `rename`, pero sustituye el fichero `to` si existe, sin destruirlo antes de tener el
+    /// nuevo en su sitio.
+    async fn replace(&self, from: &str, to: &str) -> Result<()> {
+        replace_by_move(self, from, to).await
+    }
     /// Lectura desde `offset` (reanudación).
     async fn open_read(&self, path: &str, offset: u64) -> Result<Reader>;
     /// `offset = 0` crea o trunca; `offset > 0` continúa (reanudación).

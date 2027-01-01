@@ -307,6 +307,8 @@ enum Fallo {
     Red,
     /// Como SFTP: rechaza el `rename` si el destino ya existe.
     RechazaSiExiste,
+    /// Además nunca deja poner el parcial en su sitio.
+    RechazaElParcial,
 }
 
 /// Remoto local con `rename` a medida y `atomic_writes` configurable.
@@ -337,6 +339,11 @@ impl RemoteFs for Remoto {
     async fn rename(&self, a: &str, b: &str) -> Result<()> {
         self.renames.fetch_add(1, SeqCst);
         match self.fallo {
+            Fallo::RechazaElParcial
+                if a.ends_with(".friki-part") || self.inner.stat(b).await?.is_some() =>
+            {
+                Err(Error::Protocol("no".into()))
+            }
             Fallo::Red => Err(Error::Io(std::io::Error::other("corte"))),
             Fallo::RechazaSiExiste if self.inner.stat(b).await?.is_some() => {
                 Err(Error::Protocol("ya existe".into()))
@@ -415,7 +422,36 @@ async fn rechazo_del_servidor_con_destino_existente_lo_reemplaza() {
     assert_eq!(q.wait().await, (1, 0));
     assert_eq!(std::fs::read(b.path().join("f")).unwrap(), data(1000));
     assert!(!b.path().join("f.friki-part").exists());
-    assert_eq!(r.renames.load(SeqCst), 2);
+    // Rechazado, apartar el anterior y poner el nuevo; no queda copia apartada.
+    assert_eq!(r.renames.load(SeqCst), 3);
+    assert_eq!(std::fs::read_dir(b.path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn si_no_se_puede_poner_el_nuevo_se_conserva_el_destino() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(a.path().join("f"), data(1000)).unwrap();
+    std::fs::write(b.path().join("f"), b"viejo").unwrap();
+    let r = remoto(b.path(), false, Fallo::RechazaElParcial);
+    let (q, _rx) = queue(fs(a.path()), r, sin_reintentos());
+    q.push(job("f", "f", false));
+    assert_eq!(q.wait().await, (0, 1));
+    assert_eq!(std::fs::read(b.path().join("f")).unwrap(), b"viejo");
+}
+
+#[tokio::test]
+async fn no_reanuda_si_el_origen_cambio_despues_del_parcial() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let nuevo = data(200_000);
+    std::fs::write(a.path().join("f"), &nuevo).unwrap();
+    std::fs::write(b.path().join("f.friki-part"), vec![0u8; 50_000]).unwrap();
+    let (l, r) = (fs(a.path()), fs(b.path()));
+    r.set_mtime("f.friki-part", 1_000_000_000).await.unwrap();
+    l.set_mtime("f", 1_000_000_100).await.unwrap();
+    let (q, _rx) = queue(l, r, QueueOptions::default());
+    q.push(job("f", "f", false));
+    assert_eq!(q.wait().await, (1, 0));
+    assert_eq!(std::fs::read(b.path().join("f")).unwrap(), nuevo);
 }
 
 /// Remoto que admite varios ficheros a la vez, con cierto retraso y un nombre que no se deja abrir.

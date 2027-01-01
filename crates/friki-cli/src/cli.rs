@@ -204,7 +204,7 @@ pub struct ConnArgs {
     /// Reenvía el agente SSH al remoto.
     #[arg(short = 'A', long = "forward-agent")]
     pub forward_agent: bool,
-    /// Reenvía X11 (no confiable, como `ssh -X`): el remoto podrá ver tu pantalla y teclado.
+    /// Reenvía X11 (confiable, como `ssh -Y`): el remoto podrá ver tu pantalla y teclado.
     #[arg(short = 'X', long = "forward-x11")]
     pub forward_x11: bool,
     /// Aborta si el servidor no anuncia strict KEX (Terrapin).

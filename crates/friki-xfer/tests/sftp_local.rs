@@ -192,3 +192,19 @@ async fn enlaces_se_siguen_solo_si_se_piden() {
     assert_eq!(std::fs::read(out.path().join("fichero")).unwrap(), b"hola");
     assert!(!out.path().join("roto").exists());
 }
+
+#[tokio::test]
+async fn sftp_replace_sustituye_el_destino() {
+    let Some((fs, _child)) = start().await else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let p = |n: &str| format!("{}/{n}", dir.path().display());
+    std::fs::write(dir.path().join("nuevo"), b"nuevo").unwrap();
+    std::fs::write(dir.path().join("f"), b"viejo").unwrap();
+    fs.replace(&p("nuevo"), &p("f")).await.unwrap();
+    assert_eq!(std::fs::read(dir.path().join("f")).unwrap(), b"nuevo");
+    // Sin origen no se toca el destino.
+    assert!(fs.replace(&p("nuevo"), &p("f")).await.is_err());
+    assert_eq!(std::fs::read(dir.path().join("f")).unwrap(), b"nuevo");
+}

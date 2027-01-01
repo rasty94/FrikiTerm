@@ -7,7 +7,7 @@
   "legacy_missing": "legacy_algorithms está activo pero friki-ssh se compiló sin la feature `legacy`: solo se ofrecen algoritmos seguros",
   "agent_on": "reenvío del agente activo: un administrador del servidor podría usar tus claves mientras dure la sesión",
   "agent_unsupported": "forward_agent no está soportado en esta plataforma: no se reenvía el agente",
-  "x11_on": "reenvío de X11 activo (no confiable, como ssh -X): el servidor podría leer tu pantalla y teclado mientras dure la sesión",
+  "x11_on": "reenvío de X11 activo (confiable, como ssh -Y): el servidor podría leer tu pantalla y teclado mientras dure la sesión",
   "x11_unsupported": "forward_x11 no está soportado en esta plataforma: no se reenvía X11",
   "connect_timeout": "tiempo de conexión agotado ({secs}s) con {host}:{port}",
   "hop_failed": "el salto no pudo abrir {host}:{port}: {e}",

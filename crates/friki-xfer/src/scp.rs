@@ -414,8 +414,9 @@ fn finish_file(f: &std::fs::File, mode: u32, mtime: Option<u64>) -> Result<()> {
     }
     #[cfg(not(unix))]
     let _ = mode;
-    if let Some(t) = mtime {
-        f.set_modified(UNIX_EPOCH + Duration::from_secs(t))?;
+    // La fecha la manda el servidor: si no cabe, se ignora (sumar sin comprobar entra en pánico).
+    if let Some(t) = mtime.and_then(|t| UNIX_EPOCH.checked_add(Duration::from_secs(t))) {
+        f.set_modified(t)?;
     }
     Ok(())
 }
@@ -472,6 +473,15 @@ mod tests {
             .modified()
             .unwrap();
         assert_eq!(m, UNIX_EPOCH + Duration::from_secs(1_700_000_000));
+    }
+
+    #[tokio::test]
+    async fn enormous_time_is_ignored() {
+        let d = tempfile::tempdir().unwrap();
+        let mut script = format!("T{} 0 0 0\n", u64::MAX).into_bytes();
+        script.extend(file_msg("f", b"x"));
+        run_download(script, d.path(), false).await.unwrap();
+        assert_eq!(std::fs::read(d.path().join("f")).unwrap(), b"x");
     }
 
     #[tokio::test]

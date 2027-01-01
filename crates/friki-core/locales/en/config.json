@@ -22,9 +22,11 @@
   "template_missing": "template `{t}` does not exist",
   "session_name_invalid": "session name is not valid as a file name",
   "template_in_use": "it is the template for: {users}",
+  "session_broken": "not overwritten: the current file has errors ({e})",
   "folder_invalid": "invalid folder: `{folder}`",
   "import": {
     "directive_ignored": "{label}: directive {key} ignored ({val})",
+    "jump_identity": "{label}: jump host {jump} has its own key; jumps use the session key",
     "wildcard_skipped": "Host {h}: wildcard pattern skipped",
     "token_unsupported": "{alias}: {key} skipped, token {t} not supported",
     "global": "(global)"
