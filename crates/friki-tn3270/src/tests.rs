@@ -354,3 +354,89 @@ async fn negociacion_con_servidor_falso() {
     s.key(Key::Aid(aid::ENTER)).await.unwrap();
     server.await.unwrap();
 }
+
+/// Escrituras aleatorias comparadas con un modelo ingenuo de EUA (atributo buscado en cada celda).
+#[test]
+fn eua_y_erase_unprotected_respetan_los_campos_protegidos() {
+    let mut seed = 0x2545_F491_4F6C_DD1Du64;
+    let mut rnd = move |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    for caso in 0..500 {
+        let mut s = Screen::model(2);
+        let n = 24 * 80;
+        let mut rec = vec![0xF5, 0x00];
+        for _ in 0..rnd(12) {
+            rec.push(0x11);
+            rec.extend(addr12(rnd(n)));
+            // campo (protegido o no) y algo de texto, o solo texto si el caso no tiene formato
+            if caso % 10 != 0 {
+                rec.extend([0x1D, code6(if rnd(2) == 0 { 0x20 } else { 0 })]);
+            }
+            rec.extend([0xC1, 0xC2, 0xC3]);
+        }
+        s.process(&rec).unwrap();
+        let antes = s.clone();
+        let (ini, fin) = (rnd(n), rnd(n));
+        let mut rec = vec![0xF1, 0x00, 0x11];
+        rec.extend(addr12(ini));
+        rec.push(0x12);
+        rec.extend(addr12(fin));
+        s.process(&rec).unwrap();
+        let largo = if ini == fin { n } else { (fin + n - ini) % n };
+        for p in 0..n {
+            let dentro = (p + n - ini) % n < largo;
+            let original = *antes.cell(p / 80, p % 80).unwrap();
+            let borrar = dentro && original.fa.is_none() && !antes.is_protected(p);
+            let esperado = if borrar { Default::default() } else { original };
+            assert_eq!(
+                *s.cell(p / 80, p % 80).unwrap(),
+                esperado,
+                "caso {caso} EUA {p}"
+            );
+        }
+        let antes = s.clone();
+        s.process(&[0x6F]).unwrap();
+        for p in 0..n {
+            let original = *antes.cell(p / 80, p % 80).unwrap();
+            if original.fa.is_none() {
+                let borrar = !antes.is_protected(p);
+                let esperado = if borrar { Default::default() } else { original };
+                assert_eq!(
+                    *s.cell(p / 80, p % 80).unwrap(),
+                    esperado,
+                    "caso {caso} EAU {p}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn un_registro_lleno_de_ordenes_de_borrado_no_se_dispara() {
+    let mut s = Screen::model(5);
+    let mut rec = vec![0x7E, 0x00];
+    for _ in 0..2000 {
+        rec.extend([0x12, 0x40, 0x40]);
+    }
+    let t = std::time::Instant::now();
+    s.process(&rec).unwrap();
+    // margen muy holgado: el coste cuadrático por orden tarda minutos
+    assert!(t.elapsed().as_secs() < 30, "{:?}", t.elapsed());
+}
+
+#[test]
+fn las_lecturas_repetidas_no_amplifican_la_respuesta() {
+    let mut wsf = vec![0xF3];
+    for _ in 0..1000 {
+        wsf.extend([0x00, 0x05, 0x01, 0x00, 0xF2]);
+    }
+    assert_eq!(Screen::model(2).process(&wsf).unwrap().len(), 1);
+    // lo mismo con un registro por lectura dentro del mismo bloque
+    let mut c = Client::new(&Tn3270Options::default());
+    let out = c.feed(&[0xF2, IAC, EOR].repeat(1600));
+    assert!(out.to_server.len() < 70 * 1024, "{}", out.to_server.len());
+}

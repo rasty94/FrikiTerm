@@ -910,8 +910,6 @@ pub struct SessionLogger {
     in_filter: Filter,
     /// Línea de salida en curso (ya sin secuencias de escape).
     line: Vec<u8>,
-    /// Última línea de salida no vacía y terminada.
-    last: Vec<u8>,
     /// Se ha visto un aviso desde el último Enter de la entrada.
     armed: bool,
     /// Ya se escribió el marcador de entrada oculta en esta línea.
@@ -1016,7 +1014,6 @@ impl SessionLogger {
             out_filter: Filter(St::Text),
             in_filter: Filter(St::Text),
             line: Vec::new(),
-            last: Vec::new(),
             armed: false,
             marked: false,
         })
@@ -1036,27 +1033,25 @@ impl SessionLogger {
                 continue;
             }
             if b == b'\n' {
-                if !self.line.iter().all(u8::is_ascii_whitespace) {
-                    self.last = std::mem::take(&mut self.line);
-                }
+                self.scan_prompt();
                 self.line.clear();
             } else {
                 self.line.push(b);
             }
         }
+        // también la línea inacabada: el aviso típico no termina en salto
+        self.scan_prompt();
         if self.line.len() > 512 {
             self.line.drain(..self.line.len() - 256);
         }
-        // Aviso en la línea inacabada, o en la última no vacía (`Password:\r\n`).
-        let ctx = if self.line.iter().all(u8::is_ascii_whitespace) {
-            &self.last
-        } else {
-            &self.line
-        };
-        if is_password_prompt(&String::from_utf8_lossy(ctx)) {
-            self.armed = true;
-        }
         self.file.write_all(&out)
+    }
+
+    /// Se mira cada línea, no solo la última: el aviso puede venir seguido de otras.
+    fn scan_prompt(&mut self) {
+        if self.log_input && !self.armed {
+            self.armed = is_password_prompt(&String::from_utf8_lossy(&self.line));
+        }
     }
 
     pub fn log_input(&mut self, bytes: &[u8]) -> std::io::Result<()> {
@@ -1074,7 +1069,8 @@ impl SessionLogger {
                 if enter {
                     self.armed = false;
                     self.marked = false;
-                    self.last.clear();
+                    // el aviso ya está consumido: su salto posterior no debe rearmar
+                    self.line.clear();
                     out.push(b'\n');
                 }
             } else if enter {
@@ -1304,6 +1300,30 @@ mod tests {
         assert!(!r.contains("hunter2"), "{r:?}");
         assert!(r.ends_with("[entrada oculta]\n$ ls\n"), "{r:?}");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn aviso_seguido_de_otras_lineas_o_troceado() {
+        let casos: [&[&[u8]]; 4] = [
+            &[b"Enter your password and press Enter\r\n> "],
+            &[b"Enter your password and press Enter\r\n", b"> "],
+            &[b"Password: \r\n(caps lock is on)\r\n"],
+            &[b"Enter your pass", b"word\r", b"\n> "],
+        ];
+        for (i, caso) in casos.iter().enumerate() {
+            let d = tmp(&format!("burst{i}"));
+            let mut l = logger(&d, true);
+            for c in *caso {
+                l.log_output(c).unwrap();
+            }
+            l.log_input(b"hunter2\r").unwrap();
+            l.log_output(b"\r\n$ ").unwrap();
+            l.log_input(b"ls\r").unwrap();
+            let r = read(&d);
+            assert!(!r.contains("hunter2"), "{i}: {r:?}");
+            assert!(r.ends_with("ls\n"), "{i}: {r:?}");
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 
     #[test]

@@ -16,7 +16,8 @@ use crossterm::event::{
     MouseEventKind,
 };
 use friki_core::config::{
-    AppConfig, Protocol, SessionConfig, load_app_config, load_sessions, resolve_target,
+    AppConfig, Protocol, SessionConfig, load_app_config, load_sessions, load_sessions_with_errors,
+    resolve_target,
 };
 use friki_core::transport::{StreamEvent, StreamWriter};
 use friki_script::{CancelToken, Limits, Permissions, ScriptError};
@@ -32,7 +33,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::copy_mode::{Clipboard, CopyMode, CopyOutcome, copy_to_clipboard};
@@ -46,7 +47,7 @@ use crate::render::{StatusInfo, draw_dialog, popup, screen_to_buffer, status_lin
 use crate::script_host::{HostReq, PaneHost, Shared};
 use crate::search::{Search, SearchOutcome};
 use crate::theme::Theme;
-use crate::xfer::{CANCEL, PaneIo, bar};
+use crate::xfer::{CANCEL, Chunk, Credit, PaneIo, bar};
 use crate::{
     Log, Out, Paths, WHEEL_LINES, compact, exit_code, finish, forward_label, is_legacy, label,
 };
@@ -59,12 +60,16 @@ enum Msg {
     Failed(PaneId, anyhow::Error),
     /// Conexión perdida: intento `n` de `max` de reconexión automática.
     Reconnecting(PaneId, u32, u32),
-    Stream(PaneId, StreamEvent),
+    /// El permiso devuelve al lector, al soltarse, el hueco que ocupan los datos.
+    Stream(PaneId, StreamEvent, Option<Credit>),
     ReaderEnd(PaneId),
     Xfer(PaneId, XferMsg),
     Script(PaneId, HostReq),
     ScriptDone(PaneId, Result<i64, ScriptError>),
 }
+
+/// Bytes de salida en vuelo por panel: lleno, el lector espera (contrapresión).
+const PANE_QUEUE: usize = 256 * 1024;
 
 /// Lo que la tarea de una transferencia Zmodem cuenta al bucle.
 enum XferMsg {
@@ -110,6 +115,22 @@ impl From<friki_session::Opened> for Opened {
             fwd_errors,
         }
     }
+}
+
+/// Aviso con los ficheros de sesión omitidos. Solo el nombre: el detalle del error puede
+/// citar la línea del fichero, contraseña incluida.
+fn skipped_notice(broken: &[friki_core::Error]) -> Option<String> {
+    let files: Vec<String> = broken
+        .iter()
+        .map(|e| match e {
+            friki_core::Error::Parse { path, .. } => {
+                let name = std::path::Path::new(path).file_name();
+                clean(&name.map_or(path.into(), |n| n.to_string_lossy()))
+            }
+            other => clean(&other.to_string()),
+        })
+        .collect();
+    (!files.is_empty()).then(|| t!(CATALOG, "app.sessions_skipped", files = files.join(", ")))
 }
 
 /// Envía diálogos al bucle principal y espera la respuesta.
@@ -198,6 +219,10 @@ fn spawn_connect(
         if tx.send(Msg::Opened(id, Box::new(opened))).is_err() {
             return;
         }
+        // shortcut: SSH sin límite, porque friki-ssh corta la sesión si no se le drena
+        // (32 MiB); acotarlo cuando su lector admita contrapresión.
+        let queue =
+            (session.protocol != Protocol::Ssh).then(|| Arc::new(Semaphore::new(PANE_QUEUE)));
         loop {
             let (mut exited, mut lost) = (false, None);
             while let Some(ev) = reader.next_event().await {
@@ -206,7 +231,14 @@ fn spawn_connect(
                     lost = Some(ev);
                     break;
                 }
-                if tx.send(Msg::Stream(id, ev)).is_err() {
+                let credit = match (&queue, &ev) {
+                    (Some(q), StreamEvent::Data(d)) => {
+                        let n = d.len().min(PANE_QUEUE) as u32;
+                        q.clone().acquire_many_owned(n).await.ok()
+                    }
+                    _ => None,
+                };
+                if tx.send(Msg::Stream(id, ev, credit)).is_err() {
                     return;
                 }
             }
@@ -232,7 +264,7 @@ fn spawn_connect(
             }
             let Some((o, r)) = next else {
                 let reason = t!(CATALOG, "app.reconnect_failed", max = max, reason = reason);
-                let _ = tx.send(Msg::Stream(id, StreamEvent::Lost(reason)));
+                let _ = tx.send(Msg::Stream(id, StreamEvent::Lost(reason), None));
                 return;
             };
             reader = r;
@@ -276,7 +308,7 @@ impl Modal {
 
 /// Transferencia en curso (Zmodem o Kermit): el flujo del panel se desvía a `tx`.
 struct Xfer {
-    tx: mpsc::UnboundedSender<Vec<u8>>,
+    tx: mpsc::UnboundedSender<Chunk>,
     task: JoinHandle<()>,
     receiving: bool,
     /// Nombre del protocolo para los avisos.
@@ -573,8 +605,8 @@ impl<'a> App<'a> {
     }
 
     fn open_picker(&mut self, mode: Mode) {
-        let (sessions, err) = match load_sessions(&self.paths.sessions_dir) {
-            Ok(s) => (s, None),
+        let (sessions, err) = match load_sessions_with_errors(&self.paths.sessions_dir) {
+            Ok((s, broken)) => (s, skipped_notice(&broken)),
             Err(e) => (
                 vec![],
                 Some(t!(
@@ -861,7 +893,7 @@ impl<'a> App<'a> {
             Msg::Failed(id, e) => self.fail(id, e),
             Msg::Reconnecting(id, n, max) => self.reconnecting(id, n, max),
             #[cfg(feature = "tn3270")]
-            Msg::Stream(id, StreamEvent::Data(d))
+            Msg::Stream(id, StreamEvent::Data(d), _)
                 if self.panes.get(&id).is_some_and(|p| p.tn.is_some()) =>
             {
                 let reply = self
@@ -872,7 +904,7 @@ impl<'a> App<'a> {
                     self.send(id, &r).await;
                 }
             }
-            Msg::Stream(id, ev) => self.stream_event(id, ev),
+            Msg::Stream(id, ev, credit) => self.stream_event(id, ev, credit),
             Msg::ReaderEnd(id) => self.reader_end(id, None),
             Msg::Xfer(id, m) => self.xfer_msg(id, m),
             Msg::Script(id, r) => self.script_req(id, r).await,
@@ -948,14 +980,14 @@ impl<'a> App<'a> {
         }
     }
 
-    fn stream_event(&mut self, id: PaneId, ev: StreamEvent) {
+    fn stream_event(&mut self, id: PaneId, ev: StreamEvent, credit: Option<Credit>) {
         let Some(p) = self.panes.get_mut(&id).filter(|p| !p.over()) else {
             return;
         };
         match ev {
             StreamEvent::Data(d) => {
                 if let Some(x) = &p.xfer {
-                    let _ = x.tx.send(d); // transferencia: el flujo va a Zmodem, no al emulador
+                    let _ = x.tx.send(Chunk::new(d, credit)); // transferencia: el flujo va a Zmodem, no al emulador
                     return;
                 }
                 if let Some(h) = p.zm_hold.as_mut() {
@@ -1504,7 +1536,7 @@ impl<'a> App<'a> {
         };
         let (tx, rx) = mpsc::unbounded_channel();
         if let Some(hold) = p.zm_hold.take() {
-            let _ = tx.send(hold); // la petición del remoto que motivó la transferencia
+            let _ = tx.send(hold.into()); // la petición del remoto que motivó la transferencia
         }
         let receiving = matches!(kind, ZKind::Recv(_));
         let dir = self.paths.downloads_dir.clone();
@@ -2372,6 +2404,83 @@ mod tests {
         crate::run_with(tui, ev, initial, &paths(), false).await
     }
 
+    #[cfg(unix)]
+    fn local_shell(cmd: &str) -> SessionConfig {
+        SessionConfig {
+            name: "local".into(),
+            protocol: Protocol::LocalShell,
+            local_command: Some(cmd.into()),
+            ..SessionConfig::default()
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn la_salida_sin_atender_esta_acotada_y_no_se_pierde() {
+        const TOTAL: usize = 2_000_000;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let task = spawn_connect(
+            tx,
+            1,
+            local_shell("head -c 2000000 /dev/zero | tr '\\0' x"),
+            paths().known_hosts,
+            (80, 24),
+        );
+        let len = |m: &Msg| match m {
+            Msg::Stream(_, StreamEvent::Data(d), _) => d.len(),
+            _ => 0,
+        };
+        // sin soltar los mensajes, el lector se detiene al llenar su cola
+        let mut held = Vec::new();
+        while let Ok(Some(m)) = tokio::time::timeout(Duration::from_secs(1), rx.recv()).await {
+            held.push(m);
+        }
+        let mut total: usize = held.iter().map(len).sum();
+        assert!(total <= PANE_QUEUE, "{total}");
+        drop(held);
+        loop {
+            let m = tokio::time::timeout(Duration::from_secs(20), rx.recv())
+                .await
+                .expect("salida detenida")
+                .expect("canal");
+            total += len(&m);
+            if matches!(m, Msg::ReaderEnd(_)) {
+                break;
+            }
+        }
+        assert_eq!(total, TOTAL);
+        task.abort();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn ctrl_c_responde_bajo_una_avalancha_de_salida() {
+        let mut tui = Terminal::new(TestBackend::new(80, 20)).expect("terminal");
+        let ctrl_c = Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        // Ctrl+C termina `yes`; la tecla siguiente cierra el panel y con él la aplicación
+        let ev = script(vec![(500, ctrl_c), (2000, key(KeyCode::Enter))]);
+        let run = run_with_test(&mut tui, ev, Some(local_shell("exec yes")));
+        let r = tokio::time::timeout(Duration::from_secs(60), run).await;
+        assert!(r.expect("sin respuesta").is_ok());
+        let text = screen_text(&tui);
+        assert!(text.contains("sesión terminada"), "{text}");
+    }
+
+    #[test]
+    fn el_selector_avisa_de_las_sesiones_rotas_sin_citar_su_contenido() {
+        let mut f = fixture("rotas");
+        let dir = &f.app.paths.sessions_dir;
+        std::fs::create_dir_all(dir).expect("dir");
+        std::fs::write(dir.join("rota.toml"), "password = \"hunter2").expect("toml");
+        f.app.open_picker(Mode::Tab);
+        let Some(Overlay::Picker { picker, .. }) = &f.app.overlay else {
+            panic!("sin selector");
+        };
+        let e = picker.error.clone().expect("aviso");
+        assert!(e.contains("rota.toml") && !e.contains("hunter2"), "{e}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[tokio::test]
     async fn invalid_target_keeps_picker_open_and_closed_input_exits_one() {
         let mut tui = Terminal::new(TestBackend::new(80, 20)).expect("terminal");
@@ -2535,7 +2644,8 @@ mod tests {
         }
 
         fn data(&mut self, d: &[u8]) {
-            self.app.stream_event(1, StreamEvent::Data(d.to_vec()));
+            self.app
+                .stream_event(1, StreamEvent::Data(d.to_vec()), None);
         }
 
         fn pane(&self) -> &Pane {
@@ -2565,7 +2675,11 @@ mod tests {
         // CPR en un mensaje y tecla en otro: la respuesta sale al procesar el mensaje y
         // la tecla después, en ese orden.
         f.app
-            .on_msg(Msg::Stream(1, StreamEvent::Data(b"ab\x1b[6n".to_vec())))
+            .on_msg(Msg::Stream(
+                1,
+                StreamEvent::Data(b"ab\x1b[6n".to_vec()),
+                None,
+            ))
             .await;
         assert_eq!(f.rec.bytes(), b"\x1b[1;3R");
         f.type_str("x").await;
@@ -2823,7 +2937,7 @@ mod tests {
         let mut f = fixture("zleft");
         let (tx, rx) = mpsc::unbounded_channel();
         let io = PaneIo::new(rx, f.rec.clone());
-        tx.send(b"cola".to_vec()).expect("tx");
+        tx.send(b"cola".to_vec().into()).expect("tx");
         f.app.panes.get_mut(&1).expect("p").xfer = Some(Xfer {
             tx,
             task: tokio::spawn(async {}),
@@ -2914,10 +3028,7 @@ mod tests {
             panic!("selector");
         };
         let e = picker.error.clone().expect("error");
-        assert!(
-            e.contains("sesiones guardadas") && e.contains("aviso-uno"),
-            "{e}"
-        );
+        assert!(e.contains("mala.toml") && e.contains("aviso-uno"), "{e}");
         assert!(e.contains("aviso-dos"), "{e}");
     }
 

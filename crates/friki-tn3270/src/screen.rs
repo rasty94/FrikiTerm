@@ -187,6 +187,12 @@ impl Screen {
         })
     }
 
+    /// ¿Está `pos` en un campo protegido? (sin formato = no).
+    pub(crate) fn protected_field(&self, pos: usize) -> bool {
+        self.field_at(pos)
+            .is_some_and(|(_, f)| f & FA_PROTECTED != 0)
+    }
+
     /// Texto legible de la celda y su atributo vigente, para quien renderiza.
     pub fn is_protected(&self, pos: usize) -> bool {
         self.writable(pos).is_err()
@@ -362,10 +368,12 @@ impl Screen {
     }
 
     pub(crate) fn erase_unprotected(&mut self) {
-        let unformatted = !self.has_fields();
-        for p in 0..self.cells.len() {
-            if self.cells[p].fa.is_none() && (unformatted || self.writable(p).is_ok()) {
-                self.cells[p] = Cell::default();
+        let mut prot = self.protected_field(0);
+        for c in &mut self.cells {
+            match c.fa {
+                Some(f) => prot = f & FA_PROTECTED != 0,
+                None if !prot => *c = Cell::default(),
+                None => {}
             }
         }
         self.clear_mdt();

@@ -10,6 +10,10 @@
 - Desktop: «Importar de…» vuelve a funcionar en la app instalada (faltaba un permiso).
 - Desktop: renombrar, transferir o subir un fichero pregunta antes de sobrescribir; desconectar los ficheros ya no cierra el terminal que comparte la conexión.
 - Desktop: el diálogo de autenticación dice qué host pregunta, se avisa de los ficheros de sesión que no se han podido leer y una sesión RDP en segundo plano ya no escribe en el portapapeles.
+- TN3270: un registro malicioso ya no congela el terminal ni provoca respuestas sin límite.
+- TUI: la memoria ya no crece sin fin con una salida masiva en sesiones locales, Telnet, serie y TN3270 (en SSH, pendiente); se avisa de los ficheros de sesión con errores y el terminal se restaura al recibir SIGTERM o SIGHUP.
+- Zmodem: el tope de tamaño cuenta también los ficheros a medias.
+- Registro con entrada activada: la contraseña se oculta aunque el aviso llegue troceado o seguido de otras líneas.
 - **`friki sync --both` ya no pisa ediciones locales ni borra ficheros que no se habían subido.** La referencia guarda solo lo que coincide en los dos lados, y con alguna copia fallida no se borra nada. La primera sincronización tras actualizar empieza sin referencia: no borra, gana la fecha más nueva y pueden reaparecer ficheros borrados desde la última.
 - `friki sync` no borra ni pisa en un lado lo que en el otro es un enlace simbólico o un fichero especial.
 - Subidas y descargas: reanudar ya no mezcla dos versiones del fichero, y sobrescribir por SFTP no destruye el anterior si algo falla.

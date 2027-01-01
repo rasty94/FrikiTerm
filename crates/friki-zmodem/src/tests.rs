@@ -268,6 +268,28 @@ async fn zmodem_malicious_names_and_batch_limit() {
     assert_eq!(e.kind(), io::ErrorKind::InvalidData);
 }
 
+#[tokio::test]
+async fn zmodem_sin_zeof_descarta_el_parcial_y_respeta_el_tope() {
+    let root = tmpdir("zparcial");
+    let mut blob = Vec::new();
+    for name in [&b"a"[..], b"b", b"c"] {
+        let full = zblob(&[(name, &[b'x'; 800])]);
+        // sin el ZEOF final
+        let zeof = bin_header(&Hdr::pos(11, 800), true).len();
+        blob.extend(&full[..full.len() - zeof]);
+    }
+    blob.extend(hex_header(&Hdr::pos(11, 800)));
+    blob.extend(hex_header(&Hdr::pos(8, 0)));
+    blob.extend(b"OO");
+    let (mut a, mut b) = duplex(1 << 20);
+    a.write_all(&blob).await.unwrap();
+    let r = receive_ex(&mut b, FileProtocol::Zmodem, &root, &mut |_| {}, 1000)
+        .await
+        .unwrap();
+    assert_eq!(r.files.len(), 1);
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+}
+
 // --- Interoperabilidad con lrzsz (`sz`/`rz`), si están instalados -----------------------
 
 fn have(cmd: &str) -> bool {

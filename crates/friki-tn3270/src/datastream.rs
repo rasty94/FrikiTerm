@@ -71,6 +71,8 @@ impl Screen {
     pub fn process(&mut self, data: &[u8]) -> Result<Vec<Reply>, StreamError> {
         let mut replies = Vec::new();
         self.command(data, &mut replies, 0)?;
+        // un host legítimo pide una lectura por registro: sin tope, la respuesta se amplifica
+        replies.truncate(1);
         Ok(replies)
     }
 
@@ -213,7 +215,16 @@ impl Screen {
                     }
                 }
                 0x13 => self.cursor = *addr,
-                0x05 => self.program_tab(addr),
+                0x05 => {
+                    let from = *addr;
+                    self.program_tab(addr);
+                    // sin avance, repetirlo no cambia nada: se saltan los PT seguidos
+                    if *addr == from {
+                        while rd.d.get(rd.i) == Some(&0x05) {
+                            rd.i += 1;
+                        }
+                    }
+                }
                 0x3C => {
                     let end = self.addr(rd)?;
                     let mut ch = rd.byte()?;
@@ -231,13 +242,17 @@ impl Screen {
                 }
                 0x12 => {
                     let end = self.addr(rd)?;
+                    // el estado se arrastra: buscar el atributo en cada celda es cuadrático
+                    let mut prot = self.protected_field(*addr);
                     for k in 0..n {
                         if k > 0 && *addr == end {
                             break;
                         }
                         let p = *addr;
-                        if self.cells[p].fa.is_none() && !self.is_protected(p) {
-                            self.cells[p] = Cell::default();
+                        match self.cells[p].fa {
+                            Some(f) => prot = f & FA_PROTECTED != 0,
+                            None if !prot => self.cells[p] = Cell::default(),
+                            None => {}
                         }
                         *addr = (p + 1) % n;
                     }
@@ -263,7 +278,9 @@ impl Screen {
     /// es de entrada, rellena de nulos lo saltado.
     fn program_tab(&mut self, addr: &mut usize) {
         let n = self.cells.len();
-        let clear = !self.is_protected(*addr) && self.has_fields();
+        let clear = self
+            .field_at(*addr)
+            .is_some_and(|(a, f)| a != *addr && f & FA_PROTECTED == 0);
         let mut p = *addr;
         for _ in 0..n {
             if self.cells[p].fa.is_some_and(|f| f & FA_PROTECTED == 0) {

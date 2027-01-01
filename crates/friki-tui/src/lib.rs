@@ -140,15 +140,38 @@ async fn run_term(
 ) -> anyhow::Result<i32> {
     let _guard = TermGuard::enter()?;
     let mut tui: Tui = Terminal::new(CrosstermBackend::new(stdout()))?;
-    run_with_host(
+    until_terminated(run_with_host(
         &mut tui,
         EventStream::new(),
         initial,
         &paths,
         exit_with_last,
         Box::new(stdout()),
-    )
+    ))
     .await
+}
+
+/// SIGTERM y SIGHUP matarían el proceso sin soltar `TermGuard`, dejando la terminal en modo
+/// crudo. Así se abandona el bucle y se sale con 128 + señal.
+#[cfg(unix)]
+async fn until_terminated(
+    app: impl std::future::Future<Output = anyhow::Result<i32>>,
+) -> anyhow::Result<i32> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut term = signal(SignalKind::terminate())?;
+    let mut hup = signal(SignalKind::hangup())?;
+    tokio::select! {
+        r = app => r,
+        _ = term.recv() => Ok(128 + SignalKind::terminate().as_raw_value()),
+        _ = hup.recv() => Ok(128 + SignalKind::hangup().as_raw_value()),
+    }
+}
+
+#[cfg(not(unix))]
+async fn until_terminated(
+    app: impl std::future::Future<Output = anyhow::Result<i32>>,
+) -> anyhow::Result<i32> {
+    app.await
 }
 
 /// Bucle completo sobre cualquier backend y fuente de eventos. Con `exit_with_last`, el
@@ -351,5 +374,22 @@ mod tests {
             compact("chacha20-poly1305@openssh.com"),
             "chacha20-poly1305"
         );
+    }
+}
+
+#[cfg(all(test, unix))]
+mod signal_tests {
+    #[tokio::test]
+    async fn sighup_termina_el_bucle_en_vez_de_matar_el_proceso() {
+        let app = super::until_terminated(std::future::pending());
+        // `join!` sondea primero `app`, que registra las señales antes de que se envíen
+        let kill = async {
+            std::process::Command::new("kill")
+                .args(["-HUP", &std::process::id().to_string()])
+                .status()
+        };
+        let (r, k) = tokio::join!(app, kill);
+        assert!(k.expect("kill").success());
+        assert_eq!(r.expect("salida"), 129);
     }
 }

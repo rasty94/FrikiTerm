@@ -5,6 +5,7 @@
   "session_lost": "[sesión perdida: {error}]",
   "config_error": "configuración: {error}",
   "sessions_error": "sesiones guardadas: {error}",
+  "sessions_skipped": "sesiones omitidas por errores: {files}",
   "reconnecting": "\r\n[reconectando... intento {n} de {max}]\r\n",
   "connection_warnings": "Avisos de la conexión",
   "rename_title": "Renombrar pestaña",

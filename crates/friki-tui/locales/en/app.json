@@ -5,6 +5,7 @@
   "session_lost": "[session lost: {error}]",
   "config_error": "configuration: {error}",
   "sessions_error": "saved sessions: {error}",
+  "sessions_skipped": "sessions skipped due to errors: {files}",
   "reconnecting": "\r\n[reconnecting... attempt {n} of {max}]\r\n",
   "connection_warnings": "Connection warnings",
   "rename_title": "Rename tab",

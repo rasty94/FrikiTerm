@@ -6,6 +6,10 @@ use crate::keys::Key;
 use crate::screen::{Screen, aid};
 use crate::telnet::Telnet;
 
+/// Respuestas por bloque recibido a partir de las cuales se dejan de atender lecturas
+/// (un host legítimo espera la respuesta antes de pedir otra).
+const MAX_REPLY: usize = 64 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tn3270Options {
     /// Modelo 2..5 (24x80, 32x80, 43x80, 27x132). Anuncia `IBM-3278-<m>-E`.
@@ -63,6 +67,10 @@ impl Client {
             match self.screen.process(&rec) {
                 Ok(replies) => {
                     for r in replies {
+                        // muchos registros cortos en un bloque tampoco pueden amplificar sin fin
+                        if out.to_server.len() >= MAX_REPLY {
+                            break;
+                        }
                         let body = match r {
                             Reply::Query => self.screen.query_reply(),
                             Reply::Read(ReadKind::Buffer) => {

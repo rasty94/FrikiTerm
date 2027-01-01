@@ -353,6 +353,13 @@ pub(crate) async fn receive<S: AsyncRead + AsyncWrite + Unpin + Send>(
                     c.write(&last).await?; // ZFILE repetido
                     continue;
                 }
+                // Sin ZEOF, el anterior quedó a medias: se borra, o escaparía al tope total.
+                if let Some(k) = cur.take()
+                    && let Some(p) = out.pop()
+                {
+                    drop(k);
+                    let _ = tokio::fs::remove_file(p).await;
+                }
                 if out.len() >= MAX_FILES {
                     c.cancel().await;
                     return Err(proto(t!(CATALOG, "zmodem.too_many_batch")));

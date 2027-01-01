@@ -10,17 +10,41 @@ use std::task::{Context, Poll};
 
 use friki_core::transport::StreamWriter;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::sync::mpsc;
+use tokio::sync::{OwnedSemaphorePermit, mpsc};
 
 /// Secuencia de cancelación Zmodem: cinco CAN.
 pub const CANCEL: [u8; 5] = [0x18; 5];
 
 type Pending = Pin<Box<dyn Future<Output = io::Result<usize>> + Send>>;
 
+/// Hueco ocupado en la cola acotada del panel.
+pub type Credit = OwnedSemaphorePermit;
+
+/// Datos del panel; el hueco se libera cuando la transferencia los toma.
+pub struct Chunk {
+    data: Vec<u8>,
+    _credit: Option<Credit>,
+}
+
+impl Chunk {
+    pub fn new(data: Vec<u8>, credit: Option<Credit>) -> Self {
+        Self {
+            data,
+            _credit: credit,
+        }
+    }
+}
+
+impl From<Vec<u8>> for Chunk {
+    fn from(data: Vec<u8>) -> Self {
+        Self::new(data, None)
+    }
+}
+
 /// Lado de lectura: los `StreamEvent::Data` que el bucle desvía; lado de escritura: el
 /// `StreamWriter` del panel. Un canal cerrado es EOF.
 pub struct PaneIo {
-    rx: mpsc::UnboundedReceiver<Vec<u8>>,
+    rx: mpsc::UnboundedReceiver<Chunk>,
     buf: Vec<u8>,
     pos: usize,
     writer: Arc<dyn StreamWriter>,
@@ -28,7 +52,7 @@ pub struct PaneIo {
 }
 
 impl PaneIo {
-    pub fn new(rx: mpsc::UnboundedReceiver<Vec<u8>>, writer: Arc<dyn StreamWriter>) -> Self {
+    pub fn new(rx: mpsc::UnboundedReceiver<Chunk>, writer: Arc<dyn StreamWriter>) -> Self {
         Self {
             rx,
             buf: Vec::new(),
@@ -45,7 +69,7 @@ impl PaneIo {
         self.buf.clear();
         self.pos = 0;
         while let Ok(v) = self.rx.try_recv() {
-            out.extend_from_slice(&v);
+            out.extend_from_slice(&v.data);
         }
         out
     }
@@ -61,7 +85,7 @@ impl AsyncRead for PaneIo {
         while this.pos >= this.buf.len() {
             match this.rx.poll_recv(cx) {
                 Poll::Ready(Some(v)) => {
-                    this.buf = v;
+                    this.buf = v.data;
                     this.pos = 0;
                 }
                 Poll::Ready(None) => return Poll::Ready(Ok(())), // EOF
@@ -167,7 +191,7 @@ mod tests {
         let pump = tokio::spawn(async move {
             let mut b = vec![0u8; 4096];
             while let Ok(n) = panel_r.read(&mut b).await {
-                if n == 0 || tx.send(b[..n].to_vec()).is_err() {
+                if n == 0 || tx.send(b[..n].to_vec().into()).is_err() {
                     break;
                 }
             }
@@ -196,8 +220,8 @@ mod tests {
         let (tx, rx) = mpsc::unbounded_channel();
         let (_, w) = split(tokio::io::duplex(8).0);
         let mut io = PaneIo::new(rx, Arc::new(DuplexWriter(Mutex::new(w))));
-        tx.send(b"abcdef".to_vec()).unwrap();
-        tx.send(b"gh".to_vec()).unwrap();
+        tx.send(b"abcdef".to_vec().into()).unwrap();
+        tx.send(b"gh".to_vec().into()).unwrap();
         let mut two = [0u8; 2];
         io.read_exact(&mut two).await.unwrap();
         assert_eq!(&two, b"ab");
