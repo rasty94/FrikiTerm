@@ -19,6 +19,7 @@ ignore = [
     { id = "RUSTSEC-2026-0372", reason = "sin mantenimiento; zbus de tauri-plugin-opener solo en Linux, y el plugin solo se compila para Android (revisión 2027-05-25)" },
     # zbus en sí: corregida en la 6, y tauri-plugin-opener 2.5.5 exige la 5.
     { id = "RUSTSEC-2026-0724", reason = "zbus de tauri-plugin-opener solo en Linux, y el plugin solo se compila para Android (revisión 2027-05-25)" },
+    { id = "RUSTSEC-2026-0752", reason = "zbus de tauri-plugin-opener solo en Linux, y el plugin solo se compila para Android (revisión 2027-05-25)" },
     # friki-rdp (ironrdp -> sspi): pin-utils y atomic-polyfill sin mantenimiento, no son vulnerabilidades.
     { id = "RUSTSEC-2026-0441", reason = "sin mantenimiento; transitiva de sspi (ironrdp, friki-rdp); revisar al subir ironrdp (revisión 2027-05-25)" },
     { id = "RUSTSEC-2023-0089", reason = "sin mantenimiento; transitiva de sspi (ironrdp, friki-rdp); revisar al subir ironrdp (revisión 2027-05-25)" },

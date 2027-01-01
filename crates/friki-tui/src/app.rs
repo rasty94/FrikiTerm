@@ -2426,8 +2426,9 @@ mod tests {
             paths().known_hosts,
             (80, 24),
         );
+        // solo las `x`: al soltar el escritor, portable-pty manda un salto que Linux devuelve como eco
         let len = |m: &Msg| match m {
-            Msg::Stream(_, StreamEvent::Data(d), _) => d.len(),
+            Msg::Stream(_, StreamEvent::Data(d), _) => d.iter().filter(|b| **b == b'x').count(),
             _ => 0,
         };
         // sin soltar los mensajes, el lector se detiene al llenar su cola

@@ -88,7 +88,7 @@ Base: `ironrdp` 0.18 (Devolutions, MIT OR Apache-2.0, MSRV 1.89). Solo en Deskto
 ## 21. Después de la 0.1.7 (añadido 2026-12-27)
 
 - [ ] **Buscar en la red, en una red real** (hecho el 2026-12-27, ver `docs/disenos/2026-12-27-buscar-en-la-lan.md`): probado solo con servidores locales; falta en la app, con el permiso de red local de macOS, y en Windows y Linux.
-- [ ] **RUSTSEC-2026-0724** (`zbus`): exceptuada el 2026-12-27 en `deny.toml` del escritorio y en `.cargo/audit.toml`, porque no se compila en ninguna plataforma. La 5.19.1 ya la corrige: actualizar y quitar la excepción.
+- [ ] **RUSTSEC-2026-0724 y RUSTSEC-2026-0752** (`zbus`): exceptuadas (2026-12-27 y 2027-01-02) en `deny.toml` del escritorio y en `.cargo/audit.toml`, porque no se compila en ninguna plataforma. La 5.19.3 (2026-12-31) corrige las dos: cuando lleve una semana, actualizar y quitar las del escritorio. Las de `.cargo/audit.toml` siguen mientras `keyring` arrastre la 4.4.0.
 - [ ] **Actualizaciones pendientes** (2026-12-28): `flate2` 1.2 (trae `sirocco`), `zbus` 5.19.1 (corrige RUSTSEC-2026-0724; publicada el 28/12/2026), y esperar a que lleven una semana; TypeScript 7 y Playwright 1.66.
 - [ ] **Svelte 5.62 marca como en desuso** `class:`, `{@const}` y `use:`: 50 avisos de `svelte-check`, sin errores. `npx sv migrate const` arregla parte.
 - [ ] **Reordenar pestañas arrastrando**: `TabBar.svelte` usa el arrastre HTML5, que Tauri captura en la app; en SFTP hubo que pasarlo a eventos de puntero. Comprobarlo en la app.
