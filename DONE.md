@@ -86,7 +86,7 @@ Lo hecho, sacado de `TODO.md` con su texto original.
 - [x] Telnet (NAWS, LFLOW, SGA, terminal type) y Telnet sobre TLS con verificación activa.
 - [x] Puerto serie: baud, paridad, bits, parada, control de flujo XON/XOFF y RTS/CTS (DTR/DSR no existe en macOS/Linux.
 - [x] RAW (host y puerto).
-- [x] Transferencia en terminal: Xmodem, Ymodem, Zmodem; Kermit opcional.
+- [x] Transferencia en terminal: Zmodem y Kermit en la TUI; en Desktop, enviar por Xmodem e Ymodem en sesiones serie. Recibir por Xmodem/Ymodem está en la biblioteca, sin interfaz.
 
 ### 5. Transferencia de archivos
 

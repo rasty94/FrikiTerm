@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-term-send-files"
+description = "Enables the term_send_files command without any pre-configured scope."
+commands.allow = ["term_send_files"]
+
+[[permission]]
+identifier = "deny-term-send-files"
+description = "Denies the term_send_files command without any pre-configured scope."
+commands.deny = ["term_send_files"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-term-send-cancel"
+description = "Enables the term_send_cancel command without any pre-configured scope."
+commands.allow = ["term_send_cancel"]
+
+[[permission]]
+identifier = "deny-term-send-cancel"
+description = "Denies the term_send_cancel command without any pre-configured scope."
+commands.deny = ["term_send_cancel"]

@@ -36,6 +36,9 @@ pub enum TermCmd {
     Log(Option<Box<friki_term::SessionLogger>>),
     /// Bytes de salida que la interfaz ya ha pintado (control de flujo).
     Ack(usize),
+    /// Envía ficheros por Xmodem (`false`) o Ymodem (`true`); solo en serie.
+    Send(bool, Vec<std::path::PathBuf>),
+    CancelSend,
     Close,
 }
 
@@ -44,6 +47,8 @@ pub struct TermHandle {
     /// Nombre de la sesión (o host) para la plantilla del fichero de registro.
     pub name: String,
     pub host: String,
+    /// En serie, si el puerto deja pasar cualquier byte (8 bits y sin XON/XOFF).
+    pub serial: Option<bool>,
 }
 
 /// Sesión RDP: el backend posee la conexión y la tarea; esto solo envía la entrada.

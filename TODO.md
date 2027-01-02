@@ -10,7 +10,7 @@ Detalle de cada fase en `DONE.md`.
 
 **Pendiente:**
 - [ ] Probar a mano la TUI en Linux y Windows (en macOS probada a mano el 2026-11-25: funciona).
-- [ ] Sin probar en real: puerto serie con hardware (la prueba con par PTY corre en el CI de Linux), interoperabilidad Zmodem con `rz/sz` fuera del contenedor. (ConPTY sí se prueba en el CI de Windows.)
+- [ ] Sin probar en real: enviar por Xmodem/Ymodem a un equipo (U-Boot, ROMMON); puerto serie con hardware (la prueba con par PTY corre en el CI de Linux), interoperabilidad Zmodem con `rz/sz` fuera del contenedor. (ConPTY sí se prueba en el CI de Windows.)
 - [ ] Sin probar en real (fase 6): agente de Windows y reenvío (solo compila en el CI de Windows), PKCS#11 con un token y login SSH real, GSSAPI contra un KDC, TN3270 contra un host, S3 en la CI (MinIO solo en local), Kermit con C-Kermit solo en local.
 - [ ] Revisar las excepciones de `deny.toml` / `.cargo/audit.toml` antes del 2027-05-25.
 

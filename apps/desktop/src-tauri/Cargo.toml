@@ -27,6 +27,7 @@ friki-ssh = { path = "../../../crates/friki-ssh" }
 friki-xfer = { path = "../../../crates/friki-xfer" }
 friki-session = { path = "../../../crates/friki-session" }
 friki-serial = { path = "../../../crates/friki-serial" }
+friki-zmodem = { path = "../../../crates/friki-zmodem" }
 friki-term = { path = "../../../crates/friki-term" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"

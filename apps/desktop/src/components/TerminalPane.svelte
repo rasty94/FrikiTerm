@@ -6,7 +6,7 @@
   import { SearchAddon } from "@xterm/addon-search";
   import { WebLinksAddon } from "@xterm/addon-web-links";
   import "@xterm/xterm/css/xterm.css";
-  import { openUrl, termOpen, termWrite, termResize, termClose, termAck, termLogStart, termLogStop, revealPath } from "../lib/api";
+  import { openUrl, termOpen, termWrite, termResize, termClose, termAck, termLogStart, termLogStop, termSendFiles, termSendCancel, pickUploadFiles, revealPath } from "../lib/api";
   import { acker } from "../lib/flow";
   import type { TermEvent, TermId } from "../lib/types";
   import { app, askConfirm, paneInputs, paneWriters, patchLeaf, pendingRuns, setActiveLeaf, tabById, toast, type Leaf } from "../lib/state.svelte";
@@ -38,6 +38,23 @@
   /** Id de la terminal en el backend mientras la sesión vive. */
   let id: TermId | null = null;
   const broadcasting = $derived(tabById(tabId)?.broadcast ?? false);
+
+  let serial = $state(false);
+  /** Envío por Xmodem/Ymodem en curso; `percent` es null hasta que el equipo contesta. */
+  let sending = $state<{ file: string; percent: number | null } | null>(null);
+
+  async function sendFiles(ymodem: boolean) {
+    const paths = await pickUploadFiles();
+    if (!paths.length || id === null || sending) return;
+    if (!ymodem && paths.length > 1) return toast(t("cmpTerminalPane.xmodemOne"));
+    sending = { file: paths[0].split(/[\\/]/).pop()!, percent: null };
+    try {
+      await termSendFiles(id, ymodem, paths);
+    } catch (e) {
+      sending = null;
+      toast(errMsg(e));
+    }
+  }
 
   async function toggleLog() {
     if (id === null) return;
@@ -146,9 +163,20 @@
   function onEvent(ev: TermEvent) {
     switch (ev.type) {
       case "opened":
+        serial = ev.serial;
+        sending = null;
         patchLeaf(leaf, { status: { state: "open", negotiated: ev.negotiated, warnings: ev.warnings } });
         // Las vistas de SFTP, llavero y redirecciones reutilizan esta conexión.
         if (ev.conn !== null) addConn(ev.conn, leaf.title);
+        break;
+      case "sendProgress":
+        sending = { file: ev.file, percent: ev.percent };
+        break;
+      case "sendDone":
+        sending = null;
+        if (ev.ok) toast(t("cmpTerminalPane.sent"), "info");
+        else if (ev.error) toast(t("cmpTerminalPane.sendFailed", { error: ev.error }));
+        term?.focus();
         break;
       case "failed":
         patchLeaf(leaf, { status: { state: "failed", text: ev.error.message } });
@@ -410,6 +438,12 @@
         { label: t("cmpContextMenu.paste"), run: () => void pasteFromClipboard() },
         { label: t("cmpContextMenu.find"), run: () => { finding = true; findKey++; } },
         { label: t("cmpContextMenu.clearTerminal"), run: () => term?.clear() },
+        ...(serial && !sending && leaf.status.state === "open"
+          ? [
+              { label: t("cmpTerminalPane.sendYmodem"), run: () => void sendFiles(true) },
+              { label: t("cmpTerminalPane.sendXmodem"), run: () => void sendFiles(false) },
+            ]
+          : []),
         { label: t("cmpButtonBar.edit"), icon: "pencil" as const, run: () => (app.barEditor = { add: app.buttonBars.length === 0 }) },
         ...(leaf.status.state === "open" ? [{ label: leaf.log ? t("cmpTerminalPane.stopRec") : t("cmpTerminalPane.startRec"), run: () => void toggleLog() }] : []),
       ]}
@@ -425,6 +459,10 @@
       {#if !isAndroid()}<button class="sbtn" onclick={() => leaf.log && revealPath(leaf.log).catch((e) => toast(errMsg(e)))}>{revealLabel}</button>{/if}
     {/if}
     <span class="right">
+    {#if sending && leaf.status.state === "open"}
+      <span>{sending.percent === null ? t("cmpTerminalPane.sendWaiting", { file: sending.file }) : t("cmpTerminalPane.sending", { file: sending.file, percent: sending.percent })}</span>
+      <button class="sbtn" onclick={() => id !== null && termSendCancel(id).catch(() => {})}>{t("common.cancel")}</button>
+    {/if}
     {#if broadcasting}<span class="badge-bc" title={t("cmpTerminalPane.broadcastTitle")}><Icon name="broadcast" size={12} />{t("cmpTabBar.broadcast")}</span>{/if}
     {#if leaf.status.state === "open"}
       <button class="sbtn" aria-pressed={!!leaf.log} onclick={() => void toggleLog()}>{leaf.log ? t("cmpTerminalPane.stopRec") : t("cmpTerminalPane.startRec")}</button>

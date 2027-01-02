@@ -68,6 +68,7 @@ export function installBackend(): void {
   };
   let appChannel: number | null = null;
   let lastOutput: number | undefined;
+  let lastEvents: number | undefined;
   let lanDone = () => {};
   const chOf = (c: any) => (typeof c === "object" ? c.id : Number(String(c).replace("__CHANNEL__:", "")));
 
@@ -89,8 +90,9 @@ export function installBackend(): void {
       lastOutput = out;
       setTimeout(() => {
         push(out, new Uint8Array([...("hola https://example.com/doc\r\n")].map((c) => c.charCodeAt(0))).buffer);
-        push(ev, { type: "opened", conn: 1, warnings: [], negotiated: "chacha20-poly1305@openssh.com", forwards: [fwd] });
+        push(ev, { type: "opened", conn: 1, warnings: [], negotiated: "chacha20-poly1305@openssh.com", forwards: [fwd], serial: !!w.__serial });
       }, 50);
+      lastEvents = ev;
       if (w.__earlyOutput) {
         push(out, new Uint8Array(w.__earlyOutput).fill(46).buffer);
         return new Promise((r) => setTimeout(() => r(id), 500));
@@ -100,6 +102,7 @@ export function installBackend(): void {
     rdp_open: () => 9, rdp_input: () => null, rdp_close: () => null,
   term_write: () => null, term_resize: () => null, term_close: () => null,
   term_ack: () => null,
+  term_send_files: () => null, term_send_cancel: () => null,
     host_keys_saved: () => ({ keys: [{ algorithm: "ssh-ed25519", fingerprint: "SHA256:guardada" }], manualLines: [] }),
     host_keys_forget: () => ({ keys: [], manualLines: [] }),
     pick_upload_files: () => ["/home/e2e/Desktop/copia.tar"],
@@ -241,6 +244,7 @@ export function installBackend(): void {
     calls, unhandled,
     called: (cmd: string) => calls.filter((c) => c.cmd === cmd),
     emitApp: (ev: any) => push(appChannel!, ev),
+    emitTerm: (event: any) => push(lastEvents!, event),
     emitOutput: (bytes: number) => push(lastOutput!, new Uint8Array(bytes).fill(46).buffer),
   };
 }

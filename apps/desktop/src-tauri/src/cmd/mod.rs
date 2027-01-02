@@ -11,4 +11,5 @@ pub mod serial;
 pub mod settings;
 pub mod sftp;
 pub mod term;
+mod term_send;
 pub mod tools;

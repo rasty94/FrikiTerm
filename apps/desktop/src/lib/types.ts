@@ -227,7 +227,12 @@ export type TermEvent =
       warnings: string[];
       negotiated: string | null;
       forwards: ForwardStatus[];
+      /** Sesión serie: admite enviar ficheros por Xmodem/Ymodem. */
+      serial: boolean;
     }
+  | { type: "sendProgress"; file: string; percent: number }
+  /** Sin `ok` ni `error`, lo ha cancelado el usuario. */
+  | { type: "sendDone"; ok: boolean; error: string | null }
   | { type: "failed"; error: CmdError }
   | { type: "exit"; code: number | null }
   | { type: "closed" }

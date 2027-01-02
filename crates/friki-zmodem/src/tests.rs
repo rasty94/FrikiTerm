@@ -766,3 +766,24 @@ async fn kermit_interop_ckermit() {
         .unwrap();
     assert_eq!(std::fs::read(&r.files[0]).unwrap(), data);
 }
+
+/// `rz --xmodem` recibe el nombre por argumento y conserva el relleno del último bloque.
+#[tokio::test]
+async fn interop_rz_xmodem() {
+    if !have("rz") {
+        return;
+    }
+    let src = tmpdir("xsrc");
+    let dst = tmpdir("xdst");
+    let data = pattern(50_000, 5);
+    std::fs::write(src.join("f.bin"), &data).unwrap();
+    let mut child = spawn("rz", &["--xmodem", "f.bin"], &dst);
+    let mut io = tokio::io::join(child.stdout.take().unwrap(), child.stdin.take().unwrap());
+    send_xy(&mut io, false, &[src.join("f.bin")], &mut |_| {})
+        .await
+        .unwrap();
+    child.wait().await.unwrap();
+    let got = std::fs::read(dst.join("f.bin")).unwrap();
+    assert_eq!(got[..data.len()], data);
+    assert!(got[data.len()..].iter().all(|&b| b == 0x1a));
+}

@@ -1,5 +1,5 @@
 //! Transferencia de ficheros por la sesión de terminal: Xmodem, Ymodem, Zmodem y Kermit (TODO.md §4).
-//! Funciona sobre cualquier flujo de bytes; la TUI lo conecta al panel.
+//! Funciona sobre cualquier flujo de bytes; la TUI lo conecta al panel, y el escritorio usa Xmodem/Ymodem para enviar por serie.
 //!
 //! Implementación propia y acotada. Limitaciones conocidas: Zmodem usa posiciones de 32 bits
 //! (ficheros < 4 GiB) y ventanas de 8 KiB con ACK (sin streaming completo); Xmodem rellena el
@@ -113,6 +113,28 @@ pub(crate) fn too_large(msg: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::QuotaExceeded, msg.to_string())
 }
 
+fn check_files(single: bool, files: &[PathBuf]) -> io::Result<()> {
+    if files.is_empty() || (single && files.len() != 1) {
+        return Err(invalid(t!(CATALOG, "zmodem.bad_file_count")));
+    }
+    if files.len() > MAX_FILES {
+        return Err(invalid(t!(CATALOG, "zmodem.too_many_files")));
+    }
+    Ok(())
+}
+
+/// `send` por Xmodem o Ymodem, devolviendo los bytes leídos tras el fin del protocolo (lo que
+/// escribe la consola al terminar), que el llamador debe pintar.
+pub async fn send_xy<T: AsyncRead + AsyncWrite + Unpin + Send>(
+    io: &mut T,
+    ymodem: bool,
+    files: &[PathBuf],
+    progress: &mut (dyn FnMut(Progress) + Send),
+) -> io::Result<Vec<u8>> {
+    check_files(!ymodem, files)?;
+    xy::send(io, ymodem, files, progress).await
+}
+
 /// Envía ficheros. Xmodem admite un único fichero.
 pub async fn send<T: AsyncRead + AsyncWrite + Unpin + Send>(
     io: &mut T,
@@ -120,15 +142,10 @@ pub async fn send<T: AsyncRead + AsyncWrite + Unpin + Send>(
     files: &[PathBuf],
     progress: &mut (dyn FnMut(Progress) + Send),
 ) -> io::Result<()> {
-    if files.is_empty() || (protocol == FileProtocol::Xmodem && files.len() != 1) {
-        return Err(invalid(t!(CATALOG, "zmodem.bad_file_count")));
-    }
-    if files.len() > MAX_FILES {
-        return Err(invalid(t!(CATALOG, "zmodem.too_many_files")));
-    }
+    check_files(protocol == FileProtocol::Xmodem, files)?;
     match protocol {
-        FileProtocol::Xmodem => xy::send(io, false, files, progress).await,
-        FileProtocol::Ymodem => xy::send(io, true, files, progress).await,
+        FileProtocol::Xmodem => xy::send(io, false, files, progress).await.map(drop),
+        FileProtocol::Ymodem => xy::send(io, true, files, progress).await.map(drop),
         FileProtocol::Zmodem => z::send(io, files, progress).await,
         FileProtocol::Kermit => kermit::send(io, files, progress, Default::default()).await,
     }

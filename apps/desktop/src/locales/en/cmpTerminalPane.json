@@ -3,7 +3,7 @@
   "revealExplorer": "Show in Explorer",
   "revealFolder": "Show folder",
   "pasteConfirm": "You are about to paste several lines; each one will be executed:\n\n{text}",
-  "pasteConfirmControl": "The text you are about to paste contains control characters (shown as \u2426):\n\n{text}",
+  "pasteConfirmControl": "The text you are about to paste contains control characters (shown as ␦):\n\n{text}",
   "paste": "Paste",
   "readClipFailed": "Could not read the clipboard",
   "copyFailed": "Could not copy",
@@ -24,5 +24,12 @@
   "recording": "Recording the session",
   "broadcastTitle": "What you type is sent to all open panes in the tab",
   "dimsLabel": "Size in columns by rows",
-  "runGaveUp": "The command was not typed because the server did not become ready. You can copy it and paste it yourself:\n\n{command}"
+  "runGaveUp": "The command was not typed because the server did not become ready. You can copy it and paste it yourself:\n\n{command}",
+  "sendYmodem": "Send files (Ymodem)…",
+  "sendXmodem": "Send a file (Xmodem)…",
+  "xmodemOne": "Xmodem only takes one file at a time.",
+  "sendWaiting": "{file}: waiting for the device…",
+  "sending": "Sending {file}: {percent}%",
+  "sent": "File sent",
+  "sendFailed": "Could not send: {error}"
 }

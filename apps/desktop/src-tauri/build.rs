@@ -23,6 +23,8 @@ const COMMANDS: &[&str] = &[
     "term_resize",
     "term_close",
     "term_ack",
+    "term_send_files",
+    "term_send_cancel",
     "conn_open",
     "conn_close",
     "sftp_open",

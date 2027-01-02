@@ -72,12 +72,37 @@ fn spawn_writer(mut w: impl Write + Send + 'static) -> Writer {
     let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(256);
     std::thread::spawn(move || {
         while let Ok(d) = rx.recv() {
-            if w.write_all(&d).and_then(|_| w.flush()).is_err() {
+            if write_slow(&mut w, &d).and_then(|_| w.flush()).is_err() {
                 return;
             }
         }
     });
     Writer(tx)
+}
+
+/// `write_all` que aguanta los 100 ms de plazo del puerto: a pocos baudios, o con el otro lado
+/// frenando por RTS/CTS, un bloque tarda más en salir. Se rinde tras 30 s sin avanzar.
+fn write_slow(w: &mut impl Write, mut d: &[u8]) -> io::Result<()> {
+    let mut progress = std::time::Instant::now();
+    while !d.is_empty() {
+        match w.write(d) {
+            Ok(n @ 1..) => {
+                d = &d[n..];
+                progress = std::time::Instant::now();
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            // En Windows, agotar el plazo sin escribir nada es un `Ok(0)`.
+            Ok(_) if progress.elapsed() < Duration::from_secs(30) => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(_) => return Err(io::ErrorKind::TimedOut.into()),
+            Err(e)
+                if e.kind() == io::ErrorKind::TimedOut
+                    && progress.elapsed() < Duration::from_secs(30) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
 
 #[async_trait::async_trait]
@@ -185,6 +210,30 @@ mod tests {
             }
         }
         assert!(full && t.elapsed() < Duration::from_millis(100));
+    }
+
+    #[test]
+    fn slow_port_gets_every_byte() {
+        /// Acepta 10 bytes de cada dos intentos; el otro agota el plazo.
+        struct Slow(Vec<u8>, bool);
+        impl Write for Slow {
+            fn write(&mut self, d: &[u8]) -> io::Result<usize> {
+                self.1 = !self.1;
+                if self.1 {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
+                let n = d.len().min(10);
+                self.0.extend(&d[..n]);
+                Ok(n)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let data: Vec<u8> = (0..1029u32).map(|i| i as u8).collect();
+        let mut w = Slow(Vec::new(), false);
+        write_slow(&mut w, &data).unwrap();
+        assert_eq!(w.0, data);
     }
 
     #[test]

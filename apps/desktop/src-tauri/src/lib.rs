@@ -58,6 +58,8 @@ pub fn run() {
             term::term_resize,
             term::term_close,
             term::term_ack,
+            term::term_send_files,
+            term::term_send_cancel,
             term::conn_open,
             term::conn_close,
             sftp::sftp_open,

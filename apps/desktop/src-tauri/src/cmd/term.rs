@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use friki_core::config::{Forward, Protocol, SessionConfig};
+use friki_core::config::{FlowControl, Forward, Protocol, SessionConfig};
 use friki_core::paths;
 use friki_core::transport::{StreamEvent, StreamReader, StreamWriter};
 use friki_session::{Asker, Reply};
@@ -271,6 +271,7 @@ async fn pump(
     size: &mut (u16, u16),
     charset: &mut Option<Charset>,
     flow: bool,
+    events: &Channel<TermEvent>,
 ) -> TermEvent {
     let mut buf = Vec::new();
     let mut unacked = 0usize;
@@ -293,6 +294,22 @@ async fn pump(
                     let _ = writer.resize(c, r).await;
                 }
                 Some(TermCmd::Log(l)) => *logger = l,
+                Some(TermCmd::Send(ymodem, files)) => {
+                    match super::term_send::run(writer, reader, rx, events, size, ymodem, files).await {
+                        Ok(d) => {
+                            if logger.as_mut().is_some_and(|l| l.log_output(&d).is_err()) {
+                                *logger = None;
+                            }
+                            buf.extend(match charset.as_mut() {
+                                Some(cs) => cs.decode(&d).into_bytes(),
+                                None => d,
+                            });
+                            due = Some(Instant::now());
+                        }
+                        Err(end) => break end,
+                    }
+                }
+                Some(TermCmd::CancelSend) => {}
                 Some(TermCmd::Ack(n)) => unacked = unacked.saturating_sub(n),
                 Some(TermCmd::Close) | None => break TermEvent::Closed,
             },
@@ -362,7 +379,7 @@ async fn run_term(
                 Some(TermCmd::Write(d)) => early.push(d),
                 Some(TermCmd::Resize(c, r)) => latest = Some((c, r)),
                 Some(TermCmd::Log(l)) => logger = l,
-                Some(TermCmd::Ack(_)) => {}
+                Some(TermCmd::Ack(_) | TermCmd::Send(..) | TermCmd::CancelSend) => {}
                 Some(TermCmd::Close) | None => {
                     unregister(&state, id);
                     return;
@@ -409,6 +426,7 @@ async fn run_term(
                 .into_iter()
                 .map(|(spec, r)| fwd_status(&state, conn_id, spec, r))
                 .collect(),
+            serial: cfg.protocol == Protocol::Serial,
         });
         if let Some((c, r)) = latest.take() {
             let _ = writer.resize(c, r).await;
@@ -427,6 +445,7 @@ async fn run_term(
             &mut size,
             &mut charset,
             flow,
+            &events,
         )
         .await;
         let retry = matches!(end, TermEvent::Lost { .. })
@@ -498,7 +517,12 @@ async fn reconnect(
                 cmd = rx.recv() => match cmd {
                     Some(TermCmd::Resize(c, r)) => *size = (c, r),
                     Some(TermCmd::Log(l)) => *logger = l,
-                    Some(TermCmd::Write(_) | TermCmd::Ack(_)) => {}
+                    Some(
+                        TermCmd::Write(_)
+                        | TermCmd::Ack(_)
+                        | TermCmd::Send(..)
+                        | TermCmd::CancelSend,
+                    ) => {}
                     Some(TermCmd::Close) | None => return None,
                 },
             }
@@ -549,7 +573,14 @@ pub fn open_term(
     }
     .clone();
     let host = cfg.host.clone();
-    let id = state.terms.insert(TermHandle { tx, name, host });
+    let serial = (cfg.protocol == Protocol::Serial)
+        .then(|| cfg.serial.data_bits == 8 && cfg.serial.flow != FlowControl::Software);
+    let id = state.terms.insert(TermHandle {
+        tx,
+        name,
+        host,
+        serial,
+    });
     keep_alive(state);
     tokio::spawn(run_term(state.clone(), id, cfg, size, rx, output, events));
     Ok(id)
@@ -589,6 +620,26 @@ pub async fn term_ack(
     bytes: usize,
 ) -> Result<(), CmdError> {
     send(&state, id, TermCmd::Ack(bytes))
+}
+
+#[tauri::command]
+pub async fn term_send_files(
+    state: State<'_, AppState>,
+    id: TermId,
+    ymodem: bool,
+    paths: Vec<std::path::PathBuf>,
+) -> Result<(), CmdError> {
+    match state.terms.with(id, |h| h.serial) {
+        Some(None) => return Err(CmdError::invalid(t!("term.send_serial_only"))),
+        Some(Some(false)) => return Err(CmdError::invalid(t!("term.send_needs_8bit"))),
+        _ => {}
+    }
+    send(&state, id, TermCmd::Send(ymodem, paths))
+}
+
+#[tauri::command]
+pub async fn term_send_cancel(state: State<'_, AppState>, id: TermId) -> Result<(), CmdError> {
+    send(&state, id, TermCmd::CancelSend)
 }
 
 #[tauri::command]
@@ -987,6 +1038,7 @@ mod tests {
             tx,
             name: name.into(),
             host: "h".into(),
+            serial: None,
         });
         (id, rx)
     }
@@ -1068,11 +1120,12 @@ mod tests {
         let (output, mut sent) = sink::<InvokeResponseBody>();
         let (ktx, mut keys) = mpsc::unbounded_channel();
         let (tx, mut rx) = mpsc::unbounded_channel();
+        let (events, _) = sink::<TermEvent>();
         tokio::spawn(async move {
             let (mut log, mut size, mut cs) = (None, (80, 24), None);
             let w = Keys(ktx);
             pump(
-                &w, &mut Yes, &mut rx, &output, &mut log, &mut size, &mut cs, true,
+                &w, &mut Yes, &mut rx, &output, &mut log, &mut size, &mut cs, true, &events,
             )
             .await
         });
@@ -1100,6 +1153,7 @@ mod tests {
             tx: ttx,
             name: "a".into(),
             host: "a".into(),
+            serial: None,
         });
         state.conns.insert(ConnHandle {
             conn: None,

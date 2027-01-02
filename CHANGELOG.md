@@ -31,6 +31,8 @@
 - SFTP: un fichero con una fecha anterior a 1970 o posterior a 2106 se copia igualmente, sin conservar la fecha.
 - Servidor TFTP: los paquetes no válidos ya no ocupan un hueco, y a los de error no se les contesta.
 - RDP: un servidor que deja de contestar ya no cuelga la sesión, y una pantalla muy fragmentada ya no la bloquea.
+- **Enviar ficheros por Xmodem e Ymodem en sesiones serie** (Desktop): clic derecho en el terminal, con avance y cancelación. Sirve para mandar el firmware a un equipo sin red. Recibir todavía no se puede.
+- Puerto serie: a pocos baudios, o si el equipo frena por RTS/CTS, un envío largo ya no corta la escritura.
 - Dependencias al día: Tauri 2.13, y `glib` 0.22 en Linux (corrige GHSA-wrw7-89jp-8q8g).
 
 ## v0.1.9 (2026-12-27) — SFTP más rápido, herramientas de host y parámetros de SSH y SFTP en Ajustes

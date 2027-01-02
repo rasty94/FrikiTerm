@@ -29,6 +29,8 @@
     "allow-term-resize",
     "allow-term-close",
     "allow-term-ack",
+    "allow-term-send-files",
+    "allow-term-send-cancel",
     "allow-conn-open",
     "allow-conn-close",
     "allow-sftp-open",

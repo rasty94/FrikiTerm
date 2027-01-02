@@ -214,6 +214,17 @@ pub enum TermEvent {
         warnings: Vec<String>,
         negotiated: Option<String>,
         forwards: Vec<ForwardStatus>,
+        /// Sesión serie: admite enviar ficheros por Xmodem/Ymodem.
+        serial: bool,
+    },
+    SendProgress {
+        file: String,
+        percent: u64,
+    },
+    /// Fin del envío. Sin `ok` ni `error`, lo ha cancelado el usuario.
+    SendDone {
+        ok: bool,
+        error: Option<String>,
     },
     Failed {
         error: CmdError,

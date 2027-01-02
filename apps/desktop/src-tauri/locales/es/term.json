@@ -3,6 +3,8 @@
   "reconnecting": "\r\n[reconectando... intento {n} de {max}]\r\n",
   "reconnect_failed": "reconexión fallida tras {max} intentos: {last}",
   "input_too_big": "bloque de entrada demasiado grande",
+  "send_serial_only": "enviar ficheros así solo funciona en sesiones serie",
+  "send_needs_8bit": "Xmodem e Ymodem necesitan 8 bits de datos y un control de flujo distinto de XON/XOFF: cámbialo en la sesión y vuelve a conectar",
   "unknown": "terminal desconocido o cerrado",
   "log_open": "no se pudo abrir el registro: {e}",
   "reveal_scope": "solo se pueden mostrar ficheros del directorio de registros",

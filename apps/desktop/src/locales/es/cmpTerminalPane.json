@@ -3,7 +3,7 @@
   "revealExplorer": "Mostrar en el Explorador",
   "revealFolder": "Mostrar carpeta",
   "pasteConfirm": "Vas a pegar varias líneas; cada una se ejecutará:\n\n{text}",
-  "pasteConfirmControl": "El texto que vas a pegar contiene caracteres de control (marcados con \u2426):\n\n{text}",
+  "pasteConfirmControl": "El texto que vas a pegar contiene caracteres de control (marcados con ␦):\n\n{text}",
   "paste": "Pegar",
   "readClipFailed": "No se pudo leer el portapapeles",
   "copyFailed": "No se pudo copiar",
@@ -24,5 +24,12 @@
   "recording": "Grabando la sesión",
   "broadcastTitle": "Lo que escribas se envía a todos los paneles abiertos de la pestaña",
   "dimsLabel": "Tamaño en columnas por filas",
-  "runGaveUp": "No se ha escrito el comando porque el servidor no ha llegado a quedar listo. Puedes copiarlo y pegarlo tú:\n\n{command}"
+  "runGaveUp": "No se ha escrito el comando porque el servidor no ha llegado a quedar listo. Puedes copiarlo y pegarlo tú:\n\n{command}",
+  "sendYmodem": "Enviar ficheros (Ymodem)…",
+  "sendXmodem": "Enviar un fichero (Xmodem)…",
+  "xmodemOne": "Xmodem solo admite un fichero cada vez.",
+  "sendWaiting": "{file}: esperando al equipo…",
+  "sending": "Enviando {file}: {percent} %",
+  "sent": "Envío terminado",
+  "sendFailed": "No se pudo enviar: {error}"
 }

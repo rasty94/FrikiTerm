@@ -181,6 +181,8 @@ export const settingsSave = (settings: DesktopSettings): Promise<void> =>
 /** Idioma de los mensajes del backend: "auto" | "es" | "en". */
 export const setLanguage = (lang: string): Promise<void> => invoke("set_language", { lang });
 /** Solo http(s); el backend lo abre en el navegador del SO. */
+export const termSendFiles = (id: TermId, ymodem: boolean, paths: string[]): Promise<void> => invoke("term_send_files", { id, ymodem, paths });
+export const termSendCancel = (id: TermId): Promise<void> => invoke("term_send_cancel", { id });
 export const termLogStart = (id: TermId): Promise<string> => invoke("term_log_start", { id });
 export const termLogStop = (id: TermId): Promise<void> => invoke("term_log_stop", { id });
 export const revealPath = (path: string): Promise<void> => invoke("reveal_path", { path });

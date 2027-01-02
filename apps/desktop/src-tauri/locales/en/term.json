@@ -3,6 +3,8 @@
   "reconnecting": "\r\n[reconnecting... attempt {n} of {max}]\r\n",
   "reconnect_failed": "reconnection failed after {max} attempts: {last}",
   "input_too_big": "input block too large",
+  "send_serial_only": "sending files this way only works in serial sessions",
+  "send_needs_8bit": "Xmodem and Ymodem need 8 data bits and a flow control other than XON/XOFF: change it in the session and reconnect",
   "unknown": "unknown or closed terminal",
   "log_open": "could not open the log: {e}",
   "reveal_scope": "only files in the logs directory can be shown",

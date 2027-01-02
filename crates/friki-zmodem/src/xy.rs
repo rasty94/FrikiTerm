@@ -364,10 +364,19 @@ pub(crate) async fn send<S: AsyncRead + AsyncWrite + Unpin + Send>(
     ymodem: bool,
     files: &[PathBuf],
     progress: &mut (dyn FnMut(Progress) + Send),
-) -> io::Result<()> {
+) -> io::Result<Vec<u8>> {
     let mut c = Conn::new(io);
     let crc = loop {
-        match c.byte(START_WAIT).await? {
+        let b = match c.byte(START_WAIT).await {
+            Err(e) if is_timeout(&e) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    t!(CATALOG, "zmodem.remote_silent"),
+                ));
+            }
+            r => r?,
+        };
+        match b {
             b'C' => break true,
             NAK if !ymodem => break false,
             CAN => return Err(aborted()),
@@ -412,5 +421,6 @@ pub(crate) async fn send<S: AsyncRead + AsyncWrite + Unpin + Send>(
         wait_c(&mut c).await?;
         send_block(&mut c, 0, &[], 128, 0, crc).await?;
     }
-    c.write(&[]).await
+    c.write(&[]).await?;
+    Ok(c.rest())
 }

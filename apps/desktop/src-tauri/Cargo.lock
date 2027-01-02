@@ -1931,6 +1931,7 @@ dependencies = [
  "friki-ssh",
  "friki-term",
  "friki-xfer",
+ "friki-zmodem",
  "if-addrs",
  "russh",
  "serde",
@@ -2072,6 +2073,14 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-rustls",
+]
+
+[[package]]
+name = "friki-zmodem"
+version = "0.1.9"
+dependencies = [
+ "friki-i18n",
+ "tokio",
 ]
 
 [[package]]

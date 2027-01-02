@@ -217,3 +217,36 @@ test("barra de botones: añadir, editar y quitar sin salir de la terminal", asyn
   await expect(bar.getByRole("button", { name: "Memoria" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Uptime" })).toBeVisible();
 });
+
+test("serie: enviar por Ymodem, ver el avance, cancelar y terminar", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => { (window as any).__serial = true; });
+  await page.getByTitle("Conectar a web-01").click();
+  await expect(page.getByText("Conectado").first()).toBeVisible();
+  const emit = (ev: any) => page.evaluate((ev) => (window as any).__mock.emitTerm(ev), ev);
+  const send = async () => {
+    await page.locator(".term").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Enviar ficheros (Ymodem)…" }).click();
+  };
+  await send();
+  await expect(page.getByText("copia.tar: esperando al equipo…")).toBeVisible();
+  expect((await calls(page, "term_send_files"))[0].args).toMatchObject({ ymodem: true, paths: ["/home/e2e/Desktop/copia.tar"] });
+  await emit({ type: "sendProgress", file: "copia.tar", percent: 43 });
+  await expect(page.getByText("Enviando copia.tar: 43 %")).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  expect(await calls(page, "term_send_cancel")).toHaveLength(1);
+  await emit({ type: "sendDone", ok: false, error: null });
+  await expect(page.getByText("Enviando copia.tar")).toHaveCount(0);
+  await send();
+  await emit({ type: "sendDone", ok: true, error: null });
+  await expect(page.getByText("Envío terminado")).toBeVisible();
+});
+
+test("fuera de serie no se ofrece Xmodem ni Ymodem", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTitle("Conectar a web-01").click();
+  await expect(page.getByText("Conectado").first()).toBeVisible();
+  await page.locator(".term").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Pegar" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /modem/ })).toHaveCount(0);
+});
