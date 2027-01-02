@@ -24,6 +24,7 @@ export function defaultSession(p: Partial<SessionConfig> & { host: string }): Se
     forwards: [],
     forward_agent: false,
     forward_x11: false,
+    x11_untrusted: false,
     require_strict_kex: false,
     pkcs11_provider: null,
     gssapi: false,

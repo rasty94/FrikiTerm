@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>FrikiTerm se conecta a los equipos de tu red y los busca cuando se lo pides.</string>
+	<string>FrikiTerm connects to devices on your network and looks for them when you ask it to.</string>
 </dict>
 </plist>

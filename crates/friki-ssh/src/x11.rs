@@ -1,5 +1,5 @@
-//! Reenvío de X11 (`ssh -Y`, confiable: sin la restricción SECURITY de `-X`): cookie falsa hacia el servidor, cookie real
-//! hacia el servidor X local. El servidor remoto nunca ve la cookie real de `xauth`.
+//! Reenvío de X11: cookie falsa hacia el servidor, cookie real hacia el servidor X local. El remoto nunca ve la real.
+//! Confiable (`ssh -Y`) con la cookie del usuario; no confiable (`ssh -X`) con una generada con la extensión SECURITY.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -16,6 +16,10 @@ const MAX_AUTH_FIELD: usize = 256;
 /// Canales X11 simultáneos por conexión SSH.
 pub(crate) const MAX_X11_CHANNELS: usize = 64;
 const XAUTH_TIMEOUT: Duration = Duration::from_secs(5);
+/// Vida del reenvío no confiable: el `ForwardX11Timeout` por defecto de OpenSSH.
+pub(crate) const UNTRUSTED_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+/// La cookie sobrevive algo al reenvío para que el servidor X no la retire antes (`X11_TIMEOUT_SLACK`).
+const TIMEOUT_SLACK_SECS: u64 = 60;
 
 /// Cómo llegar al servidor X local.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,13 +107,12 @@ pub(crate) fn parse_xauth_line(out: &str) -> Option<Vec<u8>> {
     })
 }
 
-/// Cookie real del display local según `xauth`. `None` si no hay `xauth` o no hay entrada:
-/// se conecta entonces sin autenticación (válido con `xhost +local:` o XQuartz sin cookie).
-pub(crate) async fn local_cookie(display: &str) -> Option<Vec<u8>> {
+/// Ejecuta `xauth` con plazo. `None` si no existe, no responde o termina con error.
+async fn xauth(program: &str, args: &[&std::ffi::OsStr]) -> Option<String> {
     let out = tokio::time::timeout(
         XAUTH_TIMEOUT,
-        tokio::process::Command::new("xauth")
-            .args(["-n", "list", display])
+        tokio::process::Command::new(program)
+            .args(args)
             .stdin(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .kill_on_drop(true)
@@ -118,7 +121,66 @@ pub(crate) async fn local_cookie(display: &str) -> Option<Vec<u8>> {
     .await
     .ok()?
     .ok()?;
-    parse_xauth_line(&String::from_utf8_lossy(&out.stdout))
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Cookie real del display local según `xauth`. `None` si no hay `xauth` o no hay entrada:
+/// se conecta entonces sin autenticación (válido con `xhost +local:` o XQuartz sin cookie).
+async fn local_cookie(program: &str, display: &str) -> Option<Vec<u8>> {
+    let args = ["-n".as_ref(), "list".as_ref(), display.as_ref()];
+    parse_xauth_line(&xauth(program, &args).await?)
+}
+
+/// Cookie no confiable, como `client_x11_get_proto` de OpenSSH: se genera en un fichero de
+/// autoridad temporal (el del usuario no se toca) y solo se lee de ahí.
+async fn untrusted_cookie(program: &str, display: &str) -> Option<Vec<u8>> {
+    let mut dir = tempfile::Builder::new();
+    dir.prefix("friki-x11-");
+    #[cfg(unix)]
+    dir.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    let dir = dir.tempdir().ok()?;
+    let file = dir.path().join("xauthfile");
+    // Como OpenSSH: `localhost:n` es la entrada FamilyLocal `unix:n`.
+    let display = match display.strip_prefix("localhost:") {
+        Some(rest) => format!("unix:{rest}"),
+        None => display.to_string(),
+    };
+    let secs = (UNTRUSTED_TIMEOUT.as_secs() + TIMEOUT_SLACK_SECS).to_string();
+    let generate = [
+        "-f".as_ref(),
+        file.as_os_str(),
+        "generate".as_ref(),
+        display.as_ref(),
+        PROTO.as_ref(),
+        "untrusted".as_ref(),
+        "timeout".as_ref(),
+        secs.as_ref(),
+    ];
+    xauth(program, &generate).await?;
+    let list = [
+        "-n".as_ref(),
+        "-f".as_ref(),
+        file.as_os_str(),
+        "list".as_ref(),
+        display.as_ref(),
+    ];
+    parse_xauth_line(&xauth(program, &list).await?)
+}
+
+/// Cookie con la que hablar al servidor X local. `Err` = no reenviar: en modo no confiable
+/// nunca se cae a la cookie del usuario ni a la conexión sin autenticar, que darían acceso total.
+pub(crate) async fn cookie_for(
+    untrusted: bool,
+    program: &str,
+    display: &str,
+) -> Result<Option<Vec<u8>>, ()> {
+    if untrusted {
+        untrusted_cookie(program, display).await.map(Some).ok_or(())
+    } else {
+        Ok(local_cookie(program, display).await)
+    }
 }
 
 /// Conecta con el servidor X local y devuelve un flujo.
@@ -343,5 +405,57 @@ mod tests {
         let mut b = Vec::new();
         xserver.read_to_end(&mut b).await.unwrap();
         assert!(b.is_empty());
+    }
+
+    /// `xauth` de pega: anota sus argumentos; `generate` falla o crea el fichero según `generate`.
+    #[cfg(unix)]
+    fn fake_xauth(dir: &std::path::Path, generate: &str) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join("xauth");
+        let script = format!(
+            "#!/bin/sh\necho \"$*\" >> '{log}'\ncase \"$*\" in\n\
+             *generate*) {generate} ;;\n\
+             *' -f '*) [ -f \"$3\" ] && echo 'h/unix:0 {PROTO} abcd' ;;\n\
+             *) echo 'h/unix:0 {PROTO} 1111' ;;\nesac\n",
+            log = dir.join("log").display(),
+        );
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path.to_str().unwrap().to_string()
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn no_confiable_genera_en_un_fichero_temporal() {
+        let dir = tempfile::tempdir().unwrap();
+        let x = fake_xauth(dir.path(), ": > \"$2\"");
+        let got = cookie_for(true, &x, "localhost:0").await;
+        assert_eq!(got, Ok(Some(vec![0xab, 0xcd])));
+        let log = std::fs::read_to_string(dir.path().join("log")).unwrap();
+        let generate = log.lines().next().unwrap();
+        assert!(
+            generate.ends_with("generate unix:0 MIT-MAGIC-COOKIE-1 untrusted timeout 1260"),
+            "{generate}"
+        );
+        // El temporal no queda en disco.
+        let file = generate.split(' ').nth(1).unwrap();
+        assert!(!std::path::Path::new(file).parent().unwrap().exists());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn no_confiable_no_cae_al_modo_confiable() {
+        let dir = tempfile::tempdir().unwrap();
+        // Servidor X sin SECURITY: `generate` falla.
+        let x = fake_xauth(dir.path(), "exit 1");
+        assert_eq!(cookie_for(true, &x, ":0").await, Err(()));
+        // Sin `xauth`.
+        assert_eq!(cookie_for(true, "/no/existe/xauth", ":0").await, Err(()));
+        // El modo confiable sigue como antes.
+        assert_eq!(
+            cookie_for(false, &x, ":0").await,
+            Ok(Some(vec![0x11, 0x11]))
+        );
+        assert_eq!(cookie_for(false, "/no/existe/xauth", ":0").await, Ok(None));
     }
 }

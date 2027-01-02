@@ -105,9 +105,12 @@ pub struct SessionConfig {
     pub forwards: Vec<Forward>,
     /// Reenvío del agente SSH al remoto (opt-in, TODO.md §2).
     pub forward_agent: bool,
-    /// Reenvío de X11 confiable, como `ssh -Y` (opt-in): el remoto accede a tu pantalla y
-    /// teclado mientras dure la sesión. Solo en escritorio.
+    /// Reenvío de X11 (opt-in), confiable como `ssh -Y` salvo `x11_untrusted`: el remoto accede a
+    /// tu pantalla y teclado mientras dure la sesión. Solo en escritorio.
     pub forward_x11: bool,
+    /// Con `forward_x11`: modo no confiable, como `ssh -X` (extensión SECURITY, caduca a los 20 min).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub x11_untrusted: bool,
     /// Exigir strict KEX: si el servidor no lo anuncia, se aborta (mitigación Terrapin).
     pub require_strict_kex: bool,
     /// Módulo PKCS#11 (smartcard/HSM). Solo con la feature `pkcs11` de friki-ssh.
@@ -397,6 +400,7 @@ impl Default for SessionConfig {
             forwards: Vec::new(),
             forward_agent: false,
             forward_x11: false,
+            x11_untrusted: false,
             require_strict_kex: false,
             pkcs11_provider: None,
             gssapi: false,
@@ -1138,6 +1142,7 @@ const IGNORED_DIRECTIVES: &[&str] = &[
     "stricthostkeychecking",
     "forwardagent",
     "forwardx11",
+    "forwardx11trusted",
     "localforward",
     "remoteforward",
     "dynamicforward",
@@ -1486,6 +1491,9 @@ pub fn export_ssh_config(sessions: &[SessionConfig]) -> (String, Vec<String>) {
         }
         if s.forward_x11 {
             put("ForwardX11", Some("yes".into()), "");
+            // Sin esta línea `ssh` reenviaría en modo no confiable.
+            let trusted = if s.x11_untrusted { "no" } else { "yes" };
+            put("ForwardX11Trusted", Some(trusted.into()), "");
         }
         for f in &s.forwards {
             let (key, val) = match f {
@@ -2387,6 +2395,24 @@ Host late
     fn migrate_sin_pasos_devuelve_el_documento() {
         let doc: toml::Value = toml::from_str("host = \"h\"").unwrap();
         assert_eq!(migrate(doc.clone(), 1), doc);
+    }
+
+    #[test]
+    fn export_ssh_config_distingue_el_modo_x11() {
+        for (x11_untrusted, linea) in [
+            (false, "ForwardX11Trusted yes"),
+            (true, "ForwardX11Trusted no"),
+        ] {
+            let c = SessionConfig {
+                name: "x".into(),
+                host: "h".into(),
+                forward_x11: true,
+                x11_untrusted,
+                ..Default::default()
+            };
+            let (texto, _) = export_ssh_config(&[c]);
+            assert!(texto.contains(linea), "{texto}");
+        }
     }
 
     #[test]

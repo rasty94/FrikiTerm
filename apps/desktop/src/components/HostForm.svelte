@@ -510,6 +510,9 @@
           <label class="check"><input type="checkbox" bind:checked={draft.forward_agent} /> {t("cmpHostForm.forwardAgent")}</label>
           {#if !android}
             <label class="check" title={t("cmpHostForm.x11Title")}><input type="checkbox" bind:checked={draft.forward_x11} /> {t("cmpHostForm.forwardX11")}</label>
+            {#if draft.forward_x11}
+              <label class="check" title={t("cmpHostForm.x11UntrustedTitle")}><input type="checkbox" bind:checked={draft.x11_untrusted} /> {t("cmpHostForm.x11Untrusted")}</label>
+            {/if}
           {/if}
           <label class="check"><input type="checkbox" bind:checked={draft.require_strict_kex} /> {t("cmpHostForm.strictKex")}</label>
           <label class="check"><input type="checkbox" bind:checked={draft.gssapi} /> GSSAPI</label>

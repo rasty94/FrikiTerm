@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use friki_core::config::SessionConfig;
 use friki_core::known_hosts::HostKey;
@@ -42,6 +42,8 @@ pub(crate) struct X11Grant {
     pub(crate) fake: Vec<u8>,
     pub(crate) real: Option<Vec<u8>>,
     pub(crate) target: crate::x11::Target,
+    /// Modo no confiable: pasado este momento no se aceptan canales nuevos.
+    pub(crate) expires: Option<Instant>,
 }
 
 /// Estado compartido entre el `Handler` de russh y la `Connection`.
@@ -64,6 +66,8 @@ pub(crate) struct Info {
     agent_open: AtomicUsize,
     /// `forward_x11` pedido y soportado en esta plataforma.
     pub(crate) x11_wanted: AtomicBool,
+    /// `x11_untrusted`: cookie restringida (SECURITY) y con caducidad.
+    x11_untrusted: AtomicBool,
     /// Reenvío X11 concedido por el servidor en el shell: sin esto, todo canal `x11` se rechaza.
     x11: Mutex<Option<X11Grant>>,
     /// Canales X11 abiertos ahora mismo.
@@ -120,6 +124,9 @@ impl Info {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()?;
+        if g.expires.is_some_and(|t| Instant::now() >= t) {
+            return None;
+        }
         if self.x11_open.fetch_add(1, Ordering::SeqCst) >= crate::x11::MAX_X11_CHANNELS {
             self.x11_open.fetch_sub(1, Ordering::SeqCst);
             return None;
@@ -497,10 +504,12 @@ pub(crate) async fn connect(
     }
 
     if cfg.forward_x11 {
-        warnings.push(if X11_SUPPORTED {
-            t!(CATALOG, "session.x11_on")
-        } else {
+        warnings.push(if !X11_SUPPORTED {
             t!(CATALOG, "session.x11_unsupported")
+        } else if cfg.x11_untrusted {
+            t!(CATALOG, "session.x11_on_untrusted")
+        } else {
+            t!(CATALOG, "session.x11_on")
         });
     }
 
@@ -645,6 +654,8 @@ where
     );
     info.x11_wanted
         .store(cfg.forward_x11 && X11_SUPPORTED, Ordering::SeqCst);
+    info.x11_untrusted
+        .store(cfg.x11_untrusted, Ordering::SeqCst);
     let handler = Handler {
         verifier: verifier.clone(),
         host: cfg.host.clone(),
@@ -758,7 +769,13 @@ async fn request_x11(channel: &mut russh::Channel<client::Msg>, info: &Arc<Info>
         return Ok(());
     };
     let fake = crate::x11::fake_cookie();
-    let real = crate::x11::local_cookie(&display).await;
+    let untrusted = info.x11_untrusted.load(Ordering::SeqCst);
+    // Se cuenta desde antes de generar la cookie, para vencer siempre antes que ella.
+    let expires = untrusted.then(|| Instant::now() + crate::x11::UNTRUSTED_TIMEOUT);
+    let Ok(real) = crate::x11::cookie_for(untrusted, "xauth", &display).await else {
+        info.runtime_warning(t!(CATALOG, "session.x11_untrusted_failed"));
+        return Ok(());
+    };
     if real.is_none() {
         info.runtime_warning(t!(CATALOG, "session.x11_no_cookie"));
     }
@@ -773,7 +790,11 @@ async fn request_x11(channel: &mut russh::Channel<client::Msg>, info: &Arc<Info>
         .await
         .map_err(net)?;
     if wait_reply(channel).await {
-        *info.x11.lock().unwrap_or_else(PoisonError::into_inner) = Some(X11Grant {
+        let mut grant = info.x11.lock().unwrap_or_else(PoisonError::into_inner);
+        // Otro shell de la misma conexión no alarga el plazo (como OpenSSH).
+        let expires = grant.as_ref().and_then(|g| g.expires).or(expires);
+        *grant = Some(X11Grant {
+            expires,
             fake,
             real,
             target: d.target,
@@ -1089,6 +1110,7 @@ mod jump_tests {
             fake: vec![1; 16],
             real: None,
             target: crate::x11::Target::Tcp("localhost".into(), 6000),
+            expires: None,
         });
         for _ in 0..crate::x11::MAX_X11_CHANNELS {
             assert!(info.x11_acquire().is_some());
@@ -1096,5 +1118,9 @@ mod jump_tests {
         assert!(info.x11_acquire().is_none(), "tope de canales");
         info.x11_release();
         assert!(info.x11_acquire().is_some());
+        // Modo no confiable vencido: ni un canal nuevo.
+        info.x11_release();
+        info.x11.lock().unwrap().as_mut().unwrap().expires = Some(std::time::Instant::now());
+        assert!(info.x11_acquire().is_none(), "plazo vencido");
     }
 }

@@ -207,6 +207,9 @@ pub struct ConnArgs {
     /// Reenvía X11 (confiable, como `ssh -Y`): el remoto podrá ver tu pantalla y teclado.
     #[arg(short = 'X', long = "forward-x11")]
     pub forward_x11: bool,
+    /// Reenvía X11 en modo no confiable (como `ssh -X`): restringido y caduca a los 20 minutos.
+    #[arg(long)]
+    pub x11_untrusted: bool,
     /// Aborta si el servidor no anuncia strict KEX (Terrapin).
     #[arg(long)]
     pub require_strict_kex: bool,
@@ -273,7 +276,8 @@ impl ConnArgs {
             cfg.encoding = e;
         }
         cfg.forward_agent |= self.forward_agent;
-        cfg.forward_x11 |= self.forward_x11;
+        cfg.forward_x11 |= self.forward_x11 || self.x11_untrusted;
+        cfg.x11_untrusted |= self.x11_untrusted;
         cfg.require_strict_kex |= self.require_strict_kex;
         if self.pkcs11.is_some() {
             cfg.pkcs11_provider = self.pkcs11;
@@ -683,6 +687,16 @@ mod tests_conn {
     struct W {
         #[command(flatten)]
         c: ConnArgs,
+    }
+
+    #[test]
+    fn x11_untrusted_activa_el_reenvio_restringido() {
+        let mut cfg = SessionConfig::default();
+        W::parse_from(["x", "--x11-untrusted"]).c.apply(&mut cfg);
+        assert!(cfg.forward_x11 && cfg.x11_untrusted);
+        // `-X` a secas sigue siendo confiable y no anula lo guardado en el host.
+        W::parse_from(["x", "-X"]).c.apply(&mut cfg);
+        assert!(cfg.x11_untrusted);
     }
 
     #[test]

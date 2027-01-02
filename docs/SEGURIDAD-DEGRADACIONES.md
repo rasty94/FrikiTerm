@@ -19,7 +19,7 @@ Estado: **OK** = queda rastro (dónde); **FALTA** = no quedaba y se corrige; **N
 | Clave aceptada pero no guardada (error al escribir known_hosts) | `crates/friki-ssh/src/verifier.rs` (`verify`) | Aviso «no se pudo guardar la clave de host» en `warnings` | OK |
 | known_hosts ilegible | `crates/friki-ssh/src/verifier.rs` (`verify`) | Rechaza la conexión (no relaja) | N/A |
 | Reenvío del agente (`forward_agent`) | `crates/friki-ssh/src/session.rs` (`connect`) | Aviso en `warnings` (CLI, TUI y escritorio) | OK |
-| Reenvío X11 (`forward_x11`) | `crates/friki-ssh/src/session.rs` (`connect`) | Aviso en `warnings` (CLI, TUI y escritorio) | OK |
+| Reenvío X11 (`forward_x11`; `x11_untrusted` lo restringe) | `crates/friki-ssh/src/session.rs` (`connect`) | Aviso en `warnings` (CLI, TUI y escritorio) | OK |
 | Proxy HTTP CONNECT / SOCKS5 | `crates/friki-ssh/src/proxy.rs` | El túnel SSH sigue cifrado extremo a extremo; el proxy solo ve el destino. No relaja el canal | N/A |
 | Revocación TLS en modo `soft` (`allow_unknown_revocation_status`) | `crates/friki-core/src/tls.rs` (`Soft`, `Degraded`) | `SOFT_NOTICE` como línea en la sesión Telnet (`friki-telnet/src/lib.rs`) y `eprintln!` en FTP (`friki-xfer/src/ftp.rs`) | OK |
 | Revocación TLS desactivada (`mode = off`, valor por defecto) | `crates/friki-core/src/config.rs` (`RevocationMode`) | Sin aviso. Es el valor por defecto, no una degradación respecto a lo normal | N/A |

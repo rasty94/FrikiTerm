@@ -2024,6 +2024,7 @@ dependencies = [
  "friki-i18n",
  "rand 0.10.5",
  "russh",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "zeroize",

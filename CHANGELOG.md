@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- **X11 restringido (como `ssh -X`).** Nueva opción por host («X11 no confiable») y `--x11-untrusted` en la CLI. Caduca a los 20 minutos y, si no se puede activar, no se reenvía X11. Por defecto sigue siendo confiable.
+- Exportar a ssh_config: los hosts con X11 llevan también `ForwardX11Trusted`.
+- macOS: el aviso de permiso de red local sale en español o inglés.
 - **Cliente FTP y FTPS** (Desktop y Android). Un host puede ser FTP: al conectar se abre en el panel de ficheros, con la misma cola que SFTP. Va cifrado por defecto (`AUTH TLS` o implícito); el FTP en claro se elige a mano. Los certificados autofirmados se confirman por su huella la primera vez. Acceso anónimo, modos pasivo y activo, y nombres de fichero en Latin-1 y otros juegos de caracteres para servidores antiguos.
 - **«Buscar en la red» también encuentra servidores FTP** (puerto 21 por defecto).
 - La vista «SFTP» se llama ahora «Ficheros».
