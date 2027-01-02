@@ -769,6 +769,7 @@ async fn kermit_interop_ckermit() {
 
 /// `rz --xmodem` recibe el nombre por argumento y conserva el relleno del último bloque.
 #[tokio::test]
+#[ignore = "requiere lrzsz (sz/rz)"]
 async fn interop_rz_xmodem() {
     if !have("rz") {
         return;
